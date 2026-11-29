@@ -1130,16 +1130,16 @@ kubectl describe node &lt;node&gt; | grep -E 'Pressure'</code></pre>
 
     if (score === 100) {
       el.resTitle.textContent = "만점입니다 🎯";
-      el.resSub.textContent = "업그레이드 순서·인증서 갱신 뒤처리·정족수 계산까지 잡혔습니다. 이 영역은 25%로 배점이 크고 명령이 길어 손이 먼저 기억해야 합니다.";
+      el.resSub.textContent = "Service → DNS/NetworkPolicy → 볼륨 → 리소스까지 진단 경로가 잡혔습니다. 30% 영역이고 실기에서 가장 시간이 걸리는 유형이라, 이 순서를 손이 먼저 기억해야 합니다.";
     } else if (score >= 80) {
       el.resTitle.textContent = "합격선 통과 (" + score + "점)";
-      el.resSub.textContent = "CKA 합격선 66%를 넘었습니다. 틀린 " + wrong + "문항만 정리하면 충분합니다.";
+      el.resSub.textContent = "CKA 합격선 66%를 넘었습니다. 틀린 " + wrong + "문항의 이벤트 문장(ends/refused/timeout/137)만 정리하면 충분합니다.";
     } else if (score >= 60) {
       el.resTitle.textContent = "조금만 더 (" + score + "점)";
-      el.resSub.textContent = "합격선 66% 근처입니다. 오답 " + wrong + "문항의 해설을 한 번 더 읽어 보세요.";
+      el.resSub.textContent = "합격선 66% 근처입니다. 오답 " + wrong + "문항의 \"증상 → 명령\" 대응을 한 번 더 읽어 보세요.";
     } else {
       el.resTitle.textContent = "다시 한 번 (" + score + "점)";
-      el.resSub.textContent = "이론 1·2번(업그레이드 순서, 인증서 뒤처리)을 먼저 펼쳐 보고 오답만 다시 풀어 보세요.";
+      el.resSub.textContent = "이론 1·3번(Service 4단 진단, NetworkPolicy AND/OR·DNS egress)을 먼저 펼쳐 보고 오답만 다시 풀어 보세요.";
     }
 
     var html = "";
