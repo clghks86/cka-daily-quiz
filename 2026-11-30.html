@@ -1,0 +1,1193 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b0f14">
+<title>Day 12 · Troubleshooting — Service 통신 진단 · DNS/NetworkPolicy · PVC · OOMKilled</title>
+<style>
+  :root{
+    --bg:#0b0f14; --bg-soft:#111823; --card:#151d29; --card-2:#1b2532;
+    --line:#243040; --line-soft:#1d2735;
+    --text:#e8eef7; --muted:#8fa1b8;
+    --accent:#4f9dff; --accent-2:#39d3a2; --accent-ink:#06121f;
+    --red:#ff6b6b; --red-soft:rgba(255,107,107,.12);
+    --green:#39d3a2; --green-soft:rgba(57,211,162,.12);
+    --amber:#ffc457;
+    --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html{-webkit-text-size-adjust:100%;scroll-behavior:smooth}
+  [hidden]{display:none !important}
+  body{
+    margin:0;
+    background:radial-gradient(1000px 460px at 50% -200px, rgba(79,157,255,.18), transparent 60%), var(--bg);
+    color:var(--text);
+    font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Pretendard","Malgun Gothic",system-ui,sans-serif;
+    font-size:16px;line-height:1.65;letter-spacing:-.01em;
+    padding:0 16px calc(48px + env(safe-area-inset-bottom));
+  }
+  a{color:var(--accent);text-decoration:none}
+  .wrap{max-width:640px;margin:0 auto}
+
+  /* 상단바 */
+  .topbar{
+    position:sticky;top:0;z-index:20;
+    display:flex;align-items:center;justify-content:space-between;gap:10px;
+    margin:0 -16px 4px;padding:12px 16px;
+    background:rgba(11,15,20,.78);
+    -webkit-backdrop-filter:saturate(180%) blur(14px);backdrop-filter:saturate(180%) blur(14px);
+    border-bottom:1px solid rgba(36,48,64,.6);
+  }
+  .back{font-size:14.5px;font-weight:600;color:#c3d2e6;min-height:44px;display:flex;align-items:center;gap:4px;padding-right:8px}
+  .badge{
+    font-size:12px;font-weight:700;letter-spacing:.03em;
+    padding:6px 11px;border-radius:999px;
+    background:rgba(79,157,255,.13);color:#8ec2ff;border:1px solid rgba(79,157,255,.3);
+  }
+
+  /* 히어로 */
+  .hero{padding:20px 2px 4px}
+  .eyebrow{display:flex;align-items:center;gap:8px;margin:0;font-size:11.5px;font-weight:700;letter-spacing:.09em;text-transform:uppercase;color:var(--accent-2)}
+  .eyebrow .dot{width:6px;height:6px;border-radius:50%;background:var(--accent-2);box-shadow:0 0 0 3px rgba(57,211,162,.18)}
+  .hero h1{margin:10px 0 6px;font-size:26px;line-height:1.3;font-weight:780;letter-spacing:-.03em}
+  .hero h1 span{display:block;font-size:15px;font-weight:600;color:#b9c9dd;letter-spacing:-.01em;margin-top:8px;line-height:1.5}
+  .metaline{display:flex;flex-wrap:wrap;gap:7px;margin-top:14px}
+  .metaline span{font-size:12px;color:#c3d2e6;background:rgba(255,255,255,.055);border:1px solid var(--line);padding:5px 10px;border-radius:999px}
+  .cta-row{display:flex;gap:10px;margin-top:18px}
+  .btn{
+    display:inline-flex;align-items:center;justify-content:center;gap:7px;
+    min-height:54px;padding:0 18px;border-radius:14px;border:1px solid transparent;
+    font-size:15.5px;font-weight:750;font-family:inherit;letter-spacing:-.01em;
+    cursor:pointer;transition:transform .12s ease,filter .12s ease,background .15s ease;
+  }
+  .btn:active{transform:scale(.985)}
+  .btn.primary{flex:1;background:linear-gradient(180deg,#5aa7ff,#3d86e8);color:var(--accent-ink);box-shadow:0 8px 22px rgba(61,134,232,.32)}
+  .btn.ghost{background:rgba(255,255,255,.05);color:#c3d2e6;border-color:var(--line)}
+  .btn.ghost:active{background:rgba(255,255,255,.09)}
+
+  /* 섹션 공통 */
+  .sec{margin-top:34px}
+  .sec-head{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin-bottom:12px;padding:0 2px}
+  .sec-head h2{margin:0;font-size:17px;font-weight:750;letter-spacing:-.02em}
+  .sec-head .hint{font-size:12px;color:var(--muted)}
+
+  /* 접이식 이론 */
+  details.acc{
+    background:var(--card);border:1px solid var(--line-soft);border-radius:16px;
+    margin-bottom:10px;overflow:hidden;
+  }
+  details.acc[open]{background:var(--card-2);border-color:#2a3b53}
+  details.acc summary{
+    list-style:none;cursor:pointer;
+    display:flex;align-items:center;gap:12px;
+    min-height:60px;padding:14px 16px;
+    font-size:15px;font-weight:700;letter-spacing:-.01em;
+  }
+  details.acc summary::-webkit-details-marker{display:none}
+  details.acc summary .num{
+    flex:none;width:26px;height:26px;border-radius:8px;display:grid;place-items:center;
+    font-size:12.5px;font-weight:800;background:#1e2a3a;color:#9db2cc;border:1px solid var(--line);
+  }
+  details.acc[open] summary .num{background:linear-gradient(145deg,#2f7be8,#39d3a2);color:#06121f;border-color:transparent}
+  details.acc summary .t{flex:1}
+  details.acc summary .arrow{color:#5d7590;font-size:13px;transition:transform .2s ease}
+  details.acc[open] summary .arrow{transform:rotate(180deg)}
+  .acc-body{padding:2px 16px 18px;font-size:14.5px;color:#cfdcec}
+  .acc-body p{margin:10px 0}
+  .acc-body ul{margin:10px 0;padding-left:19px}
+  .acc-body ol{margin:10px 0;padding-left:20px}
+  .acc-body li{margin:6px 0}
+  .acc-body strong{color:#fff;font-weight:700}
+  .acc-body code{
+    font-family:var(--mono);font-size:12.8px;
+    background:rgba(120,160,220,.14);color:#a9d0ff;
+    padding:1.5px 6px;border-radius:6px;
+    overflow-wrap:anywhere;
+  }
+  .acc-body h4{margin:16px 0 6px;font-size:13px;font-weight:800;letter-spacing:.02em;color:var(--accent-2);text-transform:uppercase}
+
+  /* 코드 블록: 가로 스크롤 */
+  pre{
+    margin:10px 0;padding:13px 14px;
+    background:#0a0f16;border:1px solid #1e2a38;border-radius:12px;
+    overflow-x:auto;-webkit-overflow-scrolling:touch;
+    font-family:var(--mono);font-size:12.6px;line-height:1.7;color:#cfe4ff;
+    white-space:pre;
+  }
+  pre code{background:none;color:inherit;padding:0;font-size:inherit}
+  pre::-webkit-scrollbar{height:5px}
+  pre::-webkit-scrollbar-thumb{background:#2a3a4d;border-radius:99px}
+
+  /* 표 */
+  .tbl{width:100%;border-collapse:collapse;margin:12px 0;font-size:13.2px}
+  .tbl th,.tbl td{border:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top}
+  .tbl th{background:rgba(255,255,255,.045);font-weight:700;color:#dbe7f5;white-space:nowrap}
+  .tbl td{color:#c2d1e2}
+  .tbl td code,.tbl th code{font-family:var(--mono);font-size:12px;background:rgba(120,160,220,.14);color:#a9d0ff;padding:1px 5px;border-radius:5px;overflow-wrap:anywhere}
+  br.mb{display:none}
+  @media (max-width:480px){
+    .tbl{font-size:12.4px}
+    .tbl th{white-space:normal}
+    .tbl th,.tbl td{padding:7px 8px}
+    .tbl td,.tbl th{overflow-wrap:anywhere;word-break:keep-all}
+    br.mb{display:inline}
+    /* 짧은 키워드 열은 단어 중간에서 끊기지 않게 폭을 주고 글자를 줄인다 */
+    .tbl td code,.tbl th code{font-size:11.2px;letter-spacing:-.02em}
+    .tbl-key col.k{width:40%}
+    .tbl-rule col.k{width:34%}
+    .tbl-cmp col.c1{width:26%}
+    .tbl-cmp col.c2{width:37%}
+    .tbl-cmp col.c3{width:37%}
+    .tbl-mx col.c1{width:30%}
+    .tbl-mx col.c2{width:35%}
+    .tbl-mx col.c3{width:35%}
+  }
+
+  .callout{
+    margin:12px 0;padding:12px 14px;border-radius:12px;
+    background:rgba(255,196,87,.08);border:1px solid rgba(255,196,87,.28);
+    font-size:13.4px;color:#ffe3ac;
+  }
+  .callout b{color:#ffd27e}
+
+  /* 퀴즈 */
+  .quiz-card{
+    background:var(--card);border:1px solid var(--line);border-radius:20px;
+    padding:18px 16px 20px;box-shadow:0 14px 40px rgba(0,0,0,.35);
+  }
+  .qtop{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px}
+  .qcount{font-size:12.5px;font-weight:700;color:var(--muted);letter-spacing:.04em}
+  .qtag{font-size:11.5px;font-weight:700;color:#8ec2ff;background:rgba(79,157,255,.12);border:1px solid rgba(79,157,255,.28);padding:4px 9px;border-radius:8px}
+  .bar{height:5px;border-radius:99px;background:#1c2735;overflow:hidden;margin-bottom:18px}
+  .bar > i{display:block;height:100%;width:0;border-radius:99px;background:linear-gradient(90deg,#4f9dff,#39d3a2);transition:width .3s ease}
+  .qtext{margin:0 0 12px;font-size:17px;line-height:1.55;font-weight:700;letter-spacing:-.02em}
+  .qtext code{font-family:var(--mono);font-size:14px;background:rgba(120,160,220,.14);color:#a9d0ff;padding:1.5px 6px;border-radius:6px;overflow-wrap:anywhere}
+  .qcard pre{margin:0 0 14px}
+
+  .opts{display:flex;flex-direction:column;gap:9px;margin-top:4px}
+  .opt{
+    display:flex;align-items:flex-start;gap:11px;width:100%;
+    min-height:58px;padding:13px 14px;border-radius:13px;
+    background:#101825;border:1.5px solid #26313f;color:var(--text);
+    font-family:inherit;font-size:14.6px;line-height:1.5;text-align:left;letter-spacing:-.01em;
+    cursor:pointer;transition:background .14s ease,border-color .14s ease,transform .1s ease;
+  }
+  .opt:active{transform:scale(.994)}
+  .opt .k{
+    flex:none;width:24px;height:24px;border-radius:7px;display:grid;place-items:center;
+    font-family:var(--mono);font-size:12px;font-weight:800;
+    background:#1c2836;color:#93a9c2;border:1px solid #2b3949;margin-top:1px;
+  }
+  .opt .txt{flex:1;min-width:0;overflow-wrap:anywhere}
+  .opt .txt code{font-family:var(--mono);font-size:12.6px;background:rgba(120,160,220,.14);color:#a9d0ff;padding:1px 5px;border-radius:5px}
+  .opt .mk{flex:none;font-size:15px;font-weight:800;margin-top:1px;opacity:0}
+
+  .opt.correct{background:var(--green-soft);border-color:rgba(57,211,162,.55)}
+  .opt.correct .k{background:rgba(57,211,162,.2);color:#7dffcf;border-color:rgba(57,211,162,.45)}
+  .opt.correct .mk{opacity:1;color:#4ff0bb}
+  .opt.wrong{background:var(--red-soft);border-color:rgba(255,107,107,.55)}
+  .opt.wrong .k{background:rgba(255,107,107,.18);color:#ffa9a9;border-color:rgba(255,107,107,.42)}
+  .opt.wrong .mk{opacity:1;color:#ff8f8f}
+  .opt.dim{opacity:.52}
+  .opts.locked .opt{cursor:default}
+  .opts.locked .opt:active{transform:none}
+
+  .explain{
+    margin-top:14px;padding:14px;border-radius:13px;
+    background:#0e1622;border:1px solid #22303f;
+    animation:fade .22s ease;
+  }
+  @keyframes fade{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+  .verdict{display:flex;align-items:center;gap:8px;font-size:14px;font-weight:800;margin-bottom:8px}
+  .verdict.ok{color:#4ff0bb}
+  .verdict.no{color:#ff9b9b}
+  .explain p{margin:0 0 8px;font-size:13.9px;line-height:1.72;color:#c6d5e6}
+  .explain p:last-child{margin-bottom:0}
+  .explain pre{margin:10px 0 0}
+  .explain .lbl{font-size:11.5px;font-weight:800;letter-spacing:.07em;text-transform:uppercase;color:#7f93aa;margin:12px 0 4px}
+
+  .qfoot{margin-top:16px}
+  .next{
+    width:100%;min-height:56px;border-radius:14px;border:none;
+    background:linear-gradient(180deg,#5aa7ff,#3d86e8);color:var(--accent-ink);
+    font-family:inherit;font-size:16px;font-weight:800;letter-spacing:-.01em;cursor:pointer;
+    box-shadow:0 8px 20px rgba(61,134,232,.3);
+    transition:transform .12s ease,filter .12s ease;
+  }
+  .next:active{transform:scale(.985);filter:brightness(.95)}
+
+  /* 결과 */
+  .result{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:22px 18px;box-shadow:0 14px 40px rgba(0,0,0,.35)}
+  .ring{
+    width:132px;height:132px;border-radius:50%;margin:4px auto 14px;
+    display:grid;place-items:center;position:relative;
+    background:conic-gradient(var(--accent-2) 0deg, var(--accent-2) 0deg, #1c2735 0deg);
+    transition:background .6s ease;
+  }
+  .ring::before{content:"";position:absolute;inset:9px;border-radius:50%;background:#121a25}
+  .ring .in{position:relative;text-align:center}
+  .ring .score{display:block;font-size:33px;font-weight:800;line-height:1;letter-spacing:-.03em}
+  .ring .of{display:block;font-size:11.5px;color:var(--muted);margin-top:4px;letter-spacing:.04em}
+  .res-title{margin:0 0 6px;text-align:center;font-size:19px;font-weight:780;letter-spacing:-.02em}
+  .res-sub{margin:0;text-align:center;font-size:13.5px;color:var(--muted);line-height:1.6}
+
+  .tally{display:flex;gap:9px;margin:18px 0 4px}
+  .tally div{flex:1;text-align:center;padding:11px 8px;border-radius:12px;background:#101825;border:1px solid var(--line-soft)}
+  .tally .n{display:block;font-size:19px;font-weight:800;line-height:1.2}
+  .tally .l{display:block;font-size:11.5px;color:var(--muted);margin-top:2px}
+  .tally .n.g{color:#4ff0bb}
+  .tally .n.r{color:#ff9b9b}
+
+  .rev-head{margin:22px 0 10px;font-size:13px;font-weight:800;letter-spacing:.05em;text-transform:uppercase;color:#7f93aa}
+  .rev{padding:13px 14px;border-radius:13px;background:#101825;border:1px solid var(--line-soft);margin-bottom:9px}
+  .rev.no{border-color:rgba(255,107,107,.34);background:rgba(255,107,107,.055)}
+  .rev-top{display:flex;align-items:center;gap:8px;margin-bottom:7px}
+  .rev-no{font-family:var(--mono);font-size:11.5px;font-weight:800;color:#93a9c2}
+  .mark-ok,.mark-no{font-size:11px;font-weight:800;padding:3px 8px;border-radius:7px;letter-spacing:.02em}
+  .mark-ok{color:#4ff0bb;background:rgba(57,211,162,.14);border:1px solid rgba(57,211,162,.3)}
+  .mark-no{color:#ff9b9b;background:rgba(255,107,107,.14);border:1px solid rgba(255,107,107,.32)}
+  .rev-q{margin:0 0 7px;font-size:13.6px;line-height:1.6;color:#d5e2f1;font-weight:600}
+  .rev-ans{margin:0;font-size:12.8px;color:#9fb2c8}
+  .rev-ans b{color:#e8eef7;font-weight:700}
+  .rev-why{margin:9px 0 0;padding-top:9px;border-top:1px dashed #24303f;font-size:13.2px;line-height:1.7;color:#bfd0e3}
+  .rev-why .lbl{display:block;font-size:11px;font-weight:800;letter-spacing:.07em;text-transform:uppercase;color:#7f93aa;margin-bottom:3px}
+
+  .actions{display:flex;flex-direction:column;gap:9px;margin-top:20px}
+  .actions .btn{width:100%;min-height:54px}
+  .btn.dark{background:#16202d;color:#c3d2e6;border:1px solid var(--line)}
+
+  footer{margin-top:36px;text-align:center;font-size:12px;color:#61758c;line-height:1.8}
+  footer a{color:#8fa1b8;text-decoration:underline;text-underline-offset:3px}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <div class="topbar">
+    <a class="back" href="./index.html">‹ 대시보드</a>
+    <span class="badge">Day 12 · 2026-11-30</span>
+  </div>
+
+  <section class="hero">
+    <p class="eyebrow"><span class="dot"></span>CKA 30% · Troubleshooting 실전</p>
+    <h1>Service 통신 불가<br>DNS 차단 · PVC · OOMKilled
+      <span>Day 02 가 <b>“컨트롤 플레인이 죽었나”</b>, Day 07 이 <b>“파드가 왜 안 뜨나”</b>였다면, 오늘은 <b>파드는 멀쩡한데 서비스가 안 될 때</b> 어디를 먼저 열어 보는지 봅니다. endpoints → targetPort → DNS/NetworkPolicy → 볼륨 → 리소스 순서로 <b>끊긴 칸 하나</b>를 찾는 훈련입니다.</span>
+    </h1>
+    <div class="metaline">
+      <span>이론 8분</span>
+      <span>퀴즈 5문항</span>
+      <span>단일 HTML · 오프라인 가능</span>
+    </div>
+    <div class="cta-row">
+      <a class="btn primary" href="#quiz">퀴즈 바로 시작 →</a>
+      <a class="btn ghost" href="#theory">이론 먼저</a>
+    </div>
+  </section>
+
+  <!-- ===== 이론 ===== -->
+  <section class="sec" id="theory">
+    <div class="sec-head">
+      <h2>이론 요약</h2>
+      <span class="hint">접어 두고 필요할 때 펼치기</span>
+    </div>
+
+    <details class="acc" open>
+      <summary><span class="num">1</span><span class="t">Service 통신 불가 — 4단 진단 (selector → endpoints → targetPort → kube-proxy)</span><span class="arrow">▾</span></summary>
+      <div class="acc-body">
+        <p>통신이 안 될 때 한 번에 다 고치려 들면 시간을 다 씁니다. 경로를 <b>이름 해석 → Service(ClusterIP) → EndpointSlice → 파드 IP → targetPort → 컨테이너 listen</b> 으로 쪼개고, <b>어느 칸이 비었는지</b>부터 봅니다. 답은 대개 <code>kubectl get endpoints</code>·<code>endpointslices</code> 한 줄에서 나옵니다.</p>
+
+        <table class="tbl tbl-cmp">
+          <colgroup><col class="c1"><col class="c2"><col class="c3"></colgroup>
+          <tr><th>증상</th><th>의미</th><th>다음 명령</th></tr>
+          <tr><td>endpoints <code>&lt;none&gt;</code><br>(주소 0개)</td><td>Service <b>selector 가 파드 라벨과 불일치</b>, 또는 파드가 Ready 가 아님(readiness 실패·파드 없음)</td><td><code>get pod -l &lt;sel&gt; --show-labels</code><br><code>get endpointslices -l kubernetes.io/service-name=&lt;svc&gt;</code></td></tr>
+          <tr><td>주소는 있는데 <code>Connection refused</code></td><td>파드까지 <b>도달은 했다</b>. 그 포트에 리스너가 없음 → <b>targetPort·containerPort 불일치</b>, 앱이 다른 포트 listen</td><td><code>exec &lt;pod&gt; -- ss -lntp</code><br><code>exec &lt;pod&gt; -- curl localhost:&lt;port&gt;</code></td></tr>
+          <tr><td><code>Connection timed out</code></td><td>SYN 무응답 → <b>NetworkPolicy</b>·라우팅·kube-proxy, 또는 <b>protocol 불일치</b>(Service UDP · 앱 TCP)</td><td><code>get netpol -A</code><br><code>iptables-save | grep &lt;clusterIP&gt;</code></td></tr>
+          <tr><td>노드포트만 실패</td><td>nodePort 범위·<code>externalTrafficPolicy</code>·노드 방화벽</td><td><code>ss -lntp | grep &lt;nodePort&gt;</code></td></tr>
+        </table>
+
+        <p>포트를 헷갈리지 않는 것이 절반입니다. <b><code>port</code></b> 는 Service 가 ClusterIP 에서 여는 번호(클라이언트가 부르는 번호), <b><code>targetPort</code></b> 는 파드 컨테이너로 전달되는 번호, <b><code>nodePort</code></b> 는 모든 노드에서 여는 30000–32767 번호입니다. <code>protocol</code> 기본값은 TCP 이므로 <b>UDP 서비스</b>는 반드시 <code>protocol: UDP</code> 를 적어야 하고, 빠뜨리면 패킷이 TCP 로 나가 <b>아무 응답 없이 timeout</b> 됩니다.</p>
+
+        <p><b><code>targetPort</code> 가 이름일 때</b>가 시험의 단골입니다. <code>containerPort</code> 에 <code>name: http</code> 를 주고 Service <code>targetPort: http</code> 로 두면 나중에 컨테이너 포트 숫자를 바꿔도 Service 가 따라옵니다. 반대로 <b>이름을 지우거나 바꾸면</b> EndpointSlice 의 포트가 비어 <b>연결이 거부</b>됩니다.</p>
+
+        <p>파드가 문제인지 Service 가 문제인지는 <code>kubectl port-forward</code> 로 가릅니다. <code>port-forward pod/web-xxx 8080:80</code> 이 되면 파드는 정상이고 Service·EndpointSlice·kube-proxy 쪽 문제, 안 되면 앱·targetPort 문제입니다. <code>port-forward svc/web 8080:80</code> 은 Service 를 거치므로 둘을 비교하는 데 씁니다.</p>
+
+        <p>마지막이 kube-proxy 입니다. Service 의 DNAT 규칙은 kube-proxy 가 만듭니다(iptables 또는 IPVS 모드). 노드에서 규칙이 보이는지 확인하고, 없으면 kube-proxy 파드를 봅니다. <code>clusterIP: None</code>(headless) 은 <b>kube-proxy 를 거치지 않고</b> DNS 가 파드 IP 를 직접 돌려주므로 이때는 DNS 응답을 봐야 하고, <code>type: ExternalName</code> 은 CNAME 만 돌려주므로 <b>endpoints 가 없는 것이 정상</b>입니다.</p>
+
+        <pre><code># 1) Service 와 selector
+kubectl get svc web -o wide
+kubectl get svc web -o jsonpath='{.spec.selector}{"\n"}'      # 예: {"app":"web"}
+kubectl get pods -l app=web --show-labels                      # selector 가 잡는 파드
+kubectl get pods -l tier=frontend --show-labels                # 잘못된 라벨인지 대조
+
+# 2) endpoint 가 채워졌나 (v1.21+ 는 EndpointSlice 가 원본)
+kubectl get endpoints web
+kubectl get endpointslices -l kubernetes.io/service-name=web -o wide
+kubectl get endpointslices -l kubernetes.io/service-name=web \
+  -o jsonpath='{.items[*].endpoints[*].addresses[*]}{"\n"}'
+
+# 3) 파드 쪽 포트가 실제로 열려 있나
+kubectl get pod web-6d9f7c8b5d-4k2lp -o jsonpath='{.spec.containers[*].ports}{"\n"}'
+kubectl exec web-6d9f7c8b5d-4k2lp -- ss -lntp
+kubectl port-forward pod/web-6d9f7c8b5d-4k2lp 8080:80          # 파드 단독 테스트
+
+# 4) Service 를 거치는 경로
+kubectl port-forward svc/web 8080:80
+
+# 5) kube-proxy (iptables / IPVS)
+kubectl -n kube-system get pod -l k8s-app=kube-proxy -o wide
+kubectl -n kube-system logs -l k8s-app=kube-proxy --tail=20
+sudo iptables-save -t nat | grep 10.96.144.21                   # clusterIP DNAT
+sudo ipvsadm -Ln | grep -A3 10.96.144.21                        # IPVS 모드
+
+# 6) 이벤트로 원인 한 번 더
+kubectl get events --sort-by=.lastTimestamp | tail -20</code></pre>
+
+        <div class="callout"><b>selector 는 정확히 일치</b> — Service 의 <code>spec.selector</code> 는 <b>라벨 맵</b>이라 <code>matchExpressions</code> 를 쓸 수 없고, 적은 라벨을 <b>모두 가진</b> 파드만 선택합니다. Deployment 의 <code>selector</code>·<code>template.metadata.labels</code>·Service <code>selector</code> <b>세 곳</b>이 어긋나는 것이 가장 흔한 실수입니다.</div>
+      </div>
+    </details>
+
+    <details class="acc">
+      <summary><span class="num">2</span><span class="t">파드 안에서 확인 — 임시 파드·<code>resolv.conf</code>·CoreDNS 진단</span><span class="arrow">▾</span></summary>
+      <div class="acc-body">
+        <p>클러스터 밖(노드 셸)에서 ClusterIP 를 <code>curl</code> 하는 것은 의미가 없습니다 — 대개 라우팅되지 않습니다. <b>파드 안에서</b> 확인해야 합니다. 기존 파드에 <code>exec</code> 가 되면 그 파드를 쓰고, 없으면 <b>임시 파드</b>를 띄웁니다. <code>busybox</code> 는 작지만 <code>dig</code> 가 없고, <code>nicolaka/netshoot</code> 는 <code>dig</code>·<code>nc</code>·<code>tcpdump</code> 가 다 들어 있습니다. 오프라인 시험장에서는 <b>노드에 이미 있는 이미지</b>만 받히므로 <code>busybox</code> 가 안전합니다.</p>
+
+        <pre><code># 임시 진단 파드 (끝나면 지운다)
+kubectl run tmp --rm -it --image=busybox:1.28 --restart=Never -- sh
+kubectl run tmp --rm -it --image=nicolaka/netshoot --restart=Never -- bash
+
+# 파드 안에서
+nslookup kubernetes.default                     # 클러스터 DNS 가 사는지
+nslookup web                                    # 짧은 이름 (search 도메인)
+nslookup web.team-a.svc.cluster.local           # FQDN
+wget -qO- --timeout=3 http://web.team-a:80/     # HTTP (busybox)
+nc -zv -w 3 10.96.144.21 80                     # TCP 포트 열림 확인
+cat /etc/resolv.conf                            # nameserver · search · ndots
+
+# netshoot 이면
+dig +short web.team-a.svc.cluster.local @10.96.0.10
+curl -m 3 -v http://web.team-a:80/
+tcpdump -i any -n port 80 and host 10.96.144.21</code></pre>
+
+        <p><code>/etc/resolv.conf</code> 의 <code>search team-a.svc.cluster.local svc.cluster.local cluster.local</code> 과 <code>options ndots:5</code> 때문에 <b>점이 5개 미만인 이름</b>은 <code>web</code> → <code>web.team-a.svc.cluster.local</code> 순으로 시도됩니다. 그래서 <b>같은 네임스페이스에서는 짧은 이름</b>이 되고, <b>다른 네임스페이스에서는 FQDN</b>(<code>web.team-a.svc.cluster.local</code> 또는 <code>web.team-a</code>)이 필요합니다. <code>dnsPolicy: Default</code> 면 <b>노드의 resolv.conf</b> 를 쓰므로 클러스터 이름이 전혀 안 풀리고, <code>hostNetwork: true</code> 파드는 <code>ClusterFirstWithHostNet</code> 이어야 클러스터 DNS 를 씁니다.</p>
+
+        <table class="tbl tbl-key">
+          <colgroup><col class="k"><col></colgroup>
+          <tr><th>확인</th><th>보는 것</th></tr>
+          <tr><td><code>get svc kube-dns -n kube-system</code></td><td>ClusterIP(대개 <code>10.96.0.10</code>)가 파드의 <code>nameserver</code> 와 같은가</td></tr>
+          <tr><td><code>get endpoints kube-dns -n kube-system</code></td><td><b>비어 있으면 CoreDNS 가 Ready 가 아님</b> — DNS 전체가 죽는다</td></tr>
+          <tr><td><code>get pod -l k8s-app=kube-dns -n kube-system -o wide</code></td><td>2개가 Running/Ready 인지, 어느 노드인지, 재시작이 잦은지</td></tr>
+          <tr><td><code>logs -l k8s-app=kube-dns -n kube-system</code></td><td><code>loop</code>·<code>SERVFAIL</code>·<code>plugin/forward</code> 에러</td></tr>
+          <tr><td><code>get cm coredns -n kube-system -o yaml</code></td><td>Corefile 의 <code>forward . /etc/resolv.conf</code>·<code>cache 30</code>·<code>reload</code></td></tr>
+          <tr><td><code>get ds nodelocaldns -n kube-system</code></td><td>있으면 <code>169.254.25.10</code> 을 거친다 — 캐시 노드별 확인</td></tr>
+        </table>
+
+        <div class="callout"><b>SERVFAIL 과 timeout 은 다른 병</b> — <code>SERVFAIL</code> 은 DNS 서버가 <b>답을 못 준 것</b>(상위 forward 실패·Corefile 오류·업스트림 응답 없음)이고, <code>timeout / no servers could be reached</code> 는 <b>패킷이 닿지 않은 것</b>(egress NetworkPolicy·kube-dns Service/endpoints·kube-proxy)입니다. 이 구분만 해도 원인 후보가 절반으로 줄어듭니다.</div>
+
+        <pre><code># DNS 만 따로 점검
+kubectl -n kube-system get svc kube-dns
+kubectl -n kube-system get endpoints kube-dns
+kubectl -n kube-system get pod -l k8s-app=kube-dns -o wide
+kubectl -n kube-system logs -l k8s-app=kube-dns --tail=30
+kubectl -n kube-system get cm coredns -o yaml | sed -n '/Corefile/,/^kind/p'
+kubectl -n kube-system describe pod -l k8s-app=kube-dns | grep -E 'Node|Tolerations|Events' -A2
+
+# 파드 쪽 설정
+kubectl exec tmp -- cat /etc/resolv.conf
+kubectl get pod tmp -o jsonpath='{.spec.dnsPolicy}{"\n"}'      # ClusterFirst 여야 정상</code></pre>
+      </div>
+    </details>
+
+    <details class="acc">
+      <summary><span class="num">3</span><span class="t">NetworkPolicy — 기본 거부·AND/OR·DNS egress 함정</span><span class="arrow">▾</span></summary>
+      <div class="acc-body">
+        <p>NetworkPolicy 는 <b>허용 목록</b>입니다. 어떤 파드에 정책이 <b>하나라도</b> 선택되면 그 파드의 해당 방향 트래픽은 <b>명시적으로 허용한 것만</b> 통과합니다. 그래서 <code>podSelector: {}</code> + <code>policyTypes: [Ingress]</code> 만 있는 정책 하나가 <b>네임스페이스 전체 ingress 차단</b>이 됩니다(<code>ingress: []</code> 와 같음).</p>
+
+        <p>가장 많이 틀리는 것이 <b>AND / OR</b> 입니다. <code>from:</code>(또는 <code>to:</code>) 아래 <b>항목이 여러 개면 OR</b>, <b>한 항목 안에 selector 가 여러 개면 AND</b> 입니다. 그리고 <b><code>podSelector</code> 만</b> 쓰면 <b>정책이 있는 네임스페이스</b>의 파드, <b><code>namespaceSelector</code> 만</b> 쓰면 그 네임스페이스의 <b>모든</b> 파드를 뜻합니다. 네임스페이스에는 <code>kubernetes.io/metadata.name</code> 라벨이 <b>자동으로</b> 붙으므로(1.21+) 그것으로 집고, <code>name: team-b</code> 같은 <b>없는 라벨</b>을 쓰면 아무것도 선택하지 못합니다.</p>
+
+        <pre><code>apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-api-ingress
+  namespace: team-a
+spec:
+  podSelector:                          # 이 정책이 적용될 파드
+    matchLabels: {app: web}
+  policyTypes: [Ingress]
+  ingress:
+  - from:
+    - namespaceSelector:                # 조건 1
+        matchLabels:
+          kubernetes.io/metadata.name: team-b
+      podSelector:                      # 조건 2 — 같은 항목이므로 AND
+        matchLabels: {app: api}
+    ports:
+    - protocol: TCP
+      port: 8080
+# → "team-b 네임스페이스의 app=api 파드"만 8080 으로 들어올 수 있다</code></pre>
+
+        <p>위 <code>from</code> 에 <code>-</code> 를 하나 더 찍어 <b>두 항목으로 나누면 OR</b> 가 되어 “team-b 의 <b>모든</b> 파드 <b>또는</b> team-a 의 app=api” 가 열립니다. 의도보다 넓어지는 대표적 실수이고, 시험에서도 이 구분을 그대로 냅니다. 연결은 <b>양쪽 정책을 모두</b> 통과해야 성립합니다 — 목적지에 ingress 정책, 출발지에 egress 정책이 있으면 둘 다 허용해야 합니다.</p>
+
+        <p><b>egress 를 막으면 DNS 가 먼저 죽습니다.</b> 파드는 이름을 풀 때 <code>kube-dns</code> Service(ClusterIP)로 UDP 53 을 보내는데, 이것도 egress 트래픽입니다. 전면 차단 직후 “네트워크가 다 죽은 것처럼” 보이면 십중팔구 DNS 입니다. 응답이 큰 경우 TCP 53 도 쓰이므로 <b>둘 다</b> 열어 둡니다.</p>
+
+        <pre><code># 현재 정책과 CNI (flannel 은 NetworkPolicy 를 강제하지 않는다 — 정책은 보이는데 트래픽은 통과)
+kubectl get netpol -A
+kubectl get ns --show-labels | grep -E 'team|kubernetes.io/metadata.name'
+kubectl -n kube-system get pod -o wide | grep -E 'calico|cilium|weave|antrea'
+
+# egress 전면 차단 (DNS 까지 막힌다)
+kubectl apply -f - &lt;&lt;'EOF'
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: deny-all-egress, namespace: team-a}
+spec:
+  podSelector: {}
+  policyTypes: [Egress]
+  egress: []
+EOF
+
+# DNS + db 만 허용해서 살리기
+kubectl apply -f - &lt;&lt;'EOF'
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: allow-dns-and-db, namespace: team-a}
+spec:
+  podSelector: {}
+  policyTypes: [Egress]
+  egress:
+  - to:
+    - namespaceSelector:
+        matchLabels: {kubernetes.io/metadata.name: kube-system}
+      podSelector:
+        matchLabels: {k8s-app: kube-dns}
+    ports:
+    - {protocol: UDP, port: 53}
+    - {protocol: TCP, port: 53}
+  - to:
+    - podSelector:
+        matchLabels: {app: db}
+    ports:
+    - {protocol: TCP, port: 5432}
+EOF
+
+# 검증 (파드 안에서)
+kubectl exec -it tmp -- nslookup db
+kubectl exec -it tmp -- nc -zv -w 3 db 5432</code></pre>
+
+        <div class="callout"><b>증상으로 CNI 지원 여부 확인</b> — <code>kubectl get netpol</code> 에는 정책이 보이는데 트래픽이 그대로 통과하면 <b>CNI 가 NetworkPolicy 를 지원하지 않는 것</b>입니다(flannel 기본). 반대로 트래픽이 갑자기 <b>timeout</b> 이면 정책이 적용된 것이니 규칙을 의심합니다.</div>
+      </div>
+    </details>
+
+    <details class="acc">
+      <summary><span class="num">4</span><span class="t">PVC Pending · MountVolume · Multi-Attach — 볼륨은 왜 안 붙나</span><span class="arrow">▾</span></summary>
+      <div class="acc-body">
+        <p>볼륨 문제는 <b>이벤트 문장</b>이 원인을 거의 다 말해 줍니다. <code>kubectl describe pvc</code> 와 <code>kubectl describe pod</code> 의 <code>Events:</code> 를 먼저 읽고, 그 문장을 아래 표에 맞춰 보면 됩니다.</p>
+
+        <table class="tbl tbl-cmp">
+          <colgroup><col class="c1"><col class="c2"><col class="c3"></colgroup>
+          <tr><th>이벤트 문장</th><th>원인</th><th>조치</th></tr>
+          <tr><td><code>no persistent volumes available for this claim and no storage class is set</code></td><td>동적 프로비저닝이 꺼진 상태 — <code>storageClassName: ""</code> 이거나 기본 SC 가 없음</td><td>맞는 PV 를 만들거나 <code>storageClassName</code> 을 실제 SC 로 지정</td></tr>
+          <tr><td><code>storageclass.storage.k8s.io "fast" not found</code></td><td>SC 이름 오타 또는 SC 미생성</td><td><code>kubectl get sc</code> 로 확인 후 이름 수정·SC 생성</td></tr>
+          <tr><td><code>waiting for first consumer to be created before binding</code></td><td><b>정상</b> — SC 의 <code>volumeBindingMode: WaitForFirstConsumer</code>. 파드가 스케줄돼야 노드·존을 알고 바인딩</td><td>파드를 만든다. 파드가 Pending 이면 <b>다른 이유</b>(자원·taint·nodeAffinity)를 본다</td></tr>
+          <tr><td><code>no volume plugin matched</code> / <code>requested access mode not supported</code></td><td>accessModes(<code>RWO</code>·<code>ROX</code>·<code>RWX</code>·<code>RWOP</code>) 또는 용량이 PV 와 맞지 않음</td><td>PVC·PV 의 <code>accessModes</code>·<code>capacity</code> 를 맞춘다</td></tr>
+          <tr><td><code>node(s) had volume node affinity conflict</code></td><td>local PV·zone PV 의 <code>nodeAffinity</code> 와 파드의 <code>nodeSelector</code> 가 어긋남</td><td>파드를 해당 노드·존에 맞춘다</td></tr>
+          <tr><td><code>MountVolume.SetUp failed for volume</code></td><td>CSI 드라이버·시크릿 누락·NFS 경로 오류(exit status 32)·파일시스템 손상</td><td>파드 이벤트 전문, <code>kubelet</code> 로그, 드라이버 파드 로그 확인</td></tr>
+          <tr><td><code>Multi-Attach error for volume ... already exclusively attached to node "worker-2"</code></td><td><b>RWO 볼륨이 다른 노드에 아직 붙어 있음</b> — 이전 파드가 종료 중이거나, NotReady 노드에 남은 <code>VolumeAttachment</code></td><td>이전 파드·노드 상태 확인 → 잔여 파드 삭제(<code>--force --grace-period=0</code>) → CSI detach 대기</td></tr>
+        </table>
+
+        <p><b>WaitForFirstConsumer</b> 는 시험에서 자주 함정이 됩니다. PVC 를 만들고 “왜 Pending 이지?” 하고 SC 를 Immediate 로 바꾸면 오히려 <b>존이 다른 노드에 볼륨이 잡혀</b> 파드가 못 뜹니다. WFFC 는 <b>파드가 스케줄될 때까지 기다리는 정상 상태</b>이고, 그때 봐야 하는 것은 <b>파드 쪽 스케줄링 실패</b>입니다.</p>
+
+        <p><b>Multi-Attach</b> 는 <code>ReadWriteOnce</code> 의 정의 때문입니다 — RWO 는 “한 파드”가 아니라 <b>한 노드</b>에서만 쓰기 가능하고, 다른 노드에 붙어 있으면 새 파드는 붙지 못합니다. 노드가 <code>NotReady</code> 가 되면서 이전 파드가 정리되지 않고 남으면 고전적인 이 상황이 됩니다. PV 자체는 정상이고 <b>붙이는 단계</b>에서 실패하는 것이므로, <code>Pending</code>(바인딩 실패)과 <code>ContainerCreating</code>(마운트 실패)을 구분해야 합니다.</p>
+
+        <pre><code>kubectl get pvc -A
+kubectl describe pvc data-pvc | sed -n '/Events/,$p'
+kubectl get pv
+kubectl get sc
+kubectl get sc fast -o yaml | grep -E 'provisioner|volumeBindingMode'
+
+# 파드가 어디서 멈췄나 (Pending vs ContainerCreating)
+kubectl get pod db-0 -o wide
+kubectl describe pod db-0 | sed -n '/Events/,$p'
+
+# Multi-Attach 확인
+kubectl get volumeattachment
+kubectl describe volumeattachment | grep -E 'Name|Node|Attached|Deletion'
+kubectl get nodes
+kubectl get pod -A -o wide --field-selector spec.nodeName=worker-2 | grep db
+
+# 잔여 파드가 종료 중이면 강제 삭제 후 재시도
+kubectl delete pod db-0 --grace-period=0 --force
+kubectl get pvc,pv
+sudo journalctl -u kubelet -n 50 --no-pager | grep -i -E 'attach|mount|volume'</code></pre>
+
+        <div class="callout"><b>StatefulSet 의 PVC 는 남는다</b> — <code>volumeClaimTemplates</code> 로 만든 PVC 는 파드를 지워도 <b>삭제되지 않습니다</b>(데이터 보존). 그래서 “초기화하고 다시” 할 때 PVC 를 지우지 않으면 <b>이전 데이터가 그대로</b> 올라옵니다. 반대로 그 보존 성질이 재시작 시 데이터를 살리는 장치입니다.</div>
+      </div>
+    </details>
+
+    <details class="acc">
+      <summary><span class="num">5</span><span class="t">OOMKilled(exit 137) · Evicted · 진단 순서 체크리스트</span><span class="arrow">▾</span></summary>
+      <div class="acc-body">
+        <p><b>종료 코드가 원인을 말합니다.</b> 137 = 128 + 9(<code>SIGKILL</code>) 이고, 컨테이너에서는 대부분 <b>메모리 한도 초과</b>로 커널 OOM killer 가 죽인 경우입니다. 143 = 128 + 15(<code>SIGTERM</code>) 은 정상 종료 신호, 1 은 앱 자체 오류, 126/127 은 실행 권한·명령 없음입니다. <code>kubectl describe pod</code> 의 <code>Last State</code> 가 <code>Reason: OOMKilled</code>, <code>Exit Code: 137</code> 이면 확정입니다.</p>
+
+        <p><b>OOMKilled 는 limit 싸움</b>입니다. <code>requests.memory</code> 는 스케줄링 기준, <code>limits.memory</code> 는 런타임 상한이고, 상한을 넘는 순간 커널이 죽입니다. requests 만 올리면 <b>아무 효과가 없고</b>, limit 을 실제 working set 보다 넉넉히 올려야 합니다. requests = limits 로 맞추면 QoS 가 <b>Guaranteed</b> 가 되어 노드 압박 때 축출 순서에서 가장 뒤로 밀립니다(BestEffort → Burstable → Guaranteed).</p>
+
+        <p><b>Evicted 는 노드 압박</b>입니다. kubelet 이 <code>MemoryPressure</code>·<code>DiskPressure</code>·<code>PIDPressure</code> 를 감지하면 파드를 축출하고, 파드 <code>STATUS</code> 가 <code>Evicted</code> 로 남습니다. <code>ephemeral-storage</code> limit 을 넘긴 <code>emptyDir</code>·로그 폭주도 <code>Evicted: ephemeral-storage</code> 로 나타납니다. OOMKilled 는 <b>컨테이너가 죽어 재시작</b>되지만, Evicted 는 <b>파드가 노드에서 쫓겨나</b> 다시 스케줄돼야 합니다.</p>
+
+        <table class="tbl tbl-cmp">
+          <colgroup><col class="c1"><col class="c2"><col class="c3"></colgroup>
+          <tr><th>구분</th><th>OOMKilled</th><th>Evicted</th></tr>
+          <tr><td>파드 STATUS</td><td><code>Running</code> + <code>RESTARTS</code> 증가</td><td><code>Evicted</code> (종료 상태로 남음)</td></tr>
+          <tr><td>describe 근거</td><td><code>Last State: Terminated / Reason: OOMKilled / Exit Code: 137</code></td><td><code>Status: Failed / Reason: Evicted</code>, <code>Message</code> 에 자원 종류</td></tr>
+          <tr><td>원인</td><td>컨테이너 <code>limits.memory</code> 초과</td><td>노드 <code>MemoryPressure</code>·<code>DiskPressure</code>·<code>ephemeral-storage</code> 초과</td></tr>
+          <tr><td>조치</td><td><code>limits.memory</code> 상향(requests 도 함께)</td><td>노드 여유 확보·QoS 상향·디스크 정리·용량 증설</td></tr>
+        </table>
+
+        <pre><code># 1) 재시작 이유·종료 코드
+kubectl get pod api-5f7c-8d9b2v -o wide
+kubectl describe pod api-5f7c-8d9b2v | tail -25
+kubectl get pod api-5f7c-8d9b2v -o jsonpath='{.status.containerStatuses[*].lastState}{"\n"}'
+
+# 2) 실제 사용량 (metrics-server 필요)
+kubectl top pod api-5f7c-8d9b2v --containers
+kubectl top node
+kubectl get pod api-5f7c-8d9b2v -o jsonpath='{.spec.containers[*].resources}{"\n"}'
+
+# 3) 노드 쪽 증거
+sudo dmesg -T | grep -i -E 'oom|killed process'
+kubectl describe node worker-1 | grep -E 'MemoryPressure|DiskPressure|PIDPressure' -A1
+kubectl describe node worker-1 | sed -n '/Allocated resources/,/Events/p'
+journalctl -u kubelet -n 80 --no-pager | grep -i evict
+
+# 4) 축출된 파드 모아 보기
+kubectl get pod -A --field-selector status.phase=Failed
+kubectl get events --field-selector reason=Evicted
+kubectl get events --sort-by=.lastTimestamp -A | tail -20
+
+# 5) 조치
+kubectl set resources deploy/api -c api --limits=memory=512Mi --requests=memory=384Mi
+kubectl rollout status deploy/api</code></pre>
+
+        <h4>시험장 진단 순서 (증상 → 명령)</h4>
+        <pre><code># A) Service 가 안 된다
+kubectl get svc,endpoints,endpointslices -o wide
+kubectl get pod -l &lt;selector&gt; --show-labels -o wide
+kubectl exec -it tmp -- nc -zv -w 3 &lt;clusterIP&gt; &lt;port&gt;
+kubectl port-forward pod/&lt;pod&gt; 8080:&lt;containerPort&gt;
+
+# B) 이름이 안 풀린다
+kubectl -n kube-system get svc,endpoints kube-dns
+kubectl -n kube-system get pod -l k8s-app=kube-dns
+kubectl exec -it tmp -- cat /etc/resolv.conf
+kubectl get netpol -A
+
+# C) 볼륨이 안 붙는다
+kubectl describe pvc &lt;pvc&gt;            # 이벤트 문장이 답
+kubectl get pv,sc
+kubectl describe pod &lt;pod&gt; | sed -n '/Events/,$p'
+
+# D) 파드가 죽는다
+kubectl describe pod &lt;pod&gt; | tail -25   # Last State · Exit Code
+kubectl top pod &lt;pod&gt; --containers
+kubectl describe node &lt;node&gt; | grep -E 'Pressure'</code></pre>
+
+        <h4>시험 함정 체크리스트</h4>
+        <ul>
+          <li>endpoints 가 비면 <b>selector ↔ 파드 라벨</b>, 주소는 있는데 refused 면 <b>targetPort</b></li>
+          <li>Service <code>selector</code> 는 <b>라벨 맵</b> — <code>matchExpressions</code> 불가</li>
+          <li><code>port</code>=ClusterIP, <code>targetPort</code>=파드, <code>nodePort</code>=노드</li>
+          <li>UDP 서비스는 <code>protocol: UDP</code> 필수 — 빠지면 <b>timeout</b></li>
+          <li>NetworkPolicy 는 <b>허용 목록</b> — <code>podSelector: {}</code> 하나로 네임스페이스 전체 차단</li>
+          <li><code>from</code> 항목 여러 개 = <b>OR</b>, 한 항목 안 selector 여러 개 = <b>AND</b></li>
+          <li><code>podSelector</code> 단독 = <b>같은 네임스페이스</b>, <code>namespaceSelector</code> 단독 = 그 네임스페이스 <b>모든 파드</b></li>
+          <li>네임스페이스 라벨은 <code>kubernetes.io/metadata.name</code> (자동 부여)</li>
+          <li>egress 차단 = <b>DNS(UDP·TCP 53) 먼저 죽는다</b> — kube-system/kube-dns 허용 필요</li>
+          <li>NetworkPolicy 는 <b>CNI 가 지원해야</b> 적용된다(flannel 기본 미지원)</li>
+          <li>PVC Pending 의 <code>waiting for first consumer</code> 는 <b>정상</b>(WFFC)</li>
+          <li>Multi-Attach = <b>RWO 가 다른 노드에 붙어 있음</b> — 이전 파드·NotReady 노드 정리</li>
+          <li>exit <b>137</b>=OOMKilled(SIGKILL), <b>143</b>=SIGTERM, <b>1</b>=앱 오류</li>
+          <li>OOM 은 <b>limits</b> 를 올린다 — requests 만 올리면 효과 없음</li>
+          <li>Evicted ≠ OOMKilled — Evicted 는 <b>노드 압박</b>, 파드 STATUS 에 남는다</li>
+        </ul>
+      </div>
+    </details>
+  </section>
+
+  <!-- ===== 퀴즈 ===== -->
+  <section class="sec" id="quiz">
+    <div class="sec-head">
+      <h2>인터랙티브 퀴즈</h2>
+      <span class="hint">한 문항씩 · 고르면 바로 해설</span>
+    </div>
+
+    <div class="quiz-card" id="quizCard">
+      <div class="qtop">
+        <span class="qcount" id="qCount">1 / 5</span>
+        <span class="qtag" id="qTag">Troubleshooting</span>
+      </div>
+      <div class="bar"><i id="bar"></i></div>
+
+      <h3 class="qtext" id="qText"></h3>
+      <div id="qCodeWrap"></div>
+      <div class="opts" id="opts"></div>
+
+      <div id="explainWrap"></div>
+
+      <div class="qfoot" id="footWrap" hidden>
+        <button class="next" id="nextBtn" type="button">다음 문제 →</button>
+      </div>
+    </div>
+
+    <div class="result" id="result" hidden>
+      <div class="ring" id="ring">
+        <div class="in">
+          <span class="score" id="scoreNum">0</span>
+          <span class="of" id="scoreOf">0 / 5</span>
+        </div>
+      </div>
+      <h3 class="res-title" id="resTitle">결과</h3>
+      <p class="res-sub" id="resSub"></p>
+
+      <div class="tally">
+        <div><span class="n g" id="tRight">0</span><span class="l">정답</span></div>
+        <div><span class="n r" id="tWrong">0</span><span class="l">오답</span></div>
+        <div><span class="n" id="tScore">0점</span><span class="l">환산 점수</span></div>
+      </div>
+
+      <div class="rev-head">문제별 정오표</div>
+      <div id="revList"></div>
+
+      <div class="actions">
+        <button class="btn primary" id="retryWrong" type="button">오답만 다시 풀기</button>
+        <button class="btn dark" id="retryAll" type="button">전체 다시 풀기</button>
+        <a class="btn ghost" href="./index.html" style="width:100%;min-height:54px">대시보드로</a>
+      </div>
+    </div>
+  </section>
+
+  <footer>
+    Day 12 · Troubleshooting — Service 통신 진단 / CoreDNS·NetworkPolicy / PVC·Multi-Attach / OOMKilled·Evicted<br>
+    CKA Daily Study · <a href="./index.html">전체 회차 보기</a>
+  </footer>
+</div>
+<script>
+(function () {
+  "use strict";
+
+  var QS = [
+    {
+      n: 1,
+      tag: "Service · endpoints 비었음",
+      q: "클러스터 안에서 `curl http://web` 이 실패한다. 진단 결과가 아래와 같을 때, 다음 조치로 가장 정확한 것은?",
+      code:
+        "$ kubectl get svc web\n" +
+        "NAME   TYPE        CLUSTER-IP     PORT(S)   AGE\n" +
+        "web    ClusterIP   10.96.144.21   80/TCP    12m\n" +
+        "\n" +
+        "$ kubectl get pods -l app=web --show-labels\n" +
+        "NAME                   READY   STATUS    LABELS\n" +
+        "web-6d9f7c8b5d-4k2lp   1/1     Running   app=web,pod-template-hash=6d9f7c8b5d\n" +
+        "web-6d9f7c8b5d-9xq7m   1/1     Running   app=web,pod-template-hash=6d9f7c8b5d\n" +
+        "\n" +
+        "$ kubectl get endpoints web\n" +
+        "NAME   ENDPOINTS   AGE\n" +
+        "web    <none>      12m\n" +
+        "\n" +
+        "$ kubectl get endpointslices -l kubernetes.io/service-name=web\n" +
+        "NAME         ADDRESSTYPE   PORTS   ENDPOINTS   AGE\n" +
+        "web-8k2vz    IPv4          80                 12m\n" +
+        "\n" +
+        "$ kubectl get svc web -o jsonpath='{.spec.selector}'\n" +
+        "{\"tier\":\"frontend\"}\n" +
+        "\n" +
+        "$ kubectl get pods -l tier=frontend\n" +
+        "No resources found in default namespace.",
+      opts: [
+        { t: "파드가 Ready 가 아니라 endpoints 에서 빠진 것이므로 `readinessProbe` 의 포트를 80 으로 고친다" },
+        { t: "Service 의 selector `tier=frontend` 가 파드 라벨(`app=web`)과 맞지 않아 endpoints 가 비었다 — selector 를 `app: web` 으로 고치거나 파드에 `tier=frontend` 라벨을 추가한다" },
+        { t: "`targetPort` 가 앱 포트와 달라 endpoints 가 비었다 — `targetPort` 를 8080 으로 고친다" },
+        { t: "kube-proxy 가 죽어 Service 규칙이 사라졌으므로 `kubectl -n kube-system rollout restart daemonset/kube-proxy` 로 재시작한다" }
+      ],
+      answer: 1,
+      why: "Service 의 <code>spec.selector</code> 는 <b>라벨 맵</b>이고, EndpointSlice 컨트롤러가 <b>그 라벨을 모두 가진 Ready 파드</b>를 주소로 채웁니다. 파드는 <code>app=web</code> 만 갖고 selector 는 <code>tier=frontend</code> 라서 <b>선택되는 파드가 0개</b> → endpoints 가 <code>&lt;none&gt;</code> 입니다. 파드는 <code>READY 1/1</code> 이므로 readiness 는 원인이 아닙니다. <code>targetPort</code> 불일치는 endpoints 를 <b>비우지 않습니다</b> — 주소와 포트는 그대로 채워지고 <b>연결만 거부</b>됩니다. kube-proxy 는 DNAT 규칙만 만들 뿐 <b>endpoints 를 만들지 않습니다</b>(그건 endpoints/endpointslice 컨트롤러의 일). 조치 순서는 <b>selector 와 라벨 중 무엇이 틀렸는지</b> 판단해서 맞추는 것이고, Deployment 라면 <code>template.metadata.labels</code> 까지 함께 고쳐야 <b>새 파드</b>가 올바른 라벨로 뜹니다.",
+      whyCode:
+        "# 1) 원인 확인 — selector 와 실제 라벨 대조\n" +
+        "kubectl get svc web -o jsonpath='{.spec.selector}{\"\\n\"}'\n" +
+        "kubectl get pods --show-labels\n" +
+        "kubectl get pods -l tier=frontend --show-labels\n" +
+        "kubectl get endpointslices -l kubernetes.io/service-name=web -o wide\n" +
+        "\n" +
+        "# 2) 조치 A — Service selector 를 실제 라벨로 (클라이언트 영향 없음, 권장)\n" +
+        "kubectl patch svc web -p '{\"spec\":{\"selector\":{\"app\":\"web\"}}}'\n" +
+        "\n" +
+        "# 3) 조치 B — 라벨을 selector 에 맞춤 (Deployment 는 template 라벨도 함께)\n" +
+        "kubectl label pod web-6d9f7c8b5d-4k2lp tier=frontend\n" +
+        "kubectl patch deploy web --type=merge -p \\\n" +
+        "  '{\"spec\":{\"template\":{\"metadata\":{\"labels\":{\"app\":\"web\",\"tier\":\"frontend\"}}}}}'\n" +
+        "\n" +
+        "# 4) 검증 — endpoints 가 채워지고 실제 응답이 오는지\n" +
+        "kubectl get endpointslices -l kubernetes.io/service-name=web\n" +
+        "kubectl run tmp --rm -it --image=busybox:1.28 --restart=Never -- \\\n" +
+        "  wget -qO- --timeout=3 http://web/"
+    },
+    {
+      n: 2,
+      tag: "Service · targetPort",
+      q: "EndpointSlice 에 주소와 포트가 정상으로 들어 있는데 ClusterIP 로 접속하면 `Connection refused` 다. 파드 안에서는 앱이 8080 에서 듣고 있다. 가장 정확한 조치와 근거는?",
+      code:
+        "$ kubectl get endpointslices -l kubernetes.io/service-name=web\n" +
+        "NAME         ADDRESSTYPE   PORTS   ENDPOINTS\n" +
+        "web-8k2vz    IPv4          80      10.244.1.7,10.244.2.9\n" +
+        "\n" +
+        "$ kubectl get svc web -o jsonpath='{.spec.ports}{\"\\n\"}'\n" +
+        "[{\"port\":80,\"protocol\":\"TCP\",\"targetPort\":80}]\n" +
+        "\n" +
+        "$ kubectl exec web-6d9f7c8b5d-4k2lp -- ss -lntp\n" +
+        "State  Recv-Q Send-Q Local Address:Port  Peer Address:Port\n" +
+        "LISTEN 0      4096         0.0.0.0:8080       0.0.0.0:*\n" +
+        "\n" +
+        "$ kubectl run tmp --rm -it --image=nicolaka/netshoot --restart=Never -- \\\n" +
+        "    curl -m 3 -sS http://10.96.144.21:80/\n" +
+        "curl: (7) Failed to connect to 10.96.144.21 port 80: Connection refused\n" +
+        "\n" +
+        "$ kubectl port-forward pod/web-6d9f7c8b5d-4k2lp 8080:8080\n" +
+        "Forwarding from 127.0.0.1:8080 -> 8080",
+      opts: [
+        { t: "NetworkPolicy ingress 가 80 을 막고 있다 — `Connection refused` 는 차단된 패킷에 대한 RST 이므로 netpol 을 고친다" },
+        { t: "`port` 를 8080 으로 바꾸고 `targetPort` 는 80 으로 두면, 클라이언트가 8080 으로 부르고 파드의 80 으로 전달된다" },
+        { t: "EndpointSlice 가 주소를 잘못 넣었다 — Service 를 지우고 다시 만든다" },
+        { t: "Service 의 `targetPort` 가 80 인데 파드는 8080 에서 듣는다 — `targetPort: 8080` 으로 고치면 EndpointSlice 의 포트도 8080 으로 다시 채워진다" }
+      ],
+      answer: 3,
+      why: "<code>Connection refused</code> 는 <b>파드까지 도달은 했다</b>는 뜻입니다 — 목적지 포트에 리스너가 없어 <b>RST</b> 가 돌아온 것이고, NetworkPolicy 차단은 보통 <b>timeout</b>(drop)으로 나타납니다. EndpointSlice 의 <code>PORTS</code> 는 <b><code>targetPort</code></b> 에서 오므로, 파드가 8080 에서 듣는데 <code>targetPort: 80</code> 이면 <b>80 으로 연결을 시도해 거부</b>됩니다. <code>port</code> 는 <b>클라이언트가 부르는 ClusterIP 포트</b>, <code>targetPort</code> 는 <b>파드로 전달되는 포트</b>이므로 <code>port</code> 는 그대로 두고 <code>targetPort</code> 만 8080 으로 고칩니다. <code>port-forward pod/... 8080:8080</code> 이 열린 것이 <b>앱 자체는 정상</b>이라는 증거입니다. 컨테이너 포트에 <code>name</code> 이 있으면 <code>targetPort: http</code> 처럼 <b>이름</b>으로 두는 편이 이후 포트 변경에 안전합니다.",
+      whyCode:
+        "# 1) 확인 — Service 의 targetPort 와 컨테이너가 실제로 듣는 포트\n" +
+        "kubectl get svc web -o jsonpath='{.spec.ports[0].targetPort}{\"\\n\"}'\n" +
+        "kubectl exec web-6d9f7c8b5d-4k2lp -- ss -lntp\n" +
+        "kubectl get pod web-6d9f7c8b5d-4k2lp -o jsonpath='{.spec.containers[*].ports}{\"\\n\"}'\n" +
+        "\n" +
+        "# 2) 조치 — targetPort 만 고친다 (port 80 은 그대로)\n" +
+        "kubectl patch svc web --type=json -p \\\n" +
+        "  '[{\"op\":\"replace\",\"path\":\"/spec/ports/0/targetPort\",\"value\":8080}]'\n" +
+        "\n" +
+        "#    이름 있는 포트를 쓰는 경우 (containerPort 에 name: http)\n" +
+        "kubectl patch svc web --type=json -p \\\n" +
+        "  '[{\"op\":\"replace\",\"path\":\"/spec/ports/0/targetPort\",\"value\":\"http\"}]'\n" +
+        "\n" +
+        "# 3) 검증 — EndpointSlice 포트가 8080 으로 바뀌고 응답이 오는지\n" +
+        "kubectl get endpointslices -l kubernetes.io/service-name=web\n" +
+        "kubectl run tmp --rm -it --image=nicolaka/netshoot --restart=Never -- \\\n" +
+        "  curl -m 3 -sS -o /dev/null -w '%{http_code}\\n' http://web/"
+    },
+    {
+      n: 3,
+      tag: "Storage · Multi-Attach",
+      q: "`db` StatefulSet 파드가 `ContainerCreating` 에서 멈춰 있고 describe 에 아래 이벤트가 반복된다. 원인과 조치로 가장 정확한 것은?",
+      code:
+        "$ kubectl get pod db-0 -o wide\n" +
+        "NAME   READY   STATUS              RESTARTS   AGE   NODE\n" +
+        "db-0   0/1     ContainerCreating   0          4m    <none>\n" +
+        "\n" +
+        "$ kubectl describe pod db-0 | tail -6\n" +
+        "Events:\n" +
+        "  Warning  FailedAttachVolume  17s (x12 over 4m)  attachdetach-controller\n" +
+        "    Multi-Attach error for volume \"pvc-3f9c2ad1\" Volume is already\n" +
+        "    exclusively attached to node \"worker-2\" and can not be attached to \"worker-1\"\n" +
+        "\n" +
+        "$ kubectl get nodes\n" +
+        "NAME       STATUS     ROLES    AGE   VERSION\n" +
+        "worker-1   Ready      <none>   31d   v1.31.4\n" +
+        "worker-2   NotReady   <none>   31d   v1.31.4\n" +
+        "\n" +
+        "$ kubectl get pvc data-db-0\n" +
+        "NAME        STATUS   VOLUME          CAPACITY   ACCESS MODES   STORAGECLASS\n" +
+        "data-db-0   Bound    pvc-3f9c2ad1    20Gi       RWO            fast",
+      opts: [
+        { t: "PVC 의 accessMode 를 `ReadWriteMany` 로 바꾸면 두 노드에 동시에 붙어 해결된다" },
+        { t: "PVC 가 아직 바인딩되지 않아 대기 중이므로 StorageClass 를 `WaitForFirstConsumer` 로 바꾼다" },
+        { t: "컨테이너가 OOMKilled 로 죽어 재시작 중이므로 `limits.memory` 를 올린다" },
+        { t: "RWO 볼륨이 `NotReady` 가 된 worker-2 에 아직 붙어 있어 worker-1 에 붙지 못한다 — worker-2 의 잔여 파드·VolumeAttachment 를 확인하고 이전 파드를 강제 삭제한 뒤 detach 를 기다려 재시도한다" }
+      ],
+      answer: 3,
+      why: "<code>ReadWriteOnce</code>(RWO)는 “한 파드”가 아니라 <b>한 노드</b>에서만 붙일 수 있다는 뜻입니다. worker-2 가 <code>NotReady</code> 가 되면서 그 노드의 이전 <code>db-0</code> 과 <code>VolumeAttachment</code> 가 정리되지 않았고, 컨트롤러가 worker-1 에 붙이려다 <b>Multi-Attach</b> 로 거부한 상황입니다. PVC 는 <code>Bound</code> 이므로 <b>바인딩 문제가 아니고</b>, <code>ContainerCreating</code> 은 <b>attach/mount 단계</b>에서 멈춘 상태입니다. <code>ReadWriteMany</code> 로 바꾸는 것은 원인 대응이 아니고(대부분의 블록 스토리지 CSI 는 RWX 자체를 지원하지 않음) 이미 바인딩된 PV 의 accessMode 는 <b>변경되지도 않습니다</b>. OOMKilled 는 <code>Running</code>+<code>RESTARTS</code> 로 나타나지 <code>ContainerCreating</code> 과 무관합니다. 조치는 <b>잔여 파드 정리 → detach 대기 → 재스케줄</b>이고, CSI 의 detach 는 수 분 걸릴 수 있습니다.",
+      whyCode:
+        "# 1) 볼륨이 어느 노드에 붙어 있나\n" +
+        "kubectl get volumeattachment\n" +
+        "kubectl describe volumeattachment | grep -E 'Name:|Node:|Attached:|Deletion'\n" +
+        "\n" +
+        "# 2) worker-2 에 남은 파드 확인 (NotReady 노드)\n" +
+        "kubectl get pod -A -o wide --field-selector spec.nodeName=worker-2\n" +
+        "kubectl get pod db-0 -o jsonpath='{.spec.containers[*].name}{\"\\n\"}'\n" +
+        "\n" +
+        "# 3) 잔여 파드 강제 삭제 → VolumeAttachment 해제 유도\n" +
+        "kubectl delete pod db-0 --grace-period=0 --force\n" +
+        "kubectl get volumeattachment        # 사라지는지 확인 (CSI detach 는 수 분 소요 가능)\n" +
+        "\n" +
+        "# 4) 노드 상태·kubelet (worker-2 에서)\n" +
+        "kubectl describe node worker-2 | grep -E 'Ready|MemoryPressure|DiskPressure' -A1\n" +
+        "sudo systemctl status kubelet --no-pager\n" +
+        "\n" +
+        "# 5) 재시도·검증\n" +
+        "kubectl get pod db-0 -o wide -w\n" +
+        "kubectl describe pod db-0 | sed -n '/Events/,$p'"
+    },
+    {
+      n: 4,
+      tag: "NetworkPolicy · DNS egress",
+      q: "`team-a` 네임스페이스에 egress 정책을 적용한 뒤 모든 파드에서 이름 해석이 안 된다. 아래 상태에서 가장 정확한 원인과 조치는?",
+      code:
+        "$ kubectl -n team-a exec -it web-6d9f7c8b5d-4k2lp -- nslookup db\n" +
+        ";; connection timed out; no servers could be reached\n" +
+        "\n" +
+        "$ kubectl -n team-a exec -it web-6d9f7c8b5d-4k2lp -- cat /etc/resolv.conf\n" +
+        "nameserver 10.96.0.10\n" +
+        "search team-a.svc.cluster.local svc.cluster.local cluster.local\n" +
+        "options ndots:5\n" +
+        "\n" +
+        "$ kubectl get svc -n kube-system kube-dns\n" +
+        "NAME       TYPE        CLUSTER-IP   PORT(S)         AGE\n" +
+        "kube-dns   ClusterIP   10.96.0.10   53/UDP,53/TCP   31d\n" +
+        "\n" +
+        "$ kubectl get netpol -n team-a\n" +
+        "NAME              POD-SELECTOR   AGE\n" +
+        "deny-all-egress   <none>         3m\n" +
+        "\n" +
+        "$ kubectl -n team-a get netpol deny-all-egress -o yaml\n" +
+        "spec:\n" +
+        "  podSelector: {}\n" +
+        "  policyTypes: [Egress]\n" +
+        "  egress:\n" +
+        "  - to:\n" +
+        "    - podSelector:\n" +
+        "        matchLabels: {app: db}",
+      opts: [
+        { t: "nameserver 주소가 잘못됐다 — 노드의 DNS 주소로 바꿔야 한다" },
+        { t: "CoreDNS 파드가 죽어 있다 — `kubectl -n kube-system rollout restart deploy/coredns` 로 재시작한다" },
+        { t: "egress 정책이 DNS 를 허용하지 않는다 — `namespaceSelector: kubernetes.io/metadata.name: kube-system` 과 `podSelector: k8s-app: kube-dns` 를 **한 항목 안에**(AND) 두고 UDP·TCP 53 을 허용하는 규칙을 추가한다" },
+        { t: "`ndots:5` 때문에 짧은 이름이 실패한 것이다 — FQDN 으로 부르면 정책과 무관하게 해석된다" }
+      ],
+      answer: 2,
+      why: "파드의 DNS 조회는 <b>kube-dns Service(10.96.0.10)로 나가는 egress 트래픽</b>입니다. 정책의 <code>podSelector: {}</code> + <code>policyTypes: [Egress]</code> 는 team-a <b>모든 파드의 egress 를 기본 거부</b>하고, 유일한 허용 규칙의 <code>to.podSelector: app=db</code> 는 <b><code>namespaceSelector</code> 가 없으므로 team-a 네임스페이스 안의 파드</b>를 뜻합니다 — kube-system 의 CoreDNS 는 허용 대상이 아니어서 <b>UDP 53 이 drop 되어 timeout</b> 이 납니다(SERVFAIL 이면 서버가 답을 못 준 것, timeout 이면 <b>패킷이 닿지 않은 것</b>). nameserver 는 정상(<code>kube-dns</code> ClusterIP)이고, FQDN 으로 불러도 조회 자체가 나가지 않으므로 해결되지 않습니다. 조치는 kube-system/<code>k8s-app=kube-dns</code> 를 <b>같은 항목에 AND</b> 로 두고 <b>UDP·TCP 53</b> 을 허용하는 것입니다(응답이 크면 TCP 53 사용). <code>from</code>/<code>to</code> 항목을 여러 개로 나누면 <b>OR</b> 가 되어 의도보다 넓어집니다.",
+      whyCode:
+        "# 1) 원인 — egress 기본 거부 + DNS 미허용 확인\n" +
+        "kubectl -n team-a get netpol -o yaml | grep -E 'name:|podSelector|policyTypes' -A3\n" +
+        "kubectl -n kube-system get svc,endpoints kube-dns\n" +
+        "kubectl get ns --show-labels | grep kubernetes.io/metadata.name\n" +
+        "\n" +
+        "# 2) 조치 — DNS 를 허용하는 규칙 추가 (같은 항목 = AND)\n" +
+        "kubectl apply -f - <<'EOF'\n" +
+        "apiVersion: networking.k8s.io/v1\n" +
+        "kind: NetworkPolicy\n" +
+        "metadata: {name: allow-dns-egress, namespace: team-a}\n" +
+        "spec:\n" +
+        "  podSelector: {}\n" +
+        "  policyTypes: [Egress]\n" +
+        "  egress:\n" +
+        "  - to:\n" +
+        "    - namespaceSelector:\n" +
+        "        matchLabels: {kubernetes.io/metadata.name: kube-system}\n" +
+        "      podSelector:\n" +
+        "        matchLabels: {k8s-app: kube-dns}\n" +
+        "    ports:\n" +
+        "    - {protocol: UDP, port: 53}\n" +
+        "    - {protocol: TCP, port: 53}\n" +
+        "EOF\n" +
+        "\n" +
+        "# 3) 검증\n" +
+        "kubectl -n team-a exec -it web-6d9f7c8b5d-4k2lp -- nslookup db\n" +
+        "kubectl -n team-a exec -it web-6d9f7c8b5d-4k2lp -- nslookup web.team-a.svc.cluster.local\n" +
+        "kubectl -n team-a exec -it web-6d9f7c8b5d-4k2lp -- nc -zv -w 3 db 5432\n" +
+        "\n" +
+        "# 4) 정책이 적용되지 않는 CNI 인지 확인 (flannel 은 NetworkPolicy 미지원)\n" +
+        "kubectl -n kube-system get pod -o wide | grep -E 'calico|cilium|weave|antrea'"
+    },
+    {
+      n: 5,
+      tag: "리소스 · OOMKilled 137",
+      q: "아래 파드가 반복 재시작한다. 원인과 조치로 가장 정확한 것은?",
+      code:
+        "$ kubectl get pod api-5f7c8d9b2v-4k2lp\n" +
+        "NAME                    READY   STATUS    RESTARTS       AGE\n" +
+        "api-5f7c8d9b2v-4k2lp    1/1     Running   7 (42s ago)    9m\n" +
+        "\n" +
+        "$ kubectl describe pod api-5f7c8d9b2v-4k2lp | tail -12\n" +
+        "    Last State:    Terminated\n" +
+        "      Reason:      OOMKilled\n" +
+        "      Exit Code:   137\n" +
+        "    Ready:         True\n" +
+        "    Restart Count: 7\n" +
+        "    Limits:\n" +
+        "      memory:  256Mi\n" +
+        "    Requests:\n" +
+        "      memory:  128Mi\n" +
+        "\n" +
+        "$ kubectl top pod api-5f7c8d9b2v-4k2lp --containers\n" +
+        "POD                    NAME   CPU(cores)   MEMORY(bytes)\n" +
+        "api-5f7c8d9b2v-4k2lp   api    14m          248Mi",
+      opts: [
+        { t: "137 은 SIGTERM(128+15)으로 정상 종료된 것이므로 앱 로그만 확인하면 된다" },
+        { t: "노드 메모리 압박으로 `Evicted` 된 것이므로 노드를 증설한다" },
+        { t: "`livenessProbe` 가 실패해 kubelet 이 죽인 것이므로 `initialDelaySeconds` 를 늘린다" },
+        { t: "컨테이너가 `limits.memory: 256Mi` 를 넘어 커널 OOM killer 가 SIGKILL(137) 한 것이다 — `limits.memory` 를 실제 working set(약 248Mi)보다 넉넉히(예: 512Mi) 올리고 `requests` 도 함께 올려 QoS 를 확보한다" }
+      ],
+      answer: 3,
+      why: "종료 코드 <b>137 = 128 + 9(<code>SIGKILL</code>)</b> 이고, <code>Last State</code> 가 <code>Reason: OOMKilled</code> 이므로 <b>컨테이너 cgroup 의 <code>limits.memory</code> 초과</b>가 확정입니다. <code>kubectl top</code> 이 <b>248Mi/256Mi</b> 로 한도에 붙어 있는 것이 근거입니다. <b>143</b> 이 SIGTERM(정상 종료 신호)이고, <b>1</b> 은 앱 오류, 126/127 은 실행 권한·명령 없음입니다. <code>requests</code> 는 스케줄링 기준일 뿐이라 <b>requests 만 올리면 아무 효과가 없고</b>, <code>limits</code> 를 올려야 죽지 않습니다. requests 와 limits 를 같게 두면 QoS 가 <b>Guaranteed</b> 가 되어 노드 압박 시 축출 순서에서 가장 뒤로 밀립니다. <code>Evicted</code> 는 파드 <code>STATUS</code> 가 <code>Evicted</code> 로 남고 노드에 <code>MemoryPressure</code>/<code>DiskPressure</code> 가 있는 경우이며, probe 실패로 죽으면 exit code 가 137 이어도 <code>Reason</code> 은 <b>Error</b> 이고 <code>Events</code> 에 <code>Liveness probe failed</code> 가 남습니다.",
+      whyCode:
+        "# 1) 원인 확정 — 종료 코드·이유·사용량\n" +
+        "kubectl describe pod api-5f7c8d9b2v-4k2lp | tail -25\n" +
+        "kubectl get pod api-5f7c8d9b2v-4k2lp \\\n" +
+        "  -o jsonpath='{.status.containerStatuses[*].lastState}{\"\\n\"}'\n" +
+        "kubectl top pod api-5f7c8d9b2v-4k2lp --containers\n" +
+        "kubectl get pod api-5f7c8d9b2v-4k2lp \\\n" +
+        "  -o jsonpath='{.spec.containers[*].resources}{\"\\n\"}'\n" +
+        "\n" +
+        "# 2) 노드 쪽 증거 (OOM vs Evicted 구분)\n" +
+        "kubectl describe node worker-1 | grep -E 'MemoryPressure|DiskPressure|PIDPressure' -A1\n" +
+        "sudo dmesg -T | grep -i -E 'oom|killed process'\n" +
+        "journalctl -u kubelet -n 80 --no-pager | grep -i evict\n" +
+        "kubectl get pod -A --field-selector status.phase=Failed\n" +
+        "\n" +
+        "# 3) 조치 — limit 상향 + requests 도 함께 (QoS 확보)\n" +
+        "kubectl set resources deploy/api -c api \\\n" +
+        "  --limits=memory=512Mi --requests=memory=384Mi\n" +
+        "kubectl rollout status deploy/api\n" +
+        "\n" +
+        "# 4) 검증 — 재시작이 멈추고 사용량이 limit 아래로 유지되는지\n" +
+        "kubectl get pod -l app=api -w\n" +
+        "kubectl top pod -l app=api --containers"
+    }
+  ];
+  var LETTER = ["A", "B", "C", "D", "E"];
+  var queue = [];
+  var idx = 0;
+  var picks = {};
+
+  var el = {
+    quizCard: document.getElementById("quizCard"),
+    qCount: document.getElementById("qCount"),
+    qTag: document.getElementById("qTag"),
+    bar: document.getElementById("bar"),
+    qText: document.getElementById("qText"),
+    qCodeWrap: document.getElementById("qCodeWrap"),
+    opts: document.getElementById("opts"),
+    explainWrap: document.getElementById("explainWrap"),
+    footWrap: document.getElementById("footWrap"),
+    nextBtn: document.getElementById("nextBtn"),
+    result: document.getElementById("result"),
+    ring: document.getElementById("ring"),
+    scoreNum: document.getElementById("scoreNum"),
+    scoreOf: document.getElementById("scoreOf"),
+    resTitle: document.getElementById("resTitle"),
+    resSub: document.getElementById("resSub"),
+    tRight: document.getElementById("tRight"),
+    tWrong: document.getElementById("tWrong"),
+    tScore: document.getElementById("tScore"),
+    revList: document.getElementById("revList"),
+    retryWrong: document.getElementById("retryWrong"),
+    retryAll: document.getElementById("retryAll")
+  };
+
+  function esc(s) {
+    return String(s).replace(/[&<>"']/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+    });
+  }
+
+  function md(s) {
+    var out = esc(s);
+    out = out.replace(/&lt;b&gt;/g, "<b>").replace(/&lt;\/b&gt;/g, "</b>");
+    out = out.replace(/&lt;code&gt;/g, "<code>").replace(/&lt;\/code&gt;/g, "</code>");
+    out = out.replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>");
+    return out.replace(/`([^`]+)`/g, function (m, code) {
+      return "<code>" + code + "</code>";
+    });
+  }
+
+  function byId(n) {
+    for (var i = 0; i < QS.length; i++) { if (QS[i].n === n) { return QS[i]; } }
+    return null;
+  }
+
+  function start(ids) {
+    queue = ids.slice();
+    idx = 0;
+    picks = {};
+    el.result.hidden = true;
+    el.quizCard.hidden = false;
+    render();
+    el.quizCard.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
+  function render() {
+    var q = byId(queue[idx]);
+    var picked = picks[q.n];
+    var answered = typeof picked === "number";
+
+    el.qCount.textContent = (idx + 1) + " / " + queue.length;
+    el.qTag.textContent = q.tag + " · Q" + q.n;
+    el.bar.style.width = (((idx + 1) / queue.length) * 100) + "%";
+    el.qText.innerHTML = md(q.q);
+    el.qCodeWrap.innerHTML = q.code ? "<pre><code>" + esc(q.code) + "</code></pre>" : "";
+
+    var html = "";
+    for (var i = 0; i < q.opts.length; i++) {
+      html += "<button class=\"opt\" type=\"button\" data-i=\"" + i + "\">" +
+        "<span class=\"k\">" + LETTER[i] + "</span>" +
+        "<span class=\"txt\">" + md(q.opts[i].t) + "</span>" +
+        "<span class=\"mk\"></span></button>";
+    }
+    el.opts.innerHTML = html;
+    el.opts.className = "opts";
+
+    if (answered) {
+      paint(q, picked);
+    } else {
+      el.explainWrap.innerHTML = "";
+      el.footWrap.hidden = true;
+    }
+  }
+
+  function paint(q, picked) {
+    var nodes = el.opts.querySelectorAll(".opt");
+    for (var i = 0; i < nodes.length; i++) {
+      var b = nodes[i];
+      b.classList.remove("correct", "wrong", "dim");
+      var mk = b.querySelector(".mk");
+      if (i === q.answer) {
+        b.classList.add("correct");
+        if (mk) { mk.textContent = "✓"; }
+      } else if (i === picked) {
+        b.classList.add("wrong");
+        if (mk) { mk.textContent = "✕"; }
+      } else {
+        b.classList.add("dim");
+      }
+    }
+    el.opts.classList.add("locked");
+
+    var ok = picked === q.answer;
+    var ex = "<div class=\"explain\">" +
+      "<div class=\"verdict " + (ok ? "ok" : "no") + "\">" +
+      (ok ? "✓ 정답입니다" : "✕ 오답 — 정답은 " + LETTER[q.answer]) +
+      "</div>" +
+      "<p>" + md(q.why) + "</p>";
+    if (q.whyCode) {
+      ex += "<div class=\"lbl\">명령 흐름</div><pre><code>" + esc(q.whyCode) + "</code></pre>";
+    }
+    ex += "</div>";
+    el.explainWrap.innerHTML = ex;
+
+    el.footWrap.hidden = false;
+    el.nextBtn.textContent = (idx + 1 < queue.length) ? "다음 문제 →" : "결과 보기 →";
+  }
+
+  el.opts.addEventListener("click", function (ev) {
+    var btn = ev.target.closest(".opt");
+    if (!btn) { return; }
+    var q = byId(queue[idx]);
+    if (typeof picks[q.n] === "number") { return; }
+    var i = parseInt(btn.getAttribute("data-i"), 10);
+    picks[q.n] = i;
+    paint(q, i);
+    setTimeout(function () {
+      if (el.footWrap.hidden) { return; }
+      el.footWrap.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    }, 90);
+  });
+
+  el.nextBtn.addEventListener("click", function () {
+    if (idx + 1 < queue.length) {
+      idx += 1;
+      render();
+      el.quizCard.scrollIntoView({ behavior: "smooth", block: "start" });
+    } else {
+      showResult();
+    }
+  });
+
+  function showResult() {
+    var total = queue.length;
+    var right = 0;
+    for (var i = 0; i < queue.length; i++) {
+      var q = byId(queue[i]);
+      if (picks[q.n] === q.answer) { right += 1; }
+    }
+    var wrong = total - right;
+    var score = Math.round((right / total) * 100);
+
+    el.quizCard.hidden = true;
+    el.result.hidden = false;
+
+    el.scoreNum.textContent = score;
+    el.scoreOf.textContent = right + " / " + total;
+    var deg = (score / 100) * 360;
+    var color = score >= 80 ? "#39d3a2" : (score >= 60 ? "#ffc457" : "#ff6b6b");
+    el.scoreNum.style.color = color;
+    el.ring.style.background = "conic-gradient(" + color + " 0deg, " + color + " " + deg + "deg, #1c2735 " + deg + "deg)";
+
+    el.tRight.textContent = String(right);
+    el.tWrong.textContent = String(wrong);
+    el.tScore.textContent = score + "점";
+
+    if (score === 100) {
+      el.resTitle.textContent = "만점입니다 🎯";
+      el.resSub.textContent = "업그레이드 순서·인증서 갱신 뒤처리·정족수 계산까지 잡혔습니다. 이 영역은 25%로 배점이 크고 명령이 길어 손이 먼저 기억해야 합니다.";
+    } else if (score >= 80) {
+      el.resTitle.textContent = "합격선 통과 (" + score + "점)";
+      el.resSub.textContent = "CKA 합격선 66%를 넘었습니다. 틀린 " + wrong + "문항만 정리하면 충분합니다.";
+    } else if (score >= 60) {
+      el.resTitle.textContent = "조금만 더 (" + score + "점)";
+      el.resSub.textContent = "합격선 66% 근처입니다. 오답 " + wrong + "문항의 해설을 한 번 더 읽어 보세요.";
+    } else {
+      el.resTitle.textContent = "다시 한 번 (" + score + "점)";
+      el.resSub.textContent = "이론 1·2번(업그레이드 순서, 인증서 뒤처리)을 먼저 펼쳐 보고 오답만 다시 풀어 보세요.";
+    }
+
+    var html = "";
+    for (var j = 0; j < queue.length; j++) {
+      var qq = byId(queue[j]);
+      var p = picks[qq.n];
+      var good = p === qq.answer;
+      html += "<div class=\"rev " + (good ? "ok" : "no") + "\">" +
+        "<div class=\"rev-top\">" +
+        "<span class=\"rev-no\">Q" + qq.n + "</span>" +
+        "<span class=\"" + (good ? "mark-ok" : "mark-no") + "\">" + (good ? "정답" : "오답") + "</span>" +
+        "</div>" +
+        "<p class=\"rev-q\">" + md(qq.q) + "</p>" +
+        "<p class=\"rev-ans\">내 답 <b>" + (typeof p === "number" ? LETTER[p] : "-") + "</b> · 정답 <b>" + LETTER[qq.answer] + "</b></p>";
+      if (!good) {
+        html += "<div class=\"rev-why\"><span class=\"lbl\">오답 풀이</span>" + md(qq.why) + "</div>";
+      }
+      html += "</div>";
+    }
+    el.revList.innerHTML = html;
+
+    el.retryWrong.style.display = wrong > 0 ? "" : "none";
+    el.retryWrong.textContent = "오답만 다시 풀기 (" + wrong + "문항)";
+
+    el.result.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
+  el.retryWrong.addEventListener("click", function () {
+    var ids = [];
+    for (var i = 0; i < queue.length; i++) {
+      var q = byId(queue[i]);
+      if (picks[q.n] !== q.answer) { ids.push(q.n); }
+    }
+    if (!ids.length) { return; }
+    start(ids);
+  });
+
+  el.retryAll.addEventListener("click", function () {
+    var ids = [];
+    for (var i = 0; i < QS.length; i++) { ids.push(QS[i].n); }
+    start(ids);
+  });
+
+  // 시작
+  var all = [];
+  for (var i = 0; i < QS.length; i++) { all.push(QS[i].n); }
+  start(all);
+})();
+</script>
+</body>
+</html>
