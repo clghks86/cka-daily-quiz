@@ -708,7 +708,7 @@ kubectl describe node &lt;node&gt; | grep -E 'Pressure'</code></pre>
         { t: "kube-proxy 가 죽어 Service 규칙이 사라졌으므로 `kubectl -n kube-system rollout restart daemonset/kube-proxy` 로 재시작한다" }
       ],
       answer: 1,
-      why: "Service 의 <code>spec.selector</code> 는 <b>라벨 맵</b>이고, EndpointSlice 컨트롤러가 <b>그 라벨을 모두 가진 Ready 파드</b>를 주소로 채웁니다. 파드는 <code>app=web</code> 만 갖고 selector 는 <code>tier=frontend</code> 라서 <b>선택되는 파드가 0개</b> → endpoints 가 <code>&lt;none&gt;</code> 입니다. 파드는 <code>READY 1/1</code> 이므로 readiness 는 원인이 아닙니다. <code>targetPort</code> 불일치는 endpoints 를 <b>비우지 않습니다</b> — 주소와 포트는 그대로 채워지고 <b>연결만 거부</b>됩니다. kube-proxy 는 DNAT 규칙만 만들 뿐 <b>endpoints 를 만들지 않습니다</b>(그건 endpoints/endpointslice 컨트롤러의 일). 조치 순서는 <b>selector 와 라벨 중 무엇이 틀렸는지</b> 판단해서 맞추는 것이고, Deployment 라면 <code>template.metadata.labels</code> 까지 함께 고쳐야 <b>새 파드</b>가 올바른 라벨로 뜹니다.",
+      why: "Service 의 <code>spec.selector</code> 는 <b>라벨 맵</b>이고, EndpointSlice 컨트롤러가 <b>그 라벨을 모두 가진 Ready 파드</b>를 주소로 채웁니다. 파드는 <code>app=web</code> 만 갖고 selector 는 <code>tier=frontend</code> 라서 <b>선택되는 파드가 0개</b> → endpoints 가 <code><none></code> 입니다. 파드는 <code>READY 1/1</code> 이므로 readiness 는 원인이 아닙니다. <code>targetPort</code> 불일치는 endpoints 를 <b>비우지 않습니다</b> — 주소와 포트는 그대로 채워지고 <b>연결만 거부</b>됩니다. kube-proxy 는 DNAT 규칙만 만들 뿐 <b>endpoints 를 만들지 않습니다</b>(그건 endpoints/endpointslice 컨트롤러의 일). 조치 순서는 <b>selector 와 라벨 중 무엇이 틀렸는지</b> 판단해서 맞추는 것이고, Deployment 라면 <code>template.metadata.labels</code> 까지 함께 고쳐야 <b>새 파드</b>가 올바른 라벨로 뜹니다.",
       whyCode:
         "# 1) 원인 확인 — selector 와 실제 라벨 대조\n" +
         "kubectl get svc web -o jsonpath='{.spec.selector}{\"\\n\"}'\n" +
