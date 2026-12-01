@@ -633,7 +633,7 @@ web    12/12   10           12          41m`,
         { t: "최소 **7개** Ready(25% 를 모두 올림), 최대 13개 — 둘 다 0 이면 롤아웃이 멈추고 **이전 파드만 남는다**" },
         { t: "최소 **8개** Ready(25% 2.5 를 내림), 최대 **13개**(2.5 를 올림) — 둘 다 0 은 **API 검증에서 거부**된다" },
         { t: "최소 **8개**, 최대 **12개**(둘 다 내림) — 둘 다 0 이면 **무중단 배포**가 된다" },
-        { t: "최소 **10개**, 최대 **10개** — 퍼센트는 서지 없이 한 개씩 교체 — 둘 다 0 이면 파드가 **전부 삭제된다**" }
+        { t: "최소 **10개**, 최대 **10개**(퍼센트가 서지 없이 한 개씩 교체) — 둘 다 0 이면 파드가 **전부 삭제된다**" }
       ],
       answer: 1,
       why: "<code>maxSurge</code> 의 퍼센트는 <b>올림</b>, <code>maxUnavailable</code> 은 <b>내림</b> 으로 절대값이 됩니다. 10 × 25% = 2.5 → 서지 <b>3</b>, 불가용 <b>2</b> 이므로 <b>최대 13개</b>(10+3), <b>최소 8개</b>(10−2) 가 Ready 입니다. 화면의 <code>12/12</code> 도 이 범위(8~13) 안입니다. <b>둘 다 0 은 만들 수 없습니다</b> — 새 파드를 띄울 수도, 기존 파드를 내릴 수도 없어 진행 자체가 불가능하므로 API 가 <code>may not be 0 when maxSurge is 0</code> 으로 거부합니다. 무중단을 원하면 <code>maxUnavailable: 0</code> + <code>maxSurge: 1</code> 이상입니다. <code>maxSurge: 0</code> 은 “먼저 내리고 나서 띄우는” 방식이라 가용성이 줄고, <code>Recreate</code> 는 전부 내린 뒤 올려 다운타임이 생깁니다.",
@@ -739,7 +739,7 @@ $ kubectl describe node worker-1 | sed -n '/Allocated resources/,/Events/p'
         { t: "`topologyKey` 를 `kubernetes.io/hostname` 으로 바꾸면 zone 불균형이 사라진다" }
       ],
       answer: 0,
-      why: "skew 는 <b>(후보 도메인 파드 수 + 1) − (가장 적은 도메인 파드 수)</b> 로 계산합니다. 지금 zone-a 1개·zone-b 4개이므로 zone-a 후보는 <code>(1+1)−1=1</code> 로 통과하지만 <b>worker-1 의 CPU 가 94%</b> 라 못 들어가고, zone-b 후보는 <code>(4+1)−1=4 &gt; maxSkew 1</code> 로 필터됩니다 — 이벤트의 두 문장이 정확히 이 두 갈래입니다. <code>maxSkew</code> 는 <b>1 이상</b>만 허용되고 <b>0 은 API 가 거부</b>합니다. <code>nodeName</code> 을 채우면 스케줄러를 건너뛰어 <b>spread·taint·affinity·자원 검사를 모두 생략</b>하지만, 그건 제약을 “만족”시키는 것이 아니라 무시하는 것이고 kubelet 이 자원을 못 받으면 결국 시작하지 못합니다. <code>hostname</code> 으로 바꾸면 도메인 단위만 노드로 좁아질 뿐 CPU 부족은 그대로입니다. 참고로 제약을 <b>나중에 추가</b>하면 이미 떠 있는 파드는 <b>재배치되지 않아</b> 이렇게 치우친 상태가 남습니다.",
+      why: "skew 는 <b>(후보 도메인 파드 수 + 1) − (가장 적은 도메인 파드 수)</b> 로 계산합니다. 지금 zone-a 1개·zone-b 4개이므로 zone-a 후보는 <code>(1+1)−1=1</code> 로 통과하지만 <b>worker-1 의 CPU 가 94%</b> 라 못 들어가고, zone-b 후보는 <code>(4+1)−1=4 > maxSkew 1</code> 로 필터됩니다 — 이벤트의 두 문장이 정확히 이 두 갈래입니다. <code>maxSkew</code> 는 <b>1 이상</b>만 허용되고 <b>0 은 API 가 거부</b>합니다. <code>nodeName</code> 을 채우면 스케줄러를 건너뛰어 <b>spread·taint·affinity·자원 검사를 모두 생략</b>하지만, 그건 제약을 “만족”시키는 것이 아니라 무시하는 것이고 kubelet 이 자원을 못 받으면 결국 시작하지 못합니다. <code>hostname</code> 으로 바꾸면 도메인 단위만 노드로 좁아질 뿐 CPU 부족은 그대로입니다. 참고로 제약을 <b>나중에 추가</b>하면 이미 떠 있는 파드는 <b>재배치되지 않아</b> 이렇게 치우친 상태가 남습니다.",
       whyCode: `# 도메인별 파드 수와 노드 여유 — Pending 의 두 문장을 갈라 본다
 kubectl get nodes -L topology.kubernetes.io/zone
 kubectl get pod -n team-a -l app=web -o wide --no-headers | awk '{print $7}' | sort | uniq -c
