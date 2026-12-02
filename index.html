@@ -152,37 +152,46 @@
         <p>매일 아침 10분 · 5문항</p>
       </div>
     </div>
-    <div class="streak">Day 14</div>
+    <div class="streak">Day 15</div>
   </header>
 
   <!-- 오늘의 퀴즈 -->
   <section class="today">
-    <div class="kicker"><span class="dot"></span>오늘의 퀴즈 · 2026-12-02 (수)</div>
-    <h2>Workloads &amp; Scheduling 심화<br>Deployment 롤링 업데이트 · 토폴로지 분산 · HPA v2 · 사이드카</h2>
-    <p class="sub">CKA 출제 비중 15% — <code>maxSurge</code>/<code>maxUnavailable</code> 퍼센트 계산(올림·내림)과 <b>둘 다 0 불가</b>, <code>rollout history</code>·<code>undo --to-revision</code>·<code>pause</code>/<code>resume</code>·<code>revisionHistoryLimit</code> 의 함정, <code>topologySpreadConstraints</code>(<code>maxSkew</code>·<code>topologyKey</code>·<code>DoNotSchedule</code> vs <code>ScheduleAnyway</code>)와 <code>nodeName</code> 직접 지정이 스케줄러 검사를 건너뛰는 동작, HPA v2(<code>autoscaling/v2</code>·metrics-server·<code>behavior.scaleDown.stabilizationWindowSeconds</code>)와 <code>LimitRange</code>/<code>ResourceQuota</code>(<code>requests</code> 없는 파드 거부·기본값 주입), InitContainer 순차 완료 vs 네이티브 사이드카·<code>kubectl debug</code> Ephemeral Container까지 5문항으로 점검합니다.</p>
+    <div class="kicker"><span class="dot"></span>오늘의 퀴즈 · 2026-12-03 (목)</div>
+    <h2>Storage 심화<br>PV/PVC 수명주기 · CSI 마운트 장애 · 임시 볼륨</h2>
+    <p class="sub">CKA 출제 비중 10% — PVC 가 <code>Terminating</code> 에 남는 <code>pvc-protection</code> finalizer 와 사용 중 삭제의 순서, <code>Retain</code> PV 가 <code>Released</code> 로 굳어 재사용되지 않을 때 <code>spec.claimRef</code> 를 제거하는 패치, <code>VolumeAttachment</code>·<code>Multi-Attach</code>(RWO 는 <b>노드 단위</b>·노드 장애 시 <code>out-of-service</code> taint 로 강제 detach), ConfigMap 을 고쳐도 <code>subPath</code> 라 반영되지 않는 함정, <code>emptyDir</code> 의 <code>medium: Memory</code>(tmpfs 가 메모리로 계상)·<code>sizeLimit</code> 축출, 그리고 <code>ReadWriteOncePod</code>·<code>volumeMode: Block</code>·<code>volumeDevices</code> 까지 5문항으로 점검합니다.</p>
     <div class="chips">
       <span class="chip">5문항</span>
       <span class="chip">약 10분</span>
       <span class="chip">이론 요약 포함</span>
       <span class="chip">오답만 다시 풀기</span>
     </div>
-    <a class="go" href="./2026-12-02.html">Day 14 퀴즈 시작 <span class="arrow">→</span></a>
+    <a class="go" href="./2026-12-03.html">Day 15 퀴즈 시작 <span class="arrow">→</span></a>
   </section>
 
   <!-- 회차 목록 -->
   <section class="sec">
     <div class="sec-head">
       <h3>회차별 학습</h3>
-      <span>14 / 30 회차 공개</span>
+      <span>15 / 30 회차 공개</span>
     </div>
     <div class="list">
-      <a class="row active" href="./2026-12-02.html">
+      <a class="row active" href="./2026-12-03.html">
+        <div class="day">15</div>
+        <div class="body">
+          <p class="title">Storage 심화 — PV/PVC 수명주기·Protection Finalizer · CSI VolumeAttachment/Multi-Attach · subPath · emptyDir·임시 볼륨 · AccessModes·volumeMode</p>
+          <div class="date">2026-12-03 · 5문항 · 10% 영역</div>
+        </div>
+        <span class="tag">오늘</span>
+      </a>
+
+      <a class="row done" href="./2026-12-02.html">
         <div class="day">14</div>
         <div class="body">
           <p class="title">Workloads &amp; Scheduling 심화 — Deployment 롤링 업데이트·rollout undo · topologySpreadConstraints · HPA v2·LimitRange/Quota · InitContainer·네이티브 사이드카</p>
           <div class="date">2026-12-02 · 5문항 · 15% 영역</div>
         </div>
-        <span class="tag">오늘</span>
+        <span class="tag">지난 회차</span>
       </a>
 
       <a class="row done" href="./2026-12-01.html">
@@ -303,10 +312,10 @@
       </a>
 
       <div class="row locked">
-        <div class="day">15</div>
+        <div class="day">16</div>
         <div class="body">
           <p class="title">다음 회차 — 커리큘럼 순환에 따라 준비 중</p>
-          <div class="date">2026-12-03 · 준비 중</div>
+          <div class="date">2026-12-04 · 준비 중</div>
         </div>
         <span class="tag">예정</span>
       </div>
