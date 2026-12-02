@@ -1,0 +1,1047 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b0f14">
+<title>Day 15 · Storage 심화 — PV/PVC 수명주기·Protection Finalizer · CSI VolumeAttachment·Multi-Attach · emptyDir·hostPath·임시 볼륨 · AccessModes·volumeMode</title>
+<style>
+  :root{
+    --bg:#0b0f14; --bg-soft:#111823; --card:#151d29; --card-2:#1b2532;
+    --line:#243040; --line-soft:#1d2735;
+    --text:#e8eef7; --muted:#8fa1b8;
+    --accent:#4f9dff; --accent-2:#39d3a2; --accent-ink:#06121f;
+    --red:#ff6b6b; --red-soft:rgba(255,107,107,.12);
+    --green:#39d3a2; --green-soft:rgba(57,211,162,.12);
+    --amber:#ffc457;
+    --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html{-webkit-text-size-adjust:100%;scroll-behavior:smooth}
+  [hidden]{display:none !important}
+  body{
+    margin:0;
+    background:radial-gradient(1000px 460px at 50% -200px, rgba(79,157,255,.18), transparent 60%), var(--bg);
+    color:var(--text);
+    font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Pretendard","Malgun Gothic",system-ui,sans-serif;
+    font-size:16px;line-height:1.65;letter-spacing:-.01em;
+    padding:0 16px calc(48px + env(safe-area-inset-bottom));
+  }
+  a{color:var(--accent);text-decoration:none}
+  .wrap{max-width:640px;margin:0 auto}
+
+  /* 상단바 */
+  .topbar{
+    position:sticky;top:0;z-index:20;
+    display:flex;align-items:center;justify-content:space-between;gap:10px;
+    margin:0 -16px 4px;padding:12px 16px;
+    background:rgba(11,15,20,.78);
+    -webkit-backdrop-filter:saturate(180%) blur(14px);backdrop-filter:saturate(180%) blur(14px);
+    border-bottom:1px solid rgba(36,48,64,.6);
+  }
+  .back{font-size:14.5px;font-weight:600;color:#c3d2e6;min-height:44px;display:flex;align-items:center;gap:4px;padding-right:8px}
+  .badge{
+    font-size:12px;font-weight:700;letter-spacing:.03em;
+    padding:6px 11px;border-radius:999px;
+    background:rgba(79,157,255,.13);color:#8ec2ff;border:1px solid rgba(79,157,255,.3);
+  }
+
+  /* 히어로 */
+  .hero{padding:20px 2px 4px}
+  .eyebrow{display:flex;align-items:center;gap:8px;margin:0;font-size:11.5px;font-weight:700;letter-spacing:.09em;text-transform:uppercase;color:var(--accent-2)}
+  .eyebrow .dot{width:6px;height:6px;border-radius:50%;background:var(--accent-2);box-shadow:0 0 0 3px rgba(57,211,162,.18)}
+  .hero h1{margin:10px 0 6px;font-size:26px;line-height:1.3;font-weight:780;letter-spacing:-.03em}
+  .hero h1 span{display:block;font-size:15px;font-weight:600;color:#b9c9dd;letter-spacing:-.01em;margin-top:8px;line-height:1.5}
+  .metaline{display:flex;flex-wrap:wrap;gap:7px;margin-top:14px}
+  .metaline span{font-size:12px;color:#c3d2e6;background:rgba(255,255,255,.055);border:1px solid var(--line);padding:5px 10px;border-radius:999px}
+  .cta-row{display:flex;gap:10px;margin-top:18px}
+  .btn{
+    display:inline-flex;align-items:center;justify-content:center;gap:7px;
+    min-height:54px;padding:0 18px;border-radius:14px;border:1px solid transparent;
+    font-size:15.5px;font-weight:750;font-family:inherit;letter-spacing:-.01em;
+    cursor:pointer;transition:transform .12s ease,filter .12s ease,background .15s ease;
+  }
+  .btn:active{transform:scale(.985)}
+  .btn.primary{flex:1;background:linear-gradient(180deg,#5aa7ff,#3d86e8);color:var(--accent-ink);box-shadow:0 8px 22px rgba(61,134,232,.32)}
+  .btn.ghost{background:rgba(255,255,255,.05);color:#c3d2e6;border-color:var(--line)}
+  .btn.ghost:active{background:rgba(255,255,255,.09)}
+
+  /* 섹션 공통 */
+  .sec{margin-top:34px}
+  .sec-head{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin-bottom:12px;padding:0 2px}
+  .sec-head h2{margin:0;font-size:17px;font-weight:750;letter-spacing:-.02em}
+  .sec-head .hint{font-size:12px;color:var(--muted)}
+
+  /* 접이식 이론 */
+  details.acc{
+    background:var(--card);border:1px solid var(--line-soft);border-radius:16px;
+    margin-bottom:10px;overflow:hidden;
+  }
+  details.acc[open]{background:var(--card-2);border-color:#2a3b53}
+  details.acc summary{
+    list-style:none;cursor:pointer;
+    display:flex;align-items:center;gap:12px;
+    min-height:60px;padding:14px 16px;
+    font-size:15px;font-weight:700;letter-spacing:-.01em;
+  }
+  details.acc summary::-webkit-details-marker{display:none}
+  details.acc summary .num{
+    flex:none;width:26px;height:26px;border-radius:8px;display:grid;place-items:center;
+    font-size:12.5px;font-weight:800;background:#1e2a3a;color:#9db2cc;border:1px solid var(--line);
+  }
+  details.acc[open] summary .num{background:linear-gradient(145deg,#2f7be8,#39d3a2);color:#06121f;border-color:transparent}
+  details.acc summary .t{flex:1}
+  details.acc summary .arrow{color:#5d7590;font-size:13px;transition:transform .2s ease}
+  details.acc[open] summary .arrow{transform:rotate(180deg)}
+  .acc-body{padding:2px 16px 18px;font-size:14.5px;color:#cfdcec}
+  .acc-body p{margin:10px 0}
+  .acc-body ul{margin:10px 0;padding-left:19px}
+  .acc-body ol{margin:10px 0;padding-left:20px}
+  .acc-body li{margin:6px 0}
+  .acc-body strong{color:#fff;font-weight:700}
+  .acc-body code{
+    font-family:var(--mono);font-size:12.8px;
+    background:rgba(120,160,220,.14);color:#a9d0ff;
+    padding:1.5px 6px;border-radius:6px;
+    overflow-wrap:anywhere;
+  }
+  .acc-body h4{margin:16px 0 6px;font-size:13px;font-weight:800;letter-spacing:.02em;color:var(--accent-2);text-transform:uppercase}
+
+  /* 코드 블록: 가로 스크롤 */
+  pre{
+    margin:10px 0;padding:13px 14px;
+    background:#0a0f16;border:1px solid #1e2a38;border-radius:12px;
+    overflow-x:auto;-webkit-overflow-scrolling:touch;
+    font-family:var(--mono);font-size:12.6px;line-height:1.7;color:#cfe4ff;
+    white-space:pre;
+  }
+  pre code{background:none;color:inherit;padding:0;font-size:inherit}
+  pre::-webkit-scrollbar{height:5px}
+  pre::-webkit-scrollbar-thumb{background:#2a3a4d;border-radius:99px}
+
+  /* 표 */
+  .tbl{width:100%;border-collapse:collapse;margin:12px 0;font-size:13.2px}
+  .tbl th,.tbl td{border:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top}
+  .tbl th{background:rgba(255,255,255,.045);font-weight:700;color:#dbe7f5;white-space:nowrap}
+  .tbl td{color:#c2d1e2}
+  .tbl td code,.tbl th code{font-family:var(--mono);font-size:12px;background:rgba(120,160,220,.14);color:#a9d0ff;padding:1px 5px;border-radius:5px;overflow-wrap:anywhere}
+  br.mb{display:none}
+  @media (max-width:480px){
+    .tbl{font-size:12.4px}
+    .tbl th{white-space:normal}
+    .tbl th,.tbl td{padding:7px 8px}
+    .tbl td,.tbl th{overflow-wrap:anywhere;word-break:keep-all}
+    br.mb{display:inline}
+    /* 짧은 키워드 열은 단어 중간에서 끊기지 않게 폭을 주고 글자를 줄인다 */
+    .tbl td code,.tbl th code{font-size:11.2px;letter-spacing:-.02em}
+    .tbl-key col.k{width:40%}
+    .tbl-rule col.k{width:34%}
+    .tbl-cmp col.c1{width:26%}
+    .tbl-cmp col.c2{width:37%}
+    .tbl-cmp col.c3{width:37%}
+    .tbl-mx col.c1{width:30%}
+    .tbl-mx col.c2{width:35%}
+    .tbl-mx col.c3{width:35%}
+  }
+
+  .callout{
+    margin:12px 0;padding:12px 14px;border-radius:12px;
+    background:rgba(255,196,87,.08);border:1px solid rgba(255,196,87,.28);
+    font-size:13.4px;color:#ffe3ac;
+  }
+  .callout b{color:#ffd27e}
+
+  /* 퀴즈 */
+  .quiz-card{
+    background:var(--card);border:1px solid var(--line);border-radius:20px;
+    padding:18px 16px 20px;box-shadow:0 14px 40px rgba(0,0,0,.35);
+  }
+  .qtop{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px}
+  .qcount{font-size:12.5px;font-weight:700;color:var(--muted);letter-spacing:.04em}
+  .qtag{font-size:11.5px;font-weight:700;color:#8ec2ff;background:rgba(79,157,255,.12);border:1px solid rgba(79,157,255,.28);padding:4px 9px;border-radius:8px}
+  .bar{height:5px;border-radius:99px;background:#1c2735;overflow:hidden;margin-bottom:18px}
+  .bar > i{display:block;height:100%;width:0;border-radius:99px;background:linear-gradient(90deg,#4f9dff,#39d3a2);transition:width .3s ease}
+  .qtext{margin:0 0 12px;font-size:17px;line-height:1.55;font-weight:700;letter-spacing:-.02em}
+  .qtext code{font-family:var(--mono);font-size:14px;background:rgba(120,160,220,.14);color:#a9d0ff;padding:1.5px 6px;border-radius:6px;overflow-wrap:anywhere}
+  .qcard pre{margin:0 0 14px}
+
+  .opts{display:flex;flex-direction:column;gap:9px;margin-top:4px}
+  .opt{
+    display:flex;align-items:flex-start;gap:11px;width:100%;
+    min-height:58px;padding:13px 14px;border-radius:13px;
+    background:#101825;border:1.5px solid #26313f;color:var(--text);
+    font-family:inherit;font-size:14.6px;line-height:1.5;text-align:left;letter-spacing:-.01em;
+    cursor:pointer;transition:background .14s ease,border-color .14s ease,transform .1s ease;
+  }
+  .opt:active{transform:scale(.994)}
+  .opt .k{
+    flex:none;width:24px;height:24px;border-radius:7px;display:grid;place-items:center;
+    font-family:var(--mono);font-size:12px;font-weight:800;
+    background:#1c2836;color:#93a9c2;border:1px solid #2b3949;margin-top:1px;
+  }
+  .opt .txt{flex:1;min-width:0;overflow-wrap:anywhere}
+  .opt .txt code{font-family:var(--mono);font-size:12.6px;background:rgba(120,160,220,.14);color:#a9d0ff;padding:1px 5px;border-radius:5px}
+  .opt .mk{flex:none;font-size:15px;font-weight:800;margin-top:1px;opacity:0}
+
+  .opt.correct{background:var(--green-soft);border-color:rgba(57,211,162,.55)}
+  .opt.correct .k{background:rgba(57,211,162,.2);color:#7dffcf;border-color:rgba(57,211,162,.45)}
+  .opt.correct .mk{opacity:1;color:#4ff0bb}
+  .opt.wrong{background:var(--red-soft);border-color:rgba(255,107,107,.55)}
+  .opt.wrong .k{background:rgba(255,107,107,.18);color:#ffa9a9;border-color:rgba(255,107,107,.42)}
+  .opt.wrong .mk{opacity:1;color:#ff8f8f}
+  .opt.dim{opacity:.52}
+  .opts.locked .opt{cursor:default}
+  .opts.locked .opt:active{transform:none}
+
+  .explain{
+    margin-top:14px;padding:14px;border-radius:13px;
+    background:#0e1622;border:1px solid #22303f;
+    animation:fade .22s ease;
+  }
+  @keyframes fade{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+  .verdict{display:flex;align-items:center;gap:8px;font-size:14px;font-weight:800;margin-bottom:8px}
+  .verdict.ok{color:#4ff0bb}
+  .verdict.no{color:#ff9b9b}
+  .explain p{margin:0 0 8px;font-size:13.9px;line-height:1.72;color:#c6d5e6}
+  .explain p:last-child{margin-bottom:0}
+  .explain pre{margin:10px 0 0}
+  .explain .lbl{font-size:11.5px;font-weight:800;letter-spacing:.07em;text-transform:uppercase;color:#7f93aa;margin:12px 0 4px}
+
+  .qfoot{margin-top:16px}
+  .next{
+    width:100%;min-height:56px;border-radius:14px;border:none;
+    background:linear-gradient(180deg,#5aa7ff,#3d86e8);color:var(--accent-ink);
+    font-family:inherit;font-size:16px;font-weight:800;letter-spacing:-.01em;cursor:pointer;
+    box-shadow:0 8px 20px rgba(61,134,232,.3);
+    transition:transform .12s ease,filter .12s ease;
+  }
+  .next:active{transform:scale(.985);filter:brightness(.95)}
+
+  /* 결과 */
+  .result{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:22px 18px;box-shadow:0 14px 40px rgba(0,0,0,.35)}
+  .ring{
+    width:132px;height:132px;border-radius:50%;margin:4px auto 14px;
+    display:grid;place-items:center;position:relative;
+    background:conic-gradient(var(--accent-2) 0deg, var(--accent-2) 0deg, #1c2735 0deg);
+    transition:background .6s ease;
+  }
+  .ring::before{content:"";position:absolute;inset:9px;border-radius:50%;background:#121a25}
+  .ring .in{position:relative;text-align:center}
+  .ring .score{display:block;font-size:33px;font-weight:800;line-height:1;letter-spacing:-.03em}
+  .ring .of{display:block;font-size:11.5px;color:var(--muted);margin-top:4px;letter-spacing:.04em}
+  .res-title{margin:0 0 6px;text-align:center;font-size:19px;font-weight:780;letter-spacing:-.02em}
+  .res-sub{margin:0;text-align:center;font-size:13.5px;color:var(--muted);line-height:1.6}
+
+  .tally{display:flex;gap:9px;margin:18px 0 4px}
+  .tally div{flex:1;text-align:center;padding:11px 8px;border-radius:12px;background:#101825;border:1px solid var(--line-soft)}
+  .tally .n{display:block;font-size:19px;font-weight:800;line-height:1.2}
+  .tally .l{display:block;font-size:11.5px;color:var(--muted);margin-top:2px}
+  .tally .n.g{color:#4ff0bb}
+  .tally .n.r{color:#ff9b9b}
+
+  .rev-head{margin:22px 0 10px;font-size:13px;font-weight:800;letter-spacing:.05em;text-transform:uppercase;color:#7f93aa}
+  .rev{padding:13px 14px;border-radius:13px;background:#101825;border:1px solid var(--line-soft);margin-bottom:9px}
+  .rev.no{border-color:rgba(255,107,107,.34);background:rgba(255,107,107,.055)}
+  .rev-top{display:flex;align-items:center;gap:8px;margin-bottom:7px}
+  .rev-no{font-family:var(--mono);font-size:11.5px;font-weight:800;color:#93a9c2}
+  .mark-ok,.mark-no{font-size:11px;font-weight:800;padding:3px 8px;border-radius:7px;letter-spacing:.02em}
+  .mark-ok{color:#4ff0bb;background:rgba(57,211,162,.14);border:1px solid rgba(57,211,162,.3)}
+  .mark-no{color:#ff9b9b;background:rgba(255,107,107,.14);border:1px solid rgba(255,107,107,.32)}
+  .rev-q{margin:0 0 7px;font-size:13.6px;line-height:1.6;color:#d5e2f1;font-weight:600}
+  .rev-ans{margin:0;font-size:12.8px;color:#9fb2c8}
+  .rev-ans b{color:#e8eef7;font-weight:700}
+  .rev-why{margin:9px 0 0;padding-top:9px;border-top:1px dashed #24303f;font-size:13.2px;line-height:1.7;color:#bfd0e3}
+  .rev-why .lbl{display:block;font-size:11px;font-weight:800;letter-spacing:.07em;text-transform:uppercase;color:#7f93aa;margin-bottom:3px}
+
+  .actions{display:flex;flex-direction:column;gap:9px;margin-top:20px}
+  .actions .btn{width:100%;min-height:54px}
+  .btn.dark{background:#16202d;color:#c3d2e6;border:1px solid var(--line)}
+
+  footer{margin-top:36px;text-align:center;font-size:12px;color:#61758c;line-height:1.8}
+  footer a{color:#8fa1b8;text-decoration:underline;text-underline-offset:3px}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <div class="topbar">
+    <a class="back" href="./index.html">‹ 대시보드</a>
+    <span class="badge">Day 15 · 2026-12-03</span>
+  </div>
+
+  <section class="hero">
+    <p class="eyebrow"><span class="dot"></span>CKA 10% · Storage 심화</p>
+    <h1>PV/PVC 수명주기 · CSI 마운트 장애<br>emptyDir·임시 볼륨 · AccessModes·volumeMode
+      <span>Day 05·10 이 <b>“PV/PVC·StorageClass·스냅샷”</b> 이었다면, 오늘은 <b>지워지지 않는 이유</b>와 <b>붙지 않는 이유</b>를 봅니다. PVC를 지웠는데 <code>Terminating</code> 인 채로 남는 <code>pvc-protection</code> finalizer, <code>Retain</code> PV가 <code>Released</code> 로 굳어 재사용이 안 되는 <code>claimRef</code>, RWO 볼륨이 다른 노드에서 <code>Multi-Attach</code> 로 막히는 <code>VolumeAttachment</code>, ConfigMap을 고쳤는데 <code>subPath</code> 라 그대로인 파일, <code>medium: Memory</code> 가 메모리로 잡혀 OOM·축출이 나는 emptyDir 까지 5문항으로 점검합니다.</span>
+    </h1>
+    <div class="metaline">
+      <span>이론 10분</span>
+      <span>퀴즈 5문항</span>
+      <span>단일 HTML · 오프라인 가능</span>
+    </div>
+    <div class="cta-row">
+      <a class="btn primary" href="#quiz">퀴즈 바로 시작 →</a>
+      <a class="btn ghost" href="#theory">이론 먼저</a>
+    </div>
+  </section>
+
+  <!-- ===== 이론 ===== -->
+  <section class="sec" id="theory">
+    <div class="sec-head">
+      <h2>이론 요약</h2>
+      <span class="hint">접어 두고 필요할 때 펼치기</span>
+    </div>
+
+    <details class="acc" open>
+      <summary><span class="num">1</span><span class="t">PV/PVC 수명주기와 Protection Finalizer — <code>kubernetes.io/pvc-protection</code>·<code>pv-protection</code>, <code>Terminating</code> 이 풀리는 조건, <code>Retain</code> PV 의 <code>claimRef</code> 제거</span><span class="arrow">▾</span></summary>
+      <div class="acc-body">
+        <p>바인딩은 <b>PVC Pending → Bound</b>, PV <b>Available → Bound → Released</b> 로 흐릅니다. 시험에서 막히는 지점은 두 곳 — <b>삭제가 끝나지 않는 것</b>과 <b>Released PV 를 다시 쓰는 것</b> 입니다.</p>
+
+        <table class="tbl tbl-key">
+          <colgroup><col class="k"><col></colgroup>
+          <tr><th>상태</th><th>의미와 다음에 볼 것</th></tr>
+          <tr><td><code>PVC Pending</code></td><td>맞는 PV·StorageClass 를 못 찾음 — 용량·<code>accessModes</code>·<code>storageClassName</code>·<code>volumeBindingMode</code>(<code>WaitForFirstConsumer</code>)를 본다</td></tr>
+          <tr><td><code>PVC Terminating</code></td><td><b>삭제 요청은 접수(deletionTimestamp), finalizer 가 남아 실제 삭제는 보류</b>. 대개 파드가 아직 그 PVC 를 쓰고 있다</td></tr>
+          <tr><td><code>PV Available</code></td><td>claim 이 없어 새 PVC 가 바인딩될 수 있다</td></tr>
+          <tr><td><code>PV Released</code></td><td>claim 은 사라졌지만 <code>Retain</code> 이라 데이터가 남아 있다. <b><code>spec.claimRef</code> 가 그대로라 다른 PVC 와 바인딩되지 않는다</b></td></tr>
+          <tr><td><code>PV Failed</code></td><td>자동 회수 실패 — 손으로 정리해야 한다</td></tr>
+        </table>
+
+        <p>삭제를 붙잡는 것은 <b>finalizer</b> 입니다. PVC 에는 <code>kubernetes.io/pvc-protection</code>, PV 에는 <code>kubernetes.io/pv-protection</code> 이 붙고, 각각 <b>“그 PVC 를 쓰는 파드가 없을 때”</b>, <b>“바인딩된 PVC 가 없을 때”</b> 컨트롤러가 제거합니다. 그래서 <code>kubectl delete pvc</code> 가 <code>deleted</code> 로 끝나도 목록에는 <code>Terminating</code> 으로 남습니다.</p>
+
+        <pre><code># 삭제가 끝나지 않는 이유 — deletionTimestamp·finalizer·이벤트를 같이 본다
+kubectl get pvc data-web-0 -n shop -o jsonpath='{.metadata.deletionTimestamp} {.metadata.finalizers}{"\n"}'
+kubectl describe pvc data-web-0 -n shop | sed -n '/Finalizers/,$p'
+
+# 누가 쓰고 있는지 — PVC 이름으로 파드를 역추적
+kubectl get pod -n shop -o wide
+kubectl get pod -n shop \
+  -o jsonpath='{range .items[*]}{.metadata.name}{" "}{.spec.volumes[*].persistentVolumeClaim.claimName}{"\n"}{end}'
+
+# StatefulSet 이면 파드만 지워도 다시 뜬다 — 워크로드를 먼저 멈춘다
+kubectl scale sts web -n shop --replicas=0
+kubectl get pvc -n shop        # finalizer 가 풀리며 사라진다
+
+# PV 도 같은 원리 — PVC 가 남아 있으면 PV 는 Terminating 에서 대기
+kubectl get pv pv-shop-01 -o jsonpath='{.metadata.finalizers}{"\n"}'</code></pre>
+
+        <div class="callout"><b>finalizer 를 손으로 떼지 마세요</b> — <code>[{"op":"remove","path":"/metadata/finalizers"}]</code> 로 강제로 지우면 컨트롤러의 정리(언바인딩·회수)를 건너뛴 채 오브젝트만 사라져, 실행 중인 파드가 사라진 볼륨을 계속 바라보거나 데이터가 고아가 됩니다. 시험의 정답은 거의 항상 <b>사용자를 먼저 없애는 것</b>(파드 삭제·StatefulSet scale 0)입니다.</div>
+
+        <p><b><code>Retain</code> PV 는 Released 에서 스스로 풀리지 않습니다.</b> 회수 정책이 <code>Retain</code> 이면 PVC 를 지워도 데이터는 남고, PV 는 <code>claimRef</code>(이전 PVC 의 이름·UID)를 그대로 들고 <code>Released</code> 로 굳습니다. 이 상태에서는 어떤 새 PVC 도 바인딩되지 않습니다 — <b><code>claimRef</code> 를 지워 <code>Available</code> 로 되돌리는 것</b>이 재사용의 첫 단계입니다.</p>
+
+        <pre><code># Released → Available: 남아 있는 claimRef 를 제거한다
+kubectl patch pv pv-shop-01 --type json -p '[{"op":"remove","path":"/spec/claimRef"}]'
+kubectl get pv pv-shop-01          # STATUS Available
+
+# 같은 뜻의 merge 패치 (경로가 없을 때 안전)
+kubectl patch pv pv-shop-01 --type merge -p '{"spec":{"claimRef":null}}'
+
+# 특정 PV 에 새 PVC 를 붙이려면 volumeName 으로 지목한다 (pre-binding)
+kubectl get pvc data-0 -n shop -o yaml | sed -n '/^spec:/,$p'</code></pre>
+
+        <pre><code>apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: pv-shop-01
+spec:
+  capacity: {storage: 20Gi}
+  accessModes: ["ReadWriteOnce"]
+  persistentVolumeReclaimPolicy: Retain     # Delete 지만 데이터가 사라진다
+  storageClassName: manual
+  # claimRef:                               # Released 재사용 시 이 블록을 지운다
+  #   name: data-web-0
+  #   namespace: shop
+  csi:
+    driver: disk.csi.example.com
+    volumeHandle: vol-0a1b2c3d
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata: {name: data-0, namespace: shop}
+spec:
+  volumeName: pv-shop-01                    # 특정 PV 를 지목(정적 바인딩)
+  storageClassName: manual                  # PV 와 같아야 한다
+  accessModes: ["ReadWriteOnce"]
+  resources: {requests: {storage: 20Gi}}</code></pre>
+
+        <div class="callout"><b>Retain 데이터는 자동으로 지워지지 않습니다</b> — 재사용 전에 백업하거나 비우세요. 그리고 <code>reclaimPolicy</code> 를 <code>Delete</code> 로 바꾸는 것은 <b>앞으로의 삭제</b>에만 적용되지, 이미 <code>Released</code> 인 PV 를 <code>Available</code> 로 바꾸지 않습니다. <code>Recycle</code> 은 오래전 제거된 정책입니다.</div>
+      </div>
+    </details>
+
+    <details class="acc">
+      <summary><span class="num">2</span><span class="t">CSI 드라이버 &amp; 마운트 장애 — <code>VolumeAttachment</code>·<code>Multi-Attach</code>·노드 장애 시 강제 detach, <code>subPath</code> 는 갱신되지 않는다</span><span class="arrow">▾</span></summary>
+      <div class="acc-body">
+        <p>CSI 는 <b>드라이버(컨트롤러·노드 플러그인)</b> 와 <b>오브젝트 네 개</b>로 읽습니다. 파드가 볼륨을 쓰는 순서는 <b>attach(노드에 붙이기) → stage → publish(컨테이너에 마운트)</b> 이고, attach 단계의 기록이 <code>VolumeAttachment</code> 입니다.</p>
+
+        <table class="tbl tbl-key">
+          <colgroup><col class="k"><col></colgroup>
+          <tr><th>오브젝트</th><th>보는 법과 시험 포인트</th></tr>
+          <tr><td><code>CSIDriver</code></td><td><code>kubectl get csidriver</code> — <code>attachRequired: false</code> 면 attach 단계를 건너뛴다(NFS·일부 파일 스토리지). <code>fsGroupPolicy</code> 로 chown 주체를 정한다</td></tr>
+          <tr><td><code>CSINode</code></td><td><code>kubectl get csinode</code> — 그 노드에 등록된 드라이버 목록. 드라이버가 없는 노드에는 마운트할 수 없다</td></tr>
+          <tr><td><code>VolumeAttachment</code></td><td><code>kubectl get volumeattachment</code> — PV↔노드 attach 기록. <b>Multi-Attach·stuck detach 의 증거</b></td></tr>
+          <tr><td><code>CSIStorageCapacity</code></td><td>토폴로지별 남은 용량 — topology-aware 프로비저닝에서 본다</td></tr>
+        </table>
+
+        <p><b>Multi-Attach 는 “파드 2개”가 아니라 “노드 2개”의 문제입니다.</b> <code>ReadWriteOnce</code> 는 <b>한 노드</b>에서 read-write 라는 뜻이라 같은 노드의 여러 파드는 함께 붙을 수 있지만, <b>다른 노드</b>에 있는 볼륨에 새 파드를 붙이려 하면 이전 attach 가 남아 있는 한 거부됩니다.</p>
+
+        <pre><code>$ kubectl describe pod web-7c9 -n shop | sed -n '/Events:/,$p'
+Events:
+  Warning  FailedAttachVolume  2m  attachdetach-controller
+    Multi-Attach error for volume "pvc-8f2a..." Volume is already
+    exclusively attached to one node and can't be attached to another
+
+# 1) 어느 노드에 붙어 있나 — attach 기록을 직접 본다
+kubectl get volumeattachment
+kubectl get volumeattachment -o custom-columns=\
+NAME:.metadata.name,PV:.spec.source.persistentVolumeName,NODE:.spec.nodeName,ATTACHED:.status.attached
+
+# 2) 이전 파드와 노드 상태
+kubectl get pod -n shop -o wide
+kubectl get nodes
+
+# 3) 노드가 정말 꺼졌다면(재시작 중이 아닐 때만) out-of-service 로 표시
+#    → toleration 없는 파드를 강제 삭제하고 즉시 detach (1.28 GA)
+kubectl taint nodes worker-2 node.kubernetes.io/out-of-service=nodeshutdown:NoExecute
+kubectl get pod -n shop -o wide
+kubectl get volumeattachment
+
+# 노드가 복구되면 taint 를 직접 제거한다 (자동 제거 아님)
+kubectl taint nodes worker-2 node.kubernetes.io/out-of-service-</code></pre>
+
+        <p>파드 삭제가 <b>6분</b> 넘게 끝나지 않고 노드가 unhealthy 면 컨트롤러가 <b>강제 detach</b> 합니다(<code>kube-controller-manager</code> 의 <code>disable-force-detach-on-timeout</code> 로 끌 수 있음). <code>VolumeAttachment</code> 를 손으로 지우는 것은 <b>마지막 수단</b> — CSI 규격상 <code>NodeUnpublish</code> 를 건너뛰므로, 아직 쓰는 워크로드가 있으면 <b>데이터가 깨질 수 있습니다</b>.</p>
+
+        <pre><code># 진단 순서: 파드 이벤트 → VolumeAttachment → CSI 파드 로그
+kubectl describe pod web-7c9 -n shop | sed -n '/Events:/,$p'
+kubectl get volumeattachment
+kubectl -n kube-system get pod -l app.kubernetes.io/name=disk-csi-driver
+kubectl -n kube-system logs deploy/disk-csi-controller -c csi-provisioner --tail=50
+kubectl -n kube-system logs ds/disk-csi-node -c node-driver-registrar --tail=50
+
+# 정말 필요할 때만 (워크로드가 멈춘 것을 확인한 뒤)
+kubectl delete volumeattachment csi-3f9a2b7d</code></pre>
+
+        <p><b><code>subPath</code> 는 갱신을 받지 않습니다.</b> ConfigMap·Secret·downwardAPI 를 <code>subPath</code> 로 <b>파일 하나만</b> 마운트하면 컨테이너 시작 시 그 파일을 bind 해 버려, 이후 ConfigMap 을 고쳐도 내용이 그대로입니다. <code>subPath</code> 없이 <b>디렉터리로</b> 마운트하면 kubelet 이 <code>..data</code> 심볼릭 링크를 교체하며 반영합니다(동기화 주기 + 캐시 TTL, 보통 1분 이내).</p>
+
+        <pre><code># 증상 확인 — ConfigMap 은 NEW, 파드 안 파일은 OLD
+kubectl get cm app-cfg -n shop -o jsonpath='{.data.app\.properties}{"\n"}'
+kubectl exec -n shop deploy/api -- cat /etc/app/app.properties
+
+# subPath 가 원인이면 subPath 를 없애고(디렉터리 마운트) 재시작한다
+kubectl get deploy api -n shop -o jsonpath='{.spec.template.spec.containers[0].volumeMounts}{"\n"}'
+kubectl patch deploy api -n shop --type=json \
+  -p '[{"op":"remove","path":"/spec/template/spec/containers/0/volumeMounts/0/subPath"}]'
+kubectl rollout status deploy/api -n shop</code></pre>
+
+        <div class="callout"><b>“ContainerCreating 이 오래 걸린다”를 한 가지로 단정하지 마세요</b> — <code>Multi-Attach</code> 는 attach, <code>Unable to attach or mount volumes: timed out</code> 은 CSI 노드 플러그인·드라이버, <code>MountVolume.SetUp failed … not found</code> 는 Secret/ConfigMap 이름 오타, <code>Permission denied</code> 는 fsGroup·UID 문제입니다. 이벤트 문구가 원인을 가리키므로 <code>describe pod</code> 의 Events 를 먼저 읽습니다.</div>
+      </div>
+    </details>
+
+    <details class="acc">
+      <summary><span class="num">3</span><span class="t">파드 임시·노드 스토리지 — <code>emptyDir</code>(<code>medium</code>·<code>sizeLimit</code>), <code>hostPath</code> type, Generic·CSI Ephemeral Volume, <code>fsGroup</code>/<code>fsGroupChangePolicy</code></span><span class="arrow">▾</span></summary>
+      <div class="acc-body">
+        <p>파드와 함께 사라지는 볼륨과 노드에 남는 볼륨을 먼저 구분합니다.</p>
+
+        <table class="tbl tbl-key">
+          <colgroup><col class="k"><col></colgroup>
+          <tr><th>볼륨</th><th>수명·저장 위치·함정</th></tr>
+          <tr><td><code>emptyDir</code></td><td>파드가 노드에 배정될 때 생성, <b>파드가 노드에서 제거되면 삭제</b>(컨테이너 크래시에는 유지). <code>medium: ""</code> 은 노드 디스크(ephemeral-storage 로 계상), <code>medium: Memory</code> 는 tmpfs(<b>컨테이너 메모리 limit 에 계상</b>). <code>sizeLimit</code> 초과는 kubelet 이 측정해 <b>파드 Evicted</b></td></tr>
+          <tr><td><code>hostPath</code></td><td>노드 경로를 그대로 마운트. <code>type</code> 은 <code>DirectoryOrCreate</code>(디렉터리 생성), <code>FileOrCreate</code>(파일 생성) 외에 <code>Directory</code>·<code>File</code>·<code>Socket</code>·<code>BlockDevice</code>. <b>타입이 맞지 않거나 파일이 없으면 <code>FailedMount</code></b>. <b>다른 노드로 옮기면 데이터가 없거나 다른 내용</b> — 영속이 필요하면 <code>local</code> PV + nodeAffinity</td></tr>
+          <tr><td>Generic ephemeral</td><td><code>volumes[].ephemeral.volumeClaimTemplate</code> — PVC 를 자동 생성(<code>&lt;pod&gt;-&lt;volume&gt;</code>)하고 <b>파드와 함께 삭제</b>. StorageClass·쿼터·스냅샷을 그대로 쓰고 크기를 지정할 수 있다</td></tr>
+          <tr><td>CSI ephemeral</td><td><code>csi: {driver, volumeAttributes}</code> 인라인 — <b>PVC 없음</b>, 드라이버가 inline(CSIInlineVolume)을 지원해야 한다. 스냅샷·확장 불가</td></tr>
+        </table>
+
+        <pre><code>apiVersion: v1
+kind: Pod
+metadata: {name: api, namespace: shop}
+spec:
+  securityContext:
+    runAsUser: 1000
+    runAsGroup: 3000
+    fsGroup: 2000
+    fsGroupChangePolicy: OnRootMismatch   # 루트 권한이 맞으면 재귀 chown 생략
+  containers:
+  - name: api
+    image: nginx:1.28
+    resources:
+      requests: {memory: 256Mi, ephemeral-storage: 128Mi}
+      limits:   {memory: 512Mi, ephemeral-storage: 1Gi}
+    volumeMounts:
+    - {name: cache, mountPath: /cache}
+    - {name: sock,  mountPath: /run/app.sock}
+    volumeDevices: []                    # volumeMode: Block 일 때만 쓴다
+  volumes:
+  - name: cache
+    emptyDir:
+      medium: Memory      # tmpfs — 쓰는 양이 컨테이너 메모리 limit 에 포함된다
+      sizeLimit: 256Mi
+  - name: sock
+    hostPath:
+      path: /run/app.sock
+      type: Socket        # 없으면 FailedMount, DirectoryOrCreate 는 디렉터리용
+  - name: scratch
+    ephemeral:
+      volumeClaimTemplate:
+        spec:
+          accessModes: ["ReadWriteOnce"]
+          storageClassName: csi-disk
+          resources: {requests: {storage: 5Gi}}</code></pre>
+
+        <p><code>fsGroup</code> 은 볼륨의 그룹 소유권을 바꿔 비루트 프로세스가 쓸 수 있게 합니다. 기본값(<code>Always</code>)은 마운트마다 <b>전체 파일을 재귀 chown</b> 해 큰 볼륨에서 시작이 느려지고, <code>OnRootMismatch</code> 는 <b>루트 디렉터리 권한이 이미 맞으면 생략</b>합니다(1.23 GA). 단 <b>configMap·secret·emptyDir 같은 ephemeral 타입에는 효과가 없습니다</b>.</p>
+
+        <div class="callout"><b>Evicted 와 OOMKilled 를 medium 으로 갈라 보세요</b> — 디스크 기반 <code>emptyDir</code> 의 <code>sizeLimit</code> 을 넘으면 쓰기가 막히는 게 아니라 kubelet 이 <b>파드 전체를 축출</b>합니다(메시지: <code>Usage of EmptyDir volume "cache" exceeds the limit "512Mi"</code>). <code>medium: Memory</code> 면 tmpfs 사용량이 <b>컨테이너 메모리</b>로 잡혀 메모리 limit 에서 <b>OOMKilled(137)</b> 로 보입니다 — 같은 emptyDir 인데 증상이 다릅니다.</div>
+      </div>
+    </details>
+
+    <details class="acc">
+      <summary><span class="num">4</span><span class="t">AccessModes &amp; VolumeMode — RWO·ROX·RWX·<b>RWOP</b>, <code>Filesystem</code> vs <code>Block</code>(<code>volumeDevices</code>)</span><span class="arrow">▾</span></summary>
+      <div class="acc-body">
+        <table class="tbl tbl-cmp">
+          <colgroup><col class="c1"><col class="c2"><col class="c3"></colgroup>
+          <tr><th>모드</th><th>뜻</th><th>실제 제약</th></tr>
+          <tr><td><code>ReadWriteOnce</code><br>(RWO)</td><td>한 <b>노드</b>에서 read-write</td><td>같은 노드의 여러 파드는 허용. <b>다른 노드 attach 는 Multi-Attach 로 거부</b></td></tr>
+          <tr><td><code>ReadOnlyMany</code><br>(ROX)</td><td>여러 노드에서 read-only</td><td>드라이버 지원 필요 — CSI 에서는 흔치 않다</td></tr>
+          <tr><td><code>ReadWriteMany</code><br>(RWX)</td><td>여러 노드에서 read-write</td><td>NFS·CephFS 같은 공유 파일시스템</td></tr>
+          <tr><td><code>ReadWriteOncePod</code><br>(RWOP)</td><td><b>클러스터 전체에서 파드 하나</b></td><td>CSI 전용. 1.27 기본 활성·<b>1.29 GA</b>. 스케줄러가 두 번째 파드를 Pending 으로 막는다</td></tr>
+        </table>
+
+        <p><code>accessModes</code> 는 <b>PVC 의 요청</b>이고 PV 는 <b>지원 가능한 모드의 집합</b>입니다. PVC 가 요청한 모드가 PV 에 없으면 바인딩되지 않습니다(<code>no persistent volumes available for this claim</code>). <code>volumeMode</code> 는 <b><code>Filesystem</code>(기본)</b> 과 <b><code>Block</code></b> 두 가지이며 <b>PVC·PV 가 일치해야</b> 바인딩됩니다. <code>Block</code> 은 파일시스템을 만들지 않고 raw 디바이스로 넘기므로 <b><code>volumeMounts</code> 가 아니라 <code>volumeDevices</code></b> 로 <code>devicePath</code> 에 매핑합니다.</p>
+
+        <pre><code>apiVersion: v1
+kind: PersistentVolumeClaim
+metadata: {name: fast-disk, namespace: shop}
+spec:
+  accessModes: ["ReadWriteOnce"]
+  volumeMode: Block                # Filesystem(기본) 과 다르다
+  storageClassName: csi-disk
+  resources: {requests: {storage: 10Gi}}
+---
+kind: Pod
+spec:
+  containers:
+  - name: db
+    image: postgres:16
+    volumeDevices:                 # volumeMounts 가 아니다
+    - {name: raw, devicePath: /dev/xvda}</code></pre>
+
+        <pre><code># 모드·볼륨모드 확인 — 바인딩 실패의 1차 원인
+kubectl get pvc -n shop -o custom-columns=\
+NAME:.metadata.name,STATUS:.status.phase,VOLUME:.spec.volumeName,MODE:.spec.accessModes[*],VMODE:.spec.volumeMode
+kubectl get pv -o custom-columns=\
+NAME:.metadata.name,STATUS:.status.phase,CAP:.spec.capacity.storage,SC:.spec.storageClassName,VMODE:.spec.volumeMode
+
+# 왜 Pending 인가
+kubectl describe pvc data-0 -n shop | sed -n '/Events:/,$p'
+
+# RWOP 는 두 번째 파드를 스케줄 단계에서 막는다
+kubectl get pod -n shop -o wide
+kubectl describe pod web-1 -n shop | sed -n '/Events:/,$p'</code></pre>
+
+        <div class="callout"><b>이름이 비슷한 두 필드를 구분하세요</b> — <code>volumeMode</code> 는 <b>파일시스템 vs 블록</b>, <code>volumeBindingMode</code> 는 StorageClass 에서 <b>언제 바인딩할지</b>(<code>Immediate</code>/<code>WaitForFirstConsumer</code>)입니다. RWOP 를 RWO 의 상위 호환으로 오해하면 “왜 두 번째 파드가 Pending 인가”에서 시간을 잃습니다.</div>
+      </div>
+    </details>
+  </section>
+
+  <!-- ===== 퀴즈 ===== -->
+  <section class="sec" id="quiz">
+    <div class="sec-head">
+      <h2>인터랙티브 퀴즈</h2>
+      <span class="hint">한 문항씩 · 고르면 바로 해설</span>
+    </div>
+
+    <div class="quiz-card" id="quizCard">
+      <div class="qtop">
+        <span class="qcount" id="qCount">1 / 5</span>
+        <span class="qtag" id="qTag">Storage</span>
+      </div>
+      <div class="bar"><i id="bar"></i></div>
+
+      <h3 class="qtext" id="qText"></h3>
+      <div id="qCodeWrap"></div>
+      <div class="opts" id="opts"></div>
+
+      <div id="explainWrap"></div>
+
+      <div class="qfoot" id="footWrap" hidden>
+        <button class="next" id="nextBtn" type="button">다음 문제 →</button>
+      </div>
+    </div>
+
+    <div class="result" id="result" hidden>
+      <div class="ring" id="ring">
+        <div class="in">
+          <span class="score" id="scoreNum">0</span>
+          <span class="of" id="scoreOf">0 / 5</span>
+        </div>
+      </div>
+      <h3 class="res-title" id="resTitle">결과</h3>
+      <p class="res-sub" id="resSub"></p>
+
+      <div class="tally">
+        <div><span class="n g" id="tRight">0</span><span class="l">정답</span></div>
+        <div><span class="n r" id="tWrong">0</span><span class="l">오답</span></div>
+        <div><span class="n" id="tScore">0점</span><span class="l">환산 점수</span></div>
+      </div>
+
+      <div class="rev-head">문제별 정오표</div>
+      <div id="revList"></div>
+
+      <div class="actions">
+        <button class="btn primary" id="retryWrong" type="button">오답만 다시 풀기</button>
+        <button class="btn dark" id="retryAll" type="button">전체 다시 풀기</button>
+        <a class="btn ghost" href="./index.html" style="width:100%;min-height:54px">대시보드로</a>
+      </div>
+    </div>
+  </section>
+
+  <footer>
+    Day 15 · Storage 심화 — PV/PVC 수명주기·Protection Finalizer·Retain PV 재사용<br>
+    CSI VolumeAttachment·Multi-Attach·subPath / emptyDir·hostPath·임시 볼륨·fsGroup / AccessModes·RWOP·volumeMode<br>
+    CKA Daily Study · <a href="./index.html">전체 회차 보기</a>
+  </footer>
+</div>
+
+<script>
+(function () {
+  "use strict";
+
+  var QS = [
+    {
+      n: 1,
+      tag: "PVC · pvc-protection",
+      q: "`shop` 네임스페이스의 `data-web-0` PVC 를 지웠는데 목록에 `Terminating` 으로 남아 있다. 파드는 아직 `Running` 이다. 원인과 조치로 가장 정확한 것은?",
+      code: `$ kubectl delete pvc data-web-0 -n shop
+persistentvolumeclaim "data-web-0" deleted
+
+$ kubectl get pvc -n shop
+NAME          STATUS        VOLUME       CAPACITY   ACCESS MODES   STORAGECLASS
+data-web-0    Terminating   pv-shop-01   20Gi       RWO            csi-disk
+
+$ kubectl describe pvc data-web-0 -n shop | tail -5
+Finalizers:   [kubernetes.io/pvc-protection]
+Deletion Timestamp:  Tue, 03 Dec 2026 07:41:12 +0900
+Events:
+  Normal  ExternalProvisioning  ...
+
+$ kubectl get pod -n shop
+NAME      READY   STATUS    RESTARTS   AGE
+web-0     1/1     Running   0          3d`,
+      opts: [
+        { t: "finalizer 가 stuck 된 것이다 — `metadata.finalizers` 를 null 로 패치해 지우면 PVC 가 즉시 사라진다" },
+        { t: "파드가 아직 그 PVC 를 쓰고 있어 `pvc-protection` finalizer 가 삭제를 보류한다 — 파드(또는 StatefulSet)를 먼저 정리하면 finalizer 가 풀리며 PVC 가 삭제된다" },
+        { t: "PV 가 `persistentVolumeReclaimPolicy: Retain` 이라 PVC 삭제가 막힌다 — 정책을 `Delete` 로 바꾼다" },
+        { t: "`VolumeAttachment` 가 남아 있어서다 — `kubectl delete volumeattachment` 로 지우면 PVC 가 즉시 삭제된다" }
+      ],
+      answer: 1,
+      why: "<code>Terminating</code> 은 <b>삭제 요청은 접수됐지만 실제 삭제는 보류</b>된 상태입니다. <code>deletionTimestamp</code> 와 <code>Finalizers: [kubernetes.io/pvc-protection]</code> 이 그 증거이고, 이 finalizer 는 <b>그 PVC 를 쓰는 파드가 하나도 없을 때</b> 컨트롤러가 제거합니다. 지금 <code>web-0</code> 이 Running 이므로 <b>파드를 먼저 정리</b>해야 합니다(StatefulSet 이면 <code>scale --replicas=0</code>, 아니면 <code>delete pod</code>). finalizer 를 손으로 떼면 컨트롤러의 언바인딩·정리를 건너뛴 채 오브젝트만 사라져 <b>실행 중 파드가 사라진 볼륨을 계속 바라보고 데이터가 고아</b>가 됩니다. <code>reclaimPolicy</code> 는 PVC 삭제 <b>뒤</b> PV 를 Delete/Retain 중 어떻게 할지만 정하고 삭제 자체를 막지 않으며, <code>VolumeAttachment</code> 는 attach 단계의 기록이라 PVC 삭제와 직접 관계가 없습니다. PV 쪽도 <code>kubernetes.io/pv-protection</code> 으로 같은 방식으로 보호됩니다.",
+      whyCode: `# 보류 중인 이유 — finalizer 와 deletionTimestamp
+kubectl get pvc data-web-0 -n shop -o jsonpath='{.metadata.deletionTimestamp} {.metadata.finalizers}{"\\n"}'
+
+# 누가 쓰고 있나
+kubectl get pod -n shop -o wide
+kubectl get pod -n shop -o jsonpath='{range .items[*]}{.metadata.name}{" "}{.spec.volumes[*].persistentVolumeClaim.claimName}{"\\n"}{end}'
+
+# 사용자를 먼저 없앤다
+kubectl scale sts web -n shop --replicas=0
+kubectl get pvc -n shop
+kubectl get pv pv-shop-01          # Delete 정책이면 PV 도 함께 사라진다`
+    },
+    {
+      n: 2,
+      tag: "PV · Retain/claimRef",
+      q: "`pv-shop-01`(Retain, 20Gi, `manual`)은 예전 PVC 를 지운 뒤 `Released` 로 남아 있다. 같은 20Gi·같은 StorageClass 로 새 PVC `data-0` 을 만들었는데 `Pending` 이다. 원인과 조치로 가장 정확한 것은?",
+      code: `$ kubectl get pv
+NAME         CAPACITY  ACCESS MODES  RECLAIM POLICY  STATUS     CLAIM            STORAGECLASS
+pv-shop-01   20Gi      RWO           Retain          Released   shop/data-web-0  manual
+
+$ kubectl get pvc -n shop
+NAME     STATUS    VOLUME   CAPACITY   ACCESS MODES   STORAGECLASS
+data-0   Pending                                      manual
+
+$ kubectl describe pvc data-0 -n shop | tail -5
+Events:
+  Warning  FailedBinding  5s (x3 over 45s)  persistentvolume-controller
+    no persistent volumes available for this claim
+
+$ kubectl get pv pv-shop-01 -o jsonpath='{.status.phase} {.spec.claimRef.name}'
+Released data-web-0`,
+      opts: [
+        { t: "`Released` 는 PV 가 고장 난 상태다 — `kubectl delete pv` 로 지우고 같은 이름·같은 용량으로 다시 만든다" },
+        { t: "`Retain` PV 는 데이터를 보존하려고 `spec.claimRef` 에 이전 PVC 를 달고 있어 다른 PVC 와 바인딩되지 않는다 — `claimRef` 를 제거해 `Available` 로 되돌린 뒤(필요하면 PVC 에서 `volumeName` 으로 지목) 바인딩한다" },
+        { t: "`persistentVolumeReclaimPolicy` 를 `Delete` 로 바꾸면 `Released` 가 `Available` 로 바뀌어 새 PVC 와 자동 바인딩된다" },
+        { t: "PVC 의 `storageClassName` 을 빈 문자열로 두면 StorageClass 없는 PV 에 자동으로 다시 바인딩된다" }
+      ],
+      answer: 1,
+      why: "<code>Released</code> 는 <b>이전 claim 은 사라졌지만 회수 정책이 <code>Retain</code> 이라 데이터를 보존 중</b>이라는 뜻입니다. 용량·<code>accessModes</code>·StorageClass 가 모두 맞는데도 바인딩되지 않는 이유가 바로 이 한 줄입니다 — 이때 PV 에는 <code>spec.claimRef</code>(이전 PVC 의 이름·네임스페이스·UID)가 남아, PV 컨트롤러가 <b>이미 다른 claim 의 것으로 예약된 볼륨</b>으로 보고 새 claim 과 바인딩하지 않습니다. <code>claimRef</code> 를 지우면 <code>Available</code> 이 되어 정적 바인딩 후보가 됩니다. 오브젝트를 지웠다 다시 만들면 <b>Retain 데이터까지 잃습니다</b>. <code>reclaimPolicy</code> 변경은 <b>앞으로의 삭제</b>에만 적용되고 이미 <code>Released</code> 인 PV 를 되돌리지 않습니다. 빈 <code>storageClassName</code> 은 정적 바인딩의 전제일 뿐이고, PV 와 이름이 같은지와 <b>claimRef 가 남아 있는지</b>가 실제 걸림돌입니다. 재사용 전에는 데이터를 백업하거나 비우세요.",
+      whyCode: `# 원인 확인
+kubectl get pv pv-shop-01 -o jsonpath='{.status.phase} {.spec.claimRef}{"\\n"}'
+
+# Released → Available
+kubectl patch pv pv-shop-01 --type json -p '[{"op":"remove","path":"/spec/claimRef"}]'
+kubectl get pv pv-shop-01          # Available
+
+# 특정 PV 에 붙이기 (정적 바인딩)
+kubectl patch pvc data-0 -n shop --type merge -p '{"spec":{"volumeName":"pv-shop-01"}}'
+kubectl get pvc data-0 -n shop     # Bound
+
+# 재사용 전 데이터 정리 (Retain 은 자동 삭제하지 않는다)
+kubectl run tmp -n shop --image=busybox:1.36 --restart=Never --overrides='{"spec":{"volumes":[{"name":"v","persistentVolumeClaim":{"claimName":"data-0"}}],"containers":[{"name":"tmp","image":"busybox:1.36","command":["rm","-rf","/data/old"],"volumeMounts":[{"name":"v","mountPath":"/data"}]}]}}'`
+    },
+    {
+      n: 3,
+      tag: "CSI · Multi-Attach",
+      q: "`web` 이 RWO PVC(`pvc-8f2a…`)를 쓰고 있었는데 노드 `worker-2` 가 `NotReady` 가 된 뒤, 새 파드가 `worker-3` 에서 `ContainerCreating` 에 머문다. 원인과 조치로 가장 정확한 것은?",
+      code: `$ kubectl get pod -n shop -o wide
+NAME       READY   STATUS              RESTARTS   AGE   NODE
+web-7c9    0/1     ContainerCreating   0          12m   worker-3
+
+$ kubectl describe pod web-7c9 -n shop | sed -n '/Events:/,$p'
+Events:
+  Warning  FailedAttachVolume  3m  attachdetach-controller
+    Multi-Attach error for volume "pvc-8f2a..." Volume is already
+    exclusively attached to one node and can't be attached to another
+
+$ kubectl get nodes
+NAME       STATUS     ROLES    AGE
+worker-2   NotReady   worker   41d
+worker-3   Ready      worker   41d
+
+$ kubectl get volumeattachment
+NAME               ATTACHER      PV           NODE       ATTACHED
+csi-3f9a2b7d1e4f   disk.csi...   pvc-8f2a...  worker-2   true`,
+      opts: [
+        { t: "RWO 는 클러스터 전체에서 파드 하나만 허용하므로 이전 파드가 남아 있는 한 새 파드를 만들 수 없다 — `accessModes` 를 `ReadWriteOncePod` 로 바꾼다" },
+        { t: "볼륨이 아직 `worker-2` 에 attach 된 채(`VolumeAttachment`)라 다른 노드에 붙지 못한다 — 이전 파드를 정리하고, 노드가 정말 꺼졌으면 `out-of-service` taint 로 강제 삭제·즉시 detach 하거나, 확인 후 `volumeattachment` 를 지워 detach 한다" },
+        { t: "CSI 드라이버가 `worker-3` 에 설치되지 않아서다 — `worker-3` 에 노드 플러그인을 다시 설치한다" },
+        { t: "PVC 가 `Terminating` 이라 attach 가 거부된 것이다 — PVC 를 지우고 다시 만든다" }
+      ],
+      answer: 1,
+      why: "<code>ReadWriteOnce</code> 는 <b>파드 하나가 아니라 노드 하나</b>에 대한 제한입니다. attachdetach 컨트롤러는 볼륨당 노드 하나의 attach 만 허용하므로, 이전 노드의 <code>VolumeAttachment</code> 가 남아 있으면 새 노드의 attach 를 <b><code>Multi-Attach error</code></b> 로 거부합니다. 노드가 <code>NotReady</code> 면 kubelet 이 unpublish 를 못 해 detach 가 지연됩니다. 노드가 재시작 중이 아니라 <b>정말 꺼졌다면</b> <code>node.kubernetes.io/out-of-service=nodeshutdown:NoExecute</code> taint(1.28 GA)로 toleration 없는 파드를 강제 삭제하고 <b>즉시 detach</b> 하며, 복구 후 taint 는 직접 제거합니다. 파드 삭제가 <b>6분</b> 넘게 안 끝나고 노드가 unhealthy 면 컨트롤러가 강제 detach 합니다. <code>volumeattachment</code> 직접 삭제는 CSI 규격상 <code>NodeUnpublish</code> 를 건너뛰어 <b>데이터 손상 위험</b>이 있어 마지막 수단입니다. <code>ReadWriteOncePod</code> 는 파드 단위 단일 writer 를 보장하는 <b>더 강한</b> 모드라 이 상황을 풀지 못하고, 드라이버 미설치라면 <code>FailedMount</code>/<code>MountVolume.SetUp</code> 오류로 나타납니다.",
+      whyCode: `# attach 기록이 원인임을 확인
+kubectl get volumeattachment
+kubectl get volumeattachment -o custom-columns=NAME:.metadata.name,PV:.spec.source.persistentVolumeName,NODE:.spec.nodeName,ATTACHED:.status.attached
+
+# 이전 파드 정리 (StatefulSet 이면 파드가 Terminating 에 걸릴 수 있다)
+kubectl get pod -n shop -o wide
+kubectl delete pod web-7c9 -n shop --force --grace-period=0
+
+# 노드가 꺼진 것이 확인되면 — 강제 삭제 + 즉시 detach
+kubectl taint nodes worker-2 node.kubernetes.io/out-of-service=nodeshutdown:NoExecute
+kubectl get pod -n shop -o wide
+kubectl get volumeattachment
+kubectl taint nodes worker-2 node.kubernetes.io/out-of-service-   # 복구 후 제거
+
+# 마지막 수단 (워크로드가 멈춘 것을 확인한 뒤)
+kubectl delete volumeattachment csi-3f9a2b7d1e4f`
+    },
+    {
+      n: 4,
+      tag: "ConfigMap · subPath",
+      q: "`app-cfg` ConfigMap 을 `mode=NEW` 로 고쳤는데 `api` 파드 안 `/etc/app/app.properties` 는 여전히 `mode=OLD` 다. 원인과 조치로 가장 정확한 것은?",
+      code: `$ kubectl create configmap app-cfg -n shop --from-file=app.properties \\
+    --dry-run=client -o yaml | kubectl apply -f -
+configmap/app-cfg configured
+
+$ kubectl get cm app-cfg -n shop -o jsonpath='{.data.app\\.properties}'
+mode=NEW
+
+$ kubectl exec -n shop deploy/api -- cat /etc/app/app.properties
+mode=OLD
+
+$ kubectl get deploy api -n shop -o jsonpath='{.spec.template.spec.containers[0].volumeMounts}'
+[{"mountPath":"/etc/app/app.properties","name":"cfg","subPath":"app.properties"}]`,
+      opts: [
+        { t: "kubelet 캐시가 남은 것이다 — 해당 노드에서 `systemctl restart kubelet` 하면 갱신된다" },
+        { t: "`subPath` 로 파일 하나만 마운트하면 컨테이너 시작 시 그 파일을 bind 해 이후 갱신을 받지 않는다 — 디렉터리로 마운트(`subPath` 제거)하고 파드를 재시작하거나, 앱이 파일을 다시 읽도록 만든다" },
+        { t: "`immutable: true` 로 만든 ConfigMap 이라 그렇다 — `immutable` 을 해제하고 다시 적용한다" },
+        { t: "ConfigMap 은 read-only 라 갱신되지 않는다 — Secret 으로 바꿔야 반영된다" }
+      ],
+      answer: 1,
+      why: "<code>subPath</code> 마운트는 컨테이너 시작 시 <b>그 파일 하나를 bind</b> 하므로, 이후 ConfigMap·Secret·downwardAPI 이 바뀌어도 <b>갱신이 전파되지 않습니다</b>(문서에 명시된 제약). <code>subPath</code> 없이 <b>디렉터리</b>로 마운트하면 kubelet 이 <code>..data</code> 심볼릭 링크를 원자적으로 교체해 반영하며, 동기화 주기(<code>--sync-frequency</code>, 기본 1분)와 캐시 TTL 안에서 갱신됩니다 — 다만 <b>앱이 파일을 다시 읽어야</b> 실제 동작이 바뀝니다. <code>immutable: true</code> 였다면 ConfigMap 수정 요청 자체가 거부되어 <code>apply</code> 가 <code>configured</code> 로 성공하지 않습니다(변경하려면 삭제 후 재생성). kubelet 재시작은 원인이 아니고, ConfigMap 은 read-only 지만 갱신은 됩니다. <code>subPathExpr</code> 도 같은 제약입니다.",
+      whyCode: `# 디렉터리 마운트라면 ..data 심링크가 보인다 (subPath 면 단일 파일)
+kubectl exec -n shop deploy/api -- ls -la /etc/app/
+
+# subPath 를 없애고 재시작
+kubectl patch deploy api -n shop --type=json \\
+  -p '[{"op":"remove","path":"/spec/template/spec/containers/0/volumeMounts/0/subPath"}]'
+kubectl rollout status deploy/api -n shop
+
+# 새 값이 반영됐는지 (앱이 다시 읽는지 포함)
+kubectl exec -n shop deploy/api -- cat /etc/app/app.properties
+kubectl logs deploy/api -n shop --tail=20 | grep -i config`
+    },
+    {
+      n: 5,
+      tag: "emptyDir · sizeLimit",
+      q: "`cache-0` 파드가 `Evicted` 로 죽어 있다. 컨테이너 메모리 limit 은 4Gi 로 넉넉하고 사용량도 낮았다. 원인과 조치로 가장 정확한 것은?",
+      code: `$ kubectl get pod cache-0 -n shop
+NAME      READY   STATUS    RESTARTS   AGE
+cache-0   0/1     Evicted   0          9m
+
+$ kubectl describe pod cache-0 -n shop | sed -n '/^Status:/,/QoS/p'
+Status:   Failed
+Reason:   Evicted
+Message:  Usage of EmptyDir volume "cache" exceeds the limit "512Mi".
+
+$ kubectl get pod cache-0 -n shop -o jsonpath='{.spec.volumes[0].emptyDir} {.spec.containers[0].resources}'
+{"sizeLimit":"512Mi"} {"limits":{"memory":"4Gi"},"requests":{"memory":"512Mi"}}
+
+$ kubectl get node worker-3 -o jsonpath='{.status.conditions[?(@.type=="DiskPressure")].status}'
+False`,
+      opts: [
+        { t: "메모리 limit(4Gi)을 넘어 OOMKilled 된 것이다 — `limits.memory` 를 더 올린다" },
+        { t: "디스크 기반 `emptyDir` 의 `sizeLimit` 초과는 kubelet 이 주기적으로 측정해 **파드 전체를 축출**한다 — `sizeLimit` 을 올리거나(`ephemeral-storage` requests/limits 도 함께) 쓰기량을 줄인다. `medium: Memory` 였다면 tmpfs 사용량이 컨테이너 메모리로 잡혀 **OOMKilled(137)** 로 보였을 것이다" },
+        { t: "노드의 ephemeral-storage 가 부족해 DiskPressure 로 축출된 것이다 — 노드 디스크를 정리한다" },
+        { t: "`sizeLimit` 을 넘으면 쓰기가 `No space left on device` 로 실패하고 파드는 Running 을 유지한다 — 앱의 재시도 로직을 고친다" }
+      ],
+      answer: 1,
+      why: "상태가 <code>Evicted</code> 이고 메시지가 <b>emptyDir 의 <code>sizeLimit</code> 초과</b>를 직접 지목합니다. 디스크 기반 <code>emptyDir</code> 은 노드 파일시스템의 디렉터리라 하드 쿼터가 아니라, kubelet 의 eviction manager 가 <b>주기적으로 측정</b>해 한도를 넘으면 <b>파드 전체를 축출</b>합니다(쓰기가 막히지 않고 파드가 죽음). 노드 <code>DiskPressure</code> 는 <code>False</code> 이고 메모리 limit 과도 무관합니다. <code>medium: Memory</code> 였다면 tmpfs 사용량이 <b>컨테이너 메모리 cgroup</b> 에 계상되어 커널이 <b>OOMKilled(137)</b> 로 죽입니다 — 같은 emptyDir 인데 증상이 갈리는 이유입니다. 조치는 <code>sizeLimit</code> 상향과 함께 <code>ephemeral-storage</code> requests/limits 로 스케줄·축출을 보호하고, 쓰기량을 제한하는 것입니다.",
+      whyCode: `# medium 과 limit 을 나란히 본다
+kubectl get pod cache-0 -n shop -o jsonpath='{.spec.volumes[0].emptyDir}{"\\n"}{.spec.containers[0].resources}{"\\n"}'
+kubectl describe pod cache-0 -n shop | sed -n '/^Status:/,/QoS/p'
+
+# 이전 실행이 OOM 이었는지 (137 이면 메모리, Evicted 면 스토리지)
+kubectl get pod cache-0 -n shop -o jsonpath='{.status.containerStatuses[0].lastState.terminated}{"\\n"}'
+
+# sizeLimit 상향 + ephemeral-storage 명시
+kubectl patch deploy cache -n shop --type=merge -p '{"spec":{"template":{"spec":{"volumes":[{"name":"cache","emptyDir":{"sizeLimit":"2Gi"}}]}}}}'
+kubectl patch deploy cache -n shop --type=merge -p '{"spec":{"template":{"spec":{"containers":[{"name":"cache","resources":{"requests":{"memory":"512Mi","ephemeral-storage":"256Mi"},"limits":{"memory":"4Gi","ephemeral-storage":"2Gi"}}}]}}}}'
+kubectl rollout status deploy/cache -n shop`
+    }
+
+  ];
+
+  var LETTER = ["A", "B", "C", "D", "E"];
+  var queue = [];
+  var idx = 0;
+  var picks = {};
+
+  var el = {
+    quizCard: document.getElementById("quizCard"),
+    qCount: document.getElementById("qCount"),
+    qTag: document.getElementById("qTag"),
+    bar: document.getElementById("bar"),
+    qText: document.getElementById("qText"),
+    qCodeWrap: document.getElementById("qCodeWrap"),
+    opts: document.getElementById("opts"),
+    explainWrap: document.getElementById("explainWrap"),
+    footWrap: document.getElementById("footWrap"),
+    nextBtn: document.getElementById("nextBtn"),
+    result: document.getElementById("result"),
+    ring: document.getElementById("ring"),
+    scoreNum: document.getElementById("scoreNum"),
+    scoreOf: document.getElementById("scoreOf"),
+    resTitle: document.getElementById("resTitle"),
+    resSub: document.getElementById("resSub"),
+    tRight: document.getElementById("tRight"),
+    tWrong: document.getElementById("tWrong"),
+    tScore: document.getElementById("tScore"),
+    revList: document.getElementById("revList"),
+    retryWrong: document.getElementById("retryWrong"),
+    retryAll: document.getElementById("retryAll")
+  };
+
+  function esc(s) {
+    return String(s).replace(/[&<>"']/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+    });
+  }
+
+  function md(s) {
+    var out = esc(s);
+    out = out.replace(/&lt;b&gt;/g, "<b>").replace(/&lt;\/b&gt;/g, "</b>");
+    out = out.replace(/&lt;code&gt;/g, "<code>").replace(/&lt;\/code&gt;/g, "</code>");
+    out = out.replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>");
+    return out.replace(/`([^`]+)`/g, function (m, code) {
+      return "<code>" + code + "</code>";
+    });
+  }
+
+  function byId(n) {
+    for (var i = 0; i < QS.length; i++) { if (QS[i].n === n) { return QS[i]; } }
+    return null;
+  }
+
+  function start(ids) {
+    queue = ids.slice();
+    idx = 0;
+    picks = {};
+    el.result.hidden = true;
+    el.quizCard.hidden = false;
+    render();
+    el.quizCard.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
+  function render() {
+    var q = byId(queue[idx]);
+    var picked = picks[q.n];
+    var answered = typeof picked === "number";
+
+    el.qCount.textContent = (idx + 1) + " / " + queue.length;
+    el.qTag.textContent = q.tag + " · Q" + q.n;
+    el.bar.style.width = (((idx + 1) / queue.length) * 100) + "%";
+    el.qText.innerHTML = md(q.q);
+    el.qCodeWrap.innerHTML = q.code ? "<pre><code>" + esc(q.code) + "</code></pre>" : "";
+
+    var html = "";
+    for (var i = 0; i < q.opts.length; i++) {
+      html += "<button class=\"opt\" type=\"button\" data-i=\"" + i + "\">" +
+        "<span class=\"k\">" + LETTER[i] + "</span>" +
+        "<span class=\"txt\">" + md(q.opts[i].t) + "</span>" +
+        "<span class=\"mk\"></span></button>";
+    }
+    el.opts.innerHTML = html;
+    el.opts.className = "opts";
+
+    if (answered) {
+      paint(q, picked);
+    } else {
+      el.explainWrap.innerHTML = "";
+      el.footWrap.hidden = true;
+    }
+  }
+
+  function paint(q, picked) {
+    var nodes = el.opts.querySelectorAll(".opt");
+    for (var i = 0; i < nodes.length; i++) {
+      var b = nodes[i];
+      b.classList.remove("correct", "wrong", "dim");
+      var mk = b.querySelector(".mk");
+      if (i === q.answer) {
+        b.classList.add("correct");
+        if (mk) { mk.textContent = "✓"; }
+      } else if (i === picked) {
+        b.classList.add("wrong");
+        if (mk) { mk.textContent = "✕"; }
+      } else {
+        b.classList.add("dim");
+      }
+    }
+    el.opts.classList.add("locked");
+
+    var ok = picked === q.answer;
+    var ex = "<div class=\"explain\">" +
+      "<div class=\"verdict " + (ok ? "ok" : "no") + "\">" +
+      (ok ? "✓ 정답입니다" : "✕ 오답 — 정답은 " + LETTER[q.answer]) +
+      "</div>" +
+      "<p>" + md(q.why) + "</p>";
+    if (q.whyCode) {
+      ex += "<div class=\"lbl\">명령 흐름</div><pre><code>" + esc(q.whyCode) + "</code></pre>";
+    }
+    ex += "</div>";
+    el.explainWrap.innerHTML = ex;
+
+    el.footWrap.hidden = false;
+    el.nextBtn.textContent = (idx + 1 < queue.length) ? "다음 문제 →" : "결과 보기 →";
+  }
+
+  el.opts.addEventListener("click", function (ev) {
+    var btn = ev.target.closest(".opt");
+    if (!btn) { return; }
+    var q = byId(queue[idx]);
+    if (typeof picks[q.n] === "number") { return; }
+    var i = parseInt(btn.getAttribute("data-i"), 10);
+    picks[q.n] = i;
+    paint(q, i);
+    setTimeout(function () {
+      if (el.footWrap.hidden) { return; }
+      el.footWrap.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    }, 90);
+  });
+
+  el.nextBtn.addEventListener("click", function () {
+    if (idx + 1 < queue.length) {
+      idx += 1;
+      render();
+      el.quizCard.scrollIntoView({ behavior: "smooth", block: "start" });
+    } else {
+      showResult();
+    }
+  });
+
+  function showResult() {
+    var total = queue.length;
+    var right = 0;
+    for (var i = 0; i < queue.length; i++) {
+      var q = byId(queue[i]);
+      if (picks[q.n] === q.answer) { right += 1; }
+    }
+    var wrong = total - right;
+    var score = Math.round((right / total) * 100);
+
+    el.quizCard.hidden = true;
+    el.result.hidden = false;
+
+    el.scoreNum.textContent = score;
+    el.scoreOf.textContent = right + " / " + total;
+    var deg = (score / 100) * 360;
+    var color = score >= 80 ? "#39d3a2" : (score >= 60 ? "#ffc457" : "#ff6b6b");
+    el.scoreNum.style.color = color;
+    el.ring.style.background = "conic-gradient(" + color + " 0deg, " + color + " " + deg + "deg, #1c2735 " + deg + "deg)";
+
+    el.tRight.textContent = String(right);
+    el.tWrong.textContent = String(wrong);
+    el.tScore.textContent = score + "점";
+
+    if (score === 100) {
+      el.resTitle.textContent = "만점입니다 🎯";
+      el.resSub.textContent = "Storage 10% 영역이 정리됐습니다. pvc-protection finalizer·Retain PV 의 claimRef 제거·VolumeAttachment·subPath·emptyDir 의 medium 다섯 지점이 실기 트러블슈팅에서 시간을 아껴 주는 자리입니다.";
+    } else if (score >= 80) {
+      el.resTitle.textContent = "합격선 통과 (" + score + "점)";
+      el.resSub.textContent = "CKA 합격선 66%를 넘었습니다. 틀린 " + wrong + "문항의 필드 한 줄(pvc-protection / claimRef / volumeattachment / subPath / sizeLimit·medium)만 다시 확인하면 충분합니다.";
+    } else if (score >= 60) {
+      el.resTitle.textContent = "조금만 더 (" + score + "점)";
+      el.resSub.textContent = "합격선 66% 근처입니다. 오답 " + wrong + "문항의 \"필드 하나\"가 무엇이었는지 이론에서 찾아보고 오답만 다시 풀어 보세요.";
+    } else {
+      el.resTitle.textContent = "다시 한 번 (" + score + "점)";
+      el.resSub.textContent = "이론 1·2번(PV/PVC 수명주기·Protection Finalizer, CSI·VolumeAttachment)을 먼저 펼쳐 보고 오답만 다시 풀어 보세요.";
+    }
+
+    var html = "";
+    for (var j = 0; j < queue.length; j++) {
+      var qq = byId(queue[j]);
+      var p = picks[qq.n];
+      var good = p === qq.answer;
+      html += "<div class=\"rev " + (good ? "ok" : "no") + "\">" +
+        "<div class=\"rev-top\">" +
+        "<span class=\"rev-no\">Q" + qq.n + "</span>" +
+        "<span class=\"" + (good ? "mark-ok" : "mark-no") + "\">" + (good ? "정답" : "오답") + "</span>" +
+        "</div>" +
+        "<p class=\"rev-q\">" + md(qq.q) + "</p>" +
+        "<p class=\"rev-ans\">내 답 <b>" + (typeof p === "number" ? LETTER[p] : "-") + "</b> · 정답 <b>" + LETTER[qq.answer] + "</b></p>";
+      if (!good) {
+        html += "<div class=\"rev-why\"><span class=\"lbl\">오답 풀이</span>" + md(qq.why) + "</div>";
+      }
+      html += "</div>";
+    }
+    el.revList.innerHTML = html;
+
+    el.retryWrong.style.display = wrong > 0 ? "" : "none";
+    el.retryWrong.textContent = "오답만 다시 풀기 (" + wrong + "문항)";
+
+    el.result.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
+  el.retryWrong.addEventListener("click", function () {
+    var ids = [];
+    for (var i = 0; i < queue.length; i++) {
+      var q = byId(queue[i]);
+      if (picks[q.n] !== q.answer) { ids.push(q.n); }
+    }
+    if (!ids.length) { return; }
+    start(ids);
+  });
+
+  el.retryAll.addEventListener("click", function () {
+    var ids = [];
+    for (var i = 0; i < QS.length; i++) { ids.push(QS[i].n); }
+    start(ids);
+  });
+
+  // 시작
+  var all = [];
+  for (var i = 0; i < QS.length; i++) { all.push(QS[i].n); }
+  start(all);
+})();
+</script>
+</body>
+</html>
