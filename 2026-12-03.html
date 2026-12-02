@@ -627,11 +627,11 @@ NAME      READY   STATUS    RESTARTS   AGE
 web-0     1/1     Running   0          3d`,
       opts: [
         { t: "finalizer 가 stuck 된 것이다 — `metadata.finalizers` 를 null 로 패치해 지우면 PVC 가 즉시 사라진다" },
-        { t: "파드가 아직 그 PVC 를 쓰고 있어 `pvc-protection` finalizer 가 삭제를 보류한다 — 파드(또는 StatefulSet)를 먼저 정리하면 finalizer 가 풀리며 PVC 가 삭제된다" },
         { t: "PV 가 `persistentVolumeReclaimPolicy: Retain` 이라 PVC 삭제가 막힌다 — 정책을 `Delete` 로 바꾼다" },
+        { t: "파드가 아직 그 PVC 를 쓰고 있어 `pvc-protection` finalizer 가 삭제를 보류한다 — 파드(또는 StatefulSet)를 먼저 정리하면 finalizer 가 풀리며 PVC 가 삭제된다" },
         { t: "`VolumeAttachment` 가 남아 있어서다 — `kubectl delete volumeattachment` 로 지우면 PVC 가 즉시 삭제된다" }
       ],
-      answer: 1,
+      answer: 2,
       why: "<code>Terminating</code> 은 <b>삭제 요청은 접수됐지만 실제 삭제는 보류</b>된 상태입니다. <code>deletionTimestamp</code> 와 <code>Finalizers: [kubernetes.io/pvc-protection]</code> 이 그 증거이고, 이 finalizer 는 <b>그 PVC 를 쓰는 파드가 하나도 없을 때</b> 컨트롤러가 제거합니다. 지금 <code>web-0</code> 이 Running 이므로 <b>파드를 먼저 정리</b>해야 합니다(StatefulSet 이면 <code>scale --replicas=0</code>, 아니면 <code>delete pod</code>). finalizer 를 손으로 떼면 컨트롤러의 언바인딩·정리를 건너뛴 채 오브젝트만 사라져 <b>실행 중 파드가 사라진 볼륨을 계속 바라보고 데이터가 고아</b>가 됩니다. <code>reclaimPolicy</code> 는 PVC 삭제 <b>뒤</b> PV 를 Delete/Retain 중 어떻게 할지만 정하고 삭제 자체를 막지 않으며, <code>VolumeAttachment</code> 는 attach 단계의 기록이라 PVC 삭제와 직접 관계가 없습니다. PV 쪽도 <code>kubernetes.io/pv-protection</code> 으로 같은 방식으로 보호됩니다.",
       whyCode: `# 보류 중인 이유 — finalizer 와 deletionTimestamp
 kubectl get pvc data-web-0 -n shop -o jsonpath='{.metadata.deletionTimestamp} {.metadata.finalizers}{"\\n"}'
@@ -665,12 +665,12 @@ Events:
 $ kubectl get pv pv-shop-01 -o jsonpath='{.status.phase} {.spec.claimRef.name}'
 Released data-web-0`,
       opts: [
-        { t: "`Released` 는 PV 가 고장 난 상태다 — `kubectl delete pv` 로 지우고 같은 이름·같은 용량으로 다시 만든다" },
         { t: "`Retain` PV 는 데이터를 보존하려고 `spec.claimRef` 에 이전 PVC 를 달고 있어 다른 PVC 와 바인딩되지 않는다 — `claimRef` 를 제거해 `Available` 로 되돌린 뒤(필요하면 PVC 에서 `volumeName` 으로 지목) 바인딩한다" },
+        { t: "`Released` 는 PV 가 고장 난 상태다 — `kubectl delete pv` 로 지우고 같은 이름·같은 용량으로 다시 만든다" },
         { t: "`persistentVolumeReclaimPolicy` 를 `Delete` 로 바꾸면 `Released` 가 `Available` 로 바뀌어 새 PVC 와 자동 바인딩된다" },
         { t: "PVC 의 `storageClassName` 을 빈 문자열로 두면 StorageClass 없는 PV 에 자동으로 다시 바인딩된다" }
       ],
-      answer: 1,
+      answer: 0,
       why: "<code>Released</code> 는 <b>이전 claim 은 사라졌지만 회수 정책이 <code>Retain</code> 이라 데이터를 보존 중</b>이라는 뜻입니다. 용량·<code>accessModes</code>·StorageClass 가 모두 맞는데도 바인딩되지 않는 이유가 바로 이 한 줄입니다 — 이때 PV 에는 <code>spec.claimRef</code>(이전 PVC 의 이름·네임스페이스·UID)가 남아, PV 컨트롤러가 <b>이미 다른 claim 의 것으로 예약된 볼륨</b>으로 보고 새 claim 과 바인딩하지 않습니다. <code>claimRef</code> 를 지우면 <code>Available</code> 이 되어 정적 바인딩 후보가 됩니다. 오브젝트를 지웠다 다시 만들면 <b>Retain 데이터까지 잃습니다</b>. <code>reclaimPolicy</code> 변경은 <b>앞으로의 삭제</b>에만 적용되고 이미 <code>Released</code> 인 PV 를 되돌리지 않습니다. 빈 <code>storageClassName</code> 은 정적 바인딩의 전제일 뿐이고, PV 와 이름이 같은지와 <b>claimRef 가 남아 있는지</b>가 실제 걸림돌입니다. 재사용 전에는 데이터를 백업하거나 비우세요.",
       whyCode: `# 원인 확인
 kubectl get pv pv-shop-01 -o jsonpath='{.status.phase} {.spec.claimRef}{"\\n"}'
@@ -710,11 +710,11 @@ NAME               ATTACHER      PV           NODE       ATTACHED
 csi-3f9a2b7d1e4f   disk.csi...   pvc-8f2a...  worker-2   true`,
       opts: [
         { t: "RWO 는 클러스터 전체에서 파드 하나만 허용하므로 이전 파드가 남아 있는 한 새 파드를 만들 수 없다 — `accessModes` 를 `ReadWriteOncePod` 로 바꾼다" },
-        { t: "볼륨이 아직 `worker-2` 에 attach 된 채(`VolumeAttachment`)라 다른 노드에 붙지 못한다 — 이전 파드를 정리하고, 노드가 정말 꺼졌으면 `out-of-service` taint 로 강제 삭제·즉시 detach 하거나, 확인 후 `volumeattachment` 를 지워 detach 한다" },
         { t: "CSI 드라이버가 `worker-3` 에 설치되지 않아서다 — `worker-3` 에 노드 플러그인을 다시 설치한다" },
-        { t: "PVC 가 `Terminating` 이라 attach 가 거부된 것이다 — PVC 를 지우고 다시 만든다" }
+        { t: "PVC 가 `Terminating` 이라 attach 가 거부된 것이다 — PVC 를 지우고 다시 만든다" },
+        { t: "볼륨이 아직 `worker-2` 에 attach 된 채(`VolumeAttachment`)라 다른 노드에 붙지 못한다 — 이전 파드를 정리하고, 노드가 정말 꺼졌으면 `out-of-service` taint 로 강제 삭제·즉시 detach 하거나, 확인 후 `volumeattachment` 를 지워 detach 한다" }
       ],
-      answer: 1,
+      answer: 3,
       why: "<code>ReadWriteOnce</code> 는 <b>파드 하나가 아니라 노드 하나</b>에 대한 제한입니다. attachdetach 컨트롤러는 볼륨당 노드 하나의 attach 만 허용하므로, 이전 노드의 <code>VolumeAttachment</code> 가 남아 있으면 새 노드의 attach 를 <b><code>Multi-Attach error</code></b> 로 거부합니다. 노드가 <code>NotReady</code> 면 kubelet 이 unpublish 를 못 해 detach 가 지연됩니다. 노드가 재시작 중이 아니라 <b>정말 꺼졌다면</b> <code>node.kubernetes.io/out-of-service=nodeshutdown:NoExecute</code> taint(1.28 GA)로 toleration 없는 파드를 강제 삭제하고 <b>즉시 detach</b> 하며, 복구 후 taint 는 직접 제거합니다. 파드 삭제가 <b>6분</b> 넘게 안 끝나고 노드가 unhealthy 면 컨트롤러가 강제 detach 합니다. <code>volumeattachment</code> 직접 삭제는 CSI 규격상 <code>NodeUnpublish</code> 를 건너뛰어 <b>데이터 손상 위험</b>이 있어 마지막 수단입니다. <code>ReadWriteOncePod</code> 는 파드 단위 단일 writer 를 보장하는 <b>더 강한</b> 모드라 이 상황을 풀지 못하고, 드라이버 미설치라면 <code>FailedMount</code>/<code>MountVolume.SetUp</code> 오류로 나타납니다.",
       whyCode: `# attach 기록이 원인임을 확인
 kubectl get volumeattachment
@@ -789,11 +789,11 @@ $ kubectl get node worker-3 -o jsonpath='{.status.conditions[?(@.type=="DiskPres
 False`,
       opts: [
         { t: "메모리 limit(4Gi)을 넘어 OOMKilled 된 것이다 — `limits.memory` 를 더 올린다" },
-        { t: "디스크 기반 `emptyDir` 의 `sizeLimit` 초과는 kubelet 이 주기적으로 측정해 **파드 전체를 축출**한다 — `sizeLimit` 을 올리거나(`ephemeral-storage` requests/limits 도 함께) 쓰기량을 줄인다. `medium: Memory` 였다면 tmpfs 사용량이 컨테이너 메모리로 잡혀 **OOMKilled(137)** 로 보였을 것이다" },
         { t: "노드의 ephemeral-storage 가 부족해 DiskPressure 로 축출된 것이다 — 노드 디스크를 정리한다" },
+        { t: "디스크 기반 `emptyDir` 의 `sizeLimit` 초과는 kubelet 이 주기적으로 측정해 **파드 전체를 축출**한다 — `sizeLimit` 을 올리거나(`ephemeral-storage` requests/limits 도 함께) 쓰기량을 줄인다. `medium: Memory` 였다면 tmpfs 사용량이 컨테이너 메모리로 잡혀 **OOMKilled(137)** 로 보였을 것이다" },
         { t: "`sizeLimit` 을 넘으면 쓰기가 `No space left on device` 로 실패하고 파드는 Running 을 유지한다 — 앱의 재시도 로직을 고친다" }
       ],
-      answer: 1,
+      answer: 2,
       why: "상태가 <code>Evicted</code> 이고 메시지가 <b>emptyDir 의 <code>sizeLimit</code> 초과</b>를 직접 지목합니다. 디스크 기반 <code>emptyDir</code> 은 노드 파일시스템의 디렉터리라 하드 쿼터가 아니라, kubelet 의 eviction manager 가 <b>주기적으로 측정</b>해 한도를 넘으면 <b>파드 전체를 축출</b>합니다(쓰기가 막히지 않고 파드가 죽음). 노드 <code>DiskPressure</code> 는 <code>False</code> 이고 메모리 limit 과도 무관합니다. <code>medium: Memory</code> 였다면 tmpfs 사용량이 <b>컨테이너 메모리 cgroup</b> 에 계상되어 커널이 <b>OOMKilled(137)</b> 로 죽입니다 — 같은 emptyDir 인데 증상이 갈리는 이유입니다. 조치는 <code>sizeLimit</code> 상향과 함께 <code>ephemeral-storage</code> requests/limits 로 스케줄·축출을 보호하고, 쓰기량을 제한하는 것입니다.",
       whyCode: `# medium 과 limit 을 나란히 본다
 kubectl get pod cache-0 -n shop -o jsonpath='{.spec.volumes[0].emptyDir}{"\\n"}{.spec.containers[0].resources}{"\\n"}'
