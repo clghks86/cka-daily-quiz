@@ -1,0 +1,1057 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b0f14">
+<title>Day 16 · Troubleshooting 심화 — kubelet 기동 실패(cgroup·config.yaml·CRI 소켓·swap) · Static Pod/mirror pod · Node NotReady · etcd quorum·인증서 · OOMKilled 137 vs Evicted</title>
+<style>
+  :root{
+    --bg:#0b0f14; --bg-soft:#111823; --card:#151d29; --card-2:#1b2532;
+    --line:#243040; --line-soft:#1d2735;
+    --text:#e8eef7; --muted:#8fa1b8;
+    --accent:#4f9dff; --accent-2:#39d3a2; --accent-ink:#06121f;
+    --red:#ff6b6b; --red-soft:rgba(255,107,107,.12);
+    --green:#39d3a2; --green-soft:rgba(57,211,162,.12);
+    --amber:#ffc457;
+    --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html{-webkit-text-size-adjust:100%;scroll-behavior:smooth}
+  [hidden]{display:none !important}
+  body{
+    margin:0;
+    background:radial-gradient(1000px 460px at 50% -200px, rgba(79,157,255,.18), transparent 60%), var(--bg);
+    color:var(--text);
+    font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Pretendard","Malgun Gothic",system-ui,sans-serif;
+    font-size:16px;line-height:1.65;letter-spacing:-.01em;
+    padding:0 16px calc(48px + env(safe-area-inset-bottom));
+  }
+  a{color:var(--accent);text-decoration:none}
+  .wrap{max-width:640px;margin:0 auto}
+
+  /* 상단바 */
+  .topbar{
+    position:sticky;top:0;z-index:20;
+    display:flex;align-items:center;justify-content:space-between;gap:10px;
+    margin:0 -16px 4px;padding:12px 16px;
+    background:rgba(11,15,20,.78);
+    -webkit-backdrop-filter:saturate(180%) blur(14px);backdrop-filter:saturate(180%) blur(14px);
+    border-bottom:1px solid rgba(36,48,64,.6);
+  }
+  .back{font-size:14.5px;font-weight:600;color:#c3d2e6;min-height:44px;display:flex;align-items:center;gap:4px;padding-right:8px}
+  .badge{
+    font-size:12px;font-weight:700;letter-spacing:.03em;
+    padding:6px 11px;border-radius:999px;
+    background:rgba(79,157,255,.13);color:#8ec2ff;border:1px solid rgba(79,157,255,.3);
+  }
+
+  /* 히어로 */
+  .hero{padding:20px 2px 4px}
+  .eyebrow{display:flex;align-items:center;gap:8px;margin:0;font-size:11.5px;font-weight:700;letter-spacing:.09em;text-transform:uppercase;color:var(--accent-2)}
+  .eyebrow .dot{width:6px;height:6px;border-radius:50%;background:var(--accent-2);box-shadow:0 0 0 3px rgba(57,211,162,.18)}
+  .hero h1{margin:10px 0 6px;font-size:26px;line-height:1.3;font-weight:780;letter-spacing:-.03em}
+  .hero h1 span{display:block;font-size:15px;font-weight:600;color:#b9c9dd;letter-spacing:-.01em;margin-top:8px;line-height:1.5}
+  .metaline{display:flex;flex-wrap:wrap;gap:7px;margin-top:14px}
+  .metaline span{font-size:12px;color:#c3d2e6;background:rgba(255,255,255,.055);border:1px solid var(--line);padding:5px 10px;border-radius:999px}
+  .cta-row{display:flex;gap:10px;margin-top:18px}
+  .btn{
+    display:inline-flex;align-items:center;justify-content:center;gap:7px;
+    min-height:54px;padding:0 18px;border-radius:14px;border:1px solid transparent;
+    font-size:15.5px;font-weight:750;font-family:inherit;letter-spacing:-.01em;
+    cursor:pointer;transition:transform .12s ease,filter .12s ease,background .15s ease;
+  }
+  .btn:active{transform:scale(.985)}
+  .btn.primary{flex:1;background:linear-gradient(180deg,#5aa7ff,#3d86e8);color:var(--accent-ink);box-shadow:0 8px 22px rgba(61,134,232,.32)}
+  .btn.ghost{background:rgba(255,255,255,.05);color:#c3d2e6;border-color:var(--line)}
+  .btn.ghost:active{background:rgba(255,255,255,.09)}
+
+  /* 섹션 공통 */
+  .sec{margin-top:34px}
+  .sec-head{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin-bottom:12px;padding:0 2px}
+  .sec-head h2{margin:0;font-size:17px;font-weight:750;letter-spacing:-.02em}
+  .sec-head .hint{font-size:12px;color:var(--muted)}
+
+  /* 접이식 이론 */
+  details.acc{
+    background:var(--card);border:1px solid var(--line-soft);border-radius:16px;
+    margin-bottom:10px;overflow:hidden;
+  }
+  details.acc[open]{background:var(--card-2);border-color:#2a3b53}
+  details.acc summary{
+    list-style:none;cursor:pointer;
+    display:flex;align-items:center;gap:12px;
+    min-height:60px;padding:14px 16px;
+    font-size:15px;font-weight:700;letter-spacing:-.01em;
+  }
+  details.acc summary::-webkit-details-marker{display:none}
+  details.acc summary .num{
+    flex:none;width:26px;height:26px;border-radius:8px;display:grid;place-items:center;
+    font-size:12.5px;font-weight:800;background:#1e2a3a;color:#9db2cc;border:1px solid var(--line);
+  }
+  details.acc[open] summary .num{background:linear-gradient(145deg,#2f7be8,#39d3a2);color:#06121f;border-color:transparent}
+  details.acc summary .t{flex:1}
+  details.acc summary .arrow{color:#5d7590;font-size:13px;transition:transform .2s ease}
+  details.acc[open] summary .arrow{transform:rotate(180deg)}
+  .acc-body{padding:2px 16px 18px;font-size:14.5px;color:#cfdcec}
+  .acc-body p{margin:10px 0}
+  .acc-body ul{margin:10px 0;padding-left:19px}
+  .acc-body ol{margin:10px 0;padding-left:20px}
+  .acc-body li{margin:6px 0}
+  .acc-body strong{color:#fff;font-weight:700}
+  .acc-body code{
+    font-family:var(--mono);font-size:12.8px;
+    background:rgba(120,160,220,.14);color:#a9d0ff;
+    padding:1.5px 6px;border-radius:6px;
+    overflow-wrap:anywhere;
+  }
+  .acc-body h4{margin:16px 0 6px;font-size:13px;font-weight:800;letter-spacing:.02em;color:var(--accent-2);text-transform:uppercase}
+
+  /* 코드 블록: 가로 스크롤 */
+  pre{
+    margin:10px 0;padding:13px 14px;
+    background:#0a0f16;border:1px solid #1e2a38;border-radius:12px;
+    overflow-x:auto;-webkit-overflow-scrolling:touch;
+    font-family:var(--mono);font-size:12.6px;line-height:1.7;color:#cfe4ff;
+    white-space:pre;
+  }
+  pre code{background:none;color:inherit;padding:0;font-size:inherit}
+  pre::-webkit-scrollbar{height:5px}
+  pre::-webkit-scrollbar-thumb{background:#2a3a4d;border-radius:99px}
+
+  /* 표 */
+  .tbl{width:100%;border-collapse:collapse;margin:12px 0;font-size:13.2px}
+  .tbl th,.tbl td{border:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top}
+  .tbl th{background:rgba(255,255,255,.045);font-weight:700;color:#dbe7f5;white-space:nowrap}
+  .tbl td{color:#c2d1e2}
+  .tbl td code,.tbl th code{font-family:var(--mono);font-size:12px;background:rgba(120,160,220,.14);color:#a9d0ff;padding:1px 5px;border-radius:5px;overflow-wrap:anywhere}
+  br.mb{display:none}
+  @media (max-width:480px){
+    .tbl{font-size:12.4px}
+    .tbl th{white-space:normal}
+    .tbl th,.tbl td{padding:7px 8px}
+    .tbl td,.tbl th{overflow-wrap:anywhere;word-break:keep-all}
+    br.mb{display:inline}
+    /* 짧은 키워드 열은 단어 중간에서 끊기지 않게 폭을 주고 글자를 줄인다 */
+    .tbl td code,.tbl th code{font-size:11.2px;letter-spacing:-.02em}
+    .tbl-key col.k{width:40%}
+    .tbl-rule col.k{width:34%}
+    .tbl-cmp col.c1{width:26%}
+    .tbl-cmp col.c2{width:37%}
+    .tbl-cmp col.c3{width:37%}
+    .tbl-mx col.c1{width:30%}
+    .tbl-mx col.c2{width:35%}
+    .tbl-mx col.c3{width:35%}
+  }
+
+  .callout{
+    margin:12px 0;padding:12px 14px;border-radius:12px;
+    background:rgba(255,196,87,.08);border:1px solid rgba(255,196,87,.28);
+    font-size:13.4px;color:#ffe3ac;
+  }
+  .callout b{color:#ffd27e}
+
+  /* 퀴즈 */
+  .quiz-card{
+    background:var(--card);border:1px solid var(--line);border-radius:20px;
+    padding:18px 16px 20px;box-shadow:0 14px 40px rgba(0,0,0,.35);
+  }
+  .qtop{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px}
+  .qcount{font-size:12.5px;font-weight:700;color:var(--muted);letter-spacing:.04em}
+  .qtag{font-size:11.5px;font-weight:700;color:#8ec2ff;background:rgba(79,157,255,.12);border:1px solid rgba(79,157,255,.28);padding:4px 9px;border-radius:8px}
+  .bar{height:5px;border-radius:99px;background:#1c2735;overflow:hidden;margin-bottom:18px}
+  .bar > i{display:block;height:100%;width:0;border-radius:99px;background:linear-gradient(90deg,#4f9dff,#39d3a2);transition:width .3s ease}
+  .qtext{margin:0 0 12px;font-size:17px;line-height:1.55;font-weight:700;letter-spacing:-.02em}
+  .qtext code{font-family:var(--mono);font-size:14px;background:rgba(120,160,220,.14);color:#a9d0ff;padding:1.5px 6px;border-radius:6px;overflow-wrap:anywhere}
+  .qcard pre{margin:0 0 14px}
+
+  .opts{display:flex;flex-direction:column;gap:9px;margin-top:4px}
+  .opt{
+    display:flex;align-items:flex-start;gap:11px;width:100%;
+    min-height:58px;padding:13px 14px;border-radius:13px;
+    background:#101825;border:1.5px solid #26313f;color:var(--text);
+    font-family:inherit;font-size:14.6px;line-height:1.5;text-align:left;letter-spacing:-.01em;
+    cursor:pointer;transition:background .14s ease,border-color .14s ease,transform .1s ease;
+  }
+  .opt:active{transform:scale(.994)}
+  .opt .k{
+    flex:none;width:24px;height:24px;border-radius:7px;display:grid;place-items:center;
+    font-family:var(--mono);font-size:12px;font-weight:800;
+    background:#1c2836;color:#93a9c2;border:1px solid #2b3949;margin-top:1px;
+  }
+  .opt .txt{flex:1;min-width:0;overflow-wrap:anywhere}
+  .opt .txt code{font-family:var(--mono);font-size:12.6px;background:rgba(120,160,220,.14);color:#a9d0ff;padding:1px 5px;border-radius:5px}
+  .opt .mk{flex:none;font-size:15px;font-weight:800;margin-top:1px;opacity:0}
+
+  .opt.correct{background:var(--green-soft);border-color:rgba(57,211,162,.55)}
+  .opt.correct .k{background:rgba(57,211,162,.2);color:#7dffcf;border-color:rgba(57,211,162,.45)}
+  .opt.correct .mk{opacity:1;color:#4ff0bb}
+  .opt.wrong{background:var(--red-soft);border-color:rgba(255,107,107,.55)}
+  .opt.wrong .k{background:rgba(255,107,107,.18);color:#ffa9a9;border-color:rgba(255,107,107,.42)}
+  .opt.wrong .mk{opacity:1;color:#ff8f8f}
+  .opt.dim{opacity:.52}
+  .opts.locked .opt{cursor:default}
+  .opts.locked .opt:active{transform:none}
+
+  .explain{
+    margin-top:14px;padding:14px;border-radius:13px;
+    background:#0e1622;border:1px solid #22303f;
+    animation:fade .22s ease;
+  }
+  @keyframes fade{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+  .verdict{display:flex;align-items:center;gap:8px;font-size:14px;font-weight:800;margin-bottom:8px}
+  .verdict.ok{color:#4ff0bb}
+  .verdict.no{color:#ff9b9b}
+  .explain p{margin:0 0 8px;font-size:13.9px;line-height:1.72;color:#c6d5e6}
+  .explain p:last-child{margin-bottom:0}
+  .explain pre{margin:10px 0 0}
+  .explain .lbl{font-size:11.5px;font-weight:800;letter-spacing:.07em;text-transform:uppercase;color:#7f93aa;margin:12px 0 4px}
+
+  .qfoot{margin-top:16px}
+  .next{
+    width:100%;min-height:56px;border-radius:14px;border:none;
+    background:linear-gradient(180deg,#5aa7ff,#3d86e8);color:var(--accent-ink);
+    font-family:inherit;font-size:16px;font-weight:800;letter-spacing:-.01em;cursor:pointer;
+    box-shadow:0 8px 20px rgba(61,134,232,.3);
+    transition:transform .12s ease,filter .12s ease;
+  }
+  .next:active{transform:scale(.985);filter:brightness(.95)}
+
+  /* 결과 */
+  .result{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:22px 18px;box-shadow:0 14px 40px rgba(0,0,0,.35)}
+  .ring{
+    width:132px;height:132px;border-radius:50%;margin:4px auto 14px;
+    display:grid;place-items:center;position:relative;
+    background:conic-gradient(var(--accent-2) 0deg, var(--accent-2) 0deg, #1c2735 0deg);
+    transition:background .6s ease;
+  }
+  .ring::before{content:"";position:absolute;inset:9px;border-radius:50%;background:#121a25}
+  .ring .in{position:relative;text-align:center}
+  .ring .score{display:block;font-size:33px;font-weight:800;line-height:1;letter-spacing:-.03em}
+  .ring .of{display:block;font-size:11.5px;color:var(--muted);margin-top:4px;letter-spacing:.04em}
+  .res-title{margin:0 0 6px;text-align:center;font-size:19px;font-weight:780;letter-spacing:-.02em}
+  .res-sub{margin:0;text-align:center;font-size:13.5px;color:var(--muted);line-height:1.6}
+
+  .tally{display:flex;gap:9px;margin:18px 0 4px}
+  .tally div{flex:1;text-align:center;padding:11px 8px;border-radius:12px;background:#101825;border:1px solid var(--line-soft)}
+  .tally .n{display:block;font-size:19px;font-weight:800;line-height:1.2}
+  .tally .l{display:block;font-size:11.5px;color:var(--muted);margin-top:2px}
+  .tally .n.g{color:#4ff0bb}
+  .tally .n.r{color:#ff9b9b}
+
+  .rev-head{margin:22px 0 10px;font-size:13px;font-weight:800;letter-spacing:.05em;text-transform:uppercase;color:#7f93aa}
+  .rev{padding:13px 14px;border-radius:13px;background:#101825;border:1px solid var(--line-soft);margin-bottom:9px}
+  .rev.no{border-color:rgba(255,107,107,.34);background:rgba(255,107,107,.055)}
+  .rev-top{display:flex;align-items:center;gap:8px;margin-bottom:7px}
+  .rev-no{font-family:var(--mono);font-size:11.5px;font-weight:800;color:#93a9c2}
+  .mark-ok,.mark-no{font-size:11px;font-weight:800;padding:3px 8px;border-radius:7px;letter-spacing:.02em}
+  .mark-ok{color:#4ff0bb;background:rgba(57,211,162,.14);border:1px solid rgba(57,211,162,.3)}
+  .mark-no{color:#ff9b9b;background:rgba(255,107,107,.14);border:1px solid rgba(255,107,107,.32)}
+  .rev-q{margin:0 0 7px;font-size:13.6px;line-height:1.6;color:#d5e2f1;font-weight:600}
+  .rev-ans{margin:0;font-size:12.8px;color:#9fb2c8}
+  .rev-ans b{color:#e8eef7;font-weight:700}
+  .rev-why{margin:9px 0 0;padding-top:9px;border-top:1px dashed #24303f;font-size:13.2px;line-height:1.7;color:#bfd0e3}
+  .rev-why .lbl{display:block;font-size:11px;font-weight:800;letter-spacing:.07em;text-transform:uppercase;color:#7f93aa;margin-bottom:3px}
+
+  .actions{display:flex;flex-direction:column;gap:9px;margin-top:20px}
+  .actions .btn{width:100%;min-height:54px}
+  .btn.dark{background:#16202d;color:#c3d2e6;border:1px solid var(--line)}
+
+  footer{margin-top:36px;text-align:center;font-size:12px;color:#61758c;line-height:1.8}
+  footer a{color:#8fa1b8;text-decoration:underline;text-underline-offset:3px}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <div class="topbar">
+    <a class="back" href="./index.html">‹ 대시보드</a>
+    <span class="badge">Day 16 · 2026-12-04</span>
+  </div>
+
+  <section class="hero">
+    <p class="eyebrow"><span class="dot"></span>CKA 30% · Troubleshooting 실전 심화</p>
+    <h1>kubelet · Static Pod · Control Plane 장애 실전 진단
+      <span>Day 02·07·12 가 <b>“어디가 아픈가”</b> 였다면, 오늘은 <b>“왜 kubelet 이 안 떴나”</b>를 봅니다. <code>journalctl -u kubelet</code> 이 뱉는 한 줄 — cgroup 드라이버 불일치, <code>config.yaml</code> 문법 오류, 아직 dockershim 소켓을 보는 <code>containerRuntimeEndpoint</code>, 켜져 있는 swap — 에서 조치를 고르고, <code>/etc/kubernetes/manifests</code> 의 <b>static Pod(mirror pod)</b> 는 API 서버에서 지워도 되살아난다는 점, 3멤버 etcd 에서 <b>2대가 내려가면 quorum 이 사라져</b> <code>etcdserver: request timed out</code> 이 뜬다는 점, 마지막으로 <code>OOMKilled(137)</code> 와 <code>Evicted</code>·<code>ephemeral-storage</code> 를 5문항으로 갈라 봅니다.</span>
+    </h1>
+    <div class="metaline">
+      <span>이론 10분</span>
+      <span>퀴즈 5문항</span>
+      <span>단일 HTML · 오프라인 가능</span>
+    </div>
+    <div class="cta-row">
+      <a class="btn primary" href="#quiz">퀴즈 바로 시작 →</a>
+      <a class="btn ghost" href="#theory">이론 먼저</a>
+    </div>
+  </section>
+
+  <!-- ===== 이론 ===== -->
+  <section class="sec" id="theory">
+    <div class="sec-head">
+      <h2>이론 요약</h2>
+      <span class="hint">접어 두고 필요할 때 펼치기</span>
+    </div>
+
+    <details class="acc" open>
+      <summary><span class="num">1</span><span class="t">kubelet 이 안 뜰 때 — <code>journalctl -u kubelet</code> 한 줄로 원인 가르기: cgroup 드라이버 · <code>config.yaml</code> · CRI 소켓 · swap</span><span class="arrow">▾</span></summary>
+      <div class="acc-body">
+        <p>노드가 <code>NotReady</code> 인데 <code>kubectl describe node</code> 에는 <b>“Kubelet stopped posting node status”</b> 만 보인다면, 답은 노드 안에 있습니다. kubelet 은 <b>설정을 잘못 읽으면 시작하자마자 exit 1</b> 로 죽고 <code>activating (auto-restart)</code> 를 반복하므로, API 서버 쪽에는 아무 일도 남지 않습니다. 순서는 <b><code>systemctl status kubelet</code> → <code>journalctl -u kubelet -n 50 --no-pager</code> → 마지막 <code>F</code>/<code>E</code> 줄 읽기</b> 입니다.</p>
+
+        <table class="tbl tbl-key">
+          <colgroup><col class="k"><col></colgroup>
+          <tr><th>journalctl 마지막 줄</th><th>원인과 조치</th></tr>
+          <tr><td><code>kubelet cgroup driver: "cgroupfs" is different from docker cgroup driver: "systemd"</code></td><td>kubelet 설정의 cgroup 드라이버와 <b>컨테이너 런타임</b>의 드라이버가 다름. <code>/var/lib/kubelet/config.yaml</code> 의 <code>cgroupDriver</code>(또는 <code>kubeadm-flags.env</code> 의 <code>--cgroup-driver</code>)를 런타임과 같은 값으로 맞추고 둘 다 재시작</td></tr>
+          <tr><td><code>failed to load Kubelet config file ... no such file or directory</code> / <code>failed to decode kubelet config</code></td><td><code>config.yaml</code> 이 없거나 YAML/필드명이 틀림. kubeadm 이 만든 원본을 복구하거나 <code>kubeadm upgrade node phase kubelet-config</code> 로 다시 받음</td></tr>
+          <tr><td><code>CRI v1 runtime API is not implemented for endpoint "unix:///var/run/dockershim.sock"</code></td><td>제거된 dockershim 소켓을 아직 봄. <code>containerRuntimeEndpoint</code> 를 <code>unix:///run/containerd/containerd.sock</code> 로</td></tr>
+          <tr><td><code>failed to run Kubelet: running with swap on is not supported</code></td><td><code>swapoff -a</code> + <code>/etc/fstab</code> 의 swap 줄 주석(재부팅 후 다시 켜지는 것 방지)</td></tr>
+          <tr><td><code>Unable to register node ... x509: certificate has expired or is not yet valid</code></td><td>kubelet 클라이언트 인증서 문제 — <code>/var/lib/kubelet/pki/kubelet-client-current.pem</code> 확인, 클러스터 CA 기준 <code>kubeadm certs check-expiration</code></td></tr>
+        </table>
+
+        <pre><code># 1) 서비스 상태와 실패 원인
+systemctl status kubelet --no-pager | head -12
+systemctl cat kubelet | sed -n '/ExecStart/p'
+journalctl -u kubelet -n 50 --no-pager | tail -20
+journalctl -u kubelet -b -p err --no-pager | tail -30
+
+# 2) kubelet 이 읽는 설정 (경로·값이 한 파일에 다 있다)
+sudo sed -n '1,40p' /var/lib/kubelet/config.yaml
+sudo grep -E 'cgroupDriver|containerRuntimeEndpoint|staticPodPath' /var/lib/kubelet/config.yaml
+sudo cat /var/lib/kubelet/kubeadm-flags.env        # --container-runtime-endpoint 등
+
+# 3) 런타임 쪽 드라이버·소켓
+sudo grep -n 'SystemdCgroup' /etc/containerd/config.toml
+sudo systemctl is-active containerd
+sudo ls -l /run/containerd/containerd.sock
+sudo crictl -r unix:///run/containerd/containerd.sock info | head -20
+
+# 4) 고친 뒤 — 둘 다 재시작해야 반영된다
+sudo systemctl daemon-reload
+sudo systemctl restart containerd
+sudo systemctl restart kubelet
+kubectl get nodes -w</code></pre>
+
+        <div class="callout"><b>메시지에 “docker” 라고 찍혀도 docker 문제가 아닙니다</b> — kubelet 은 컨테이너 런타임의 cgroup 드라이버를 조회하면서 예전 필드 이름(<code>docker</code>)을 그대로 씁니다. 요즘 클러스터라면 상대는 <b>containerd</b> 이고, <code>/etc/containerd/config.toml</code> 의 <code>SystemdCgroup = true</code> 와 kubelet 의 <code>cgroupDriver: systemd</code> 가 <b>한쪽만 바뀐 상태</b>가 전형입니다. kubelet 만 재시작해도, containerd 만 재시작해도 풀리지 않습니다.</div>
+      </div>
+    </details>
+
+    <details class="acc">
+      <summary><span class="num">2</span><span class="t">Static Pod &amp; mirror pod — <code>/etc/kubernetes/manifests</code>, <code>staticPodPath</code>, API 서버에서 지워도 되살아나는 이유</span><span class="arrow">▾</span></summary>
+      <div class="acc-body">
+        <p>control plane 의 <code>kube-apiserver</code>·<code>etcd</code>·<code>kube-scheduler</code>·<code>kube-controller-manager</code> 와 kubelet·kube-proxy 일부는 <b>Deployment 가 아니라 static Pod</b> 입니다. kubelet 이 <code>staticPodPath</code> 디렉터리를 직접 감시하며 매니페스트를 읽어 컨테이너를 띄우고, 같은 내용을 <b>mirror pod</b> 로 API 서버에 등록합니다.</p>
+
+        <table class="tbl tbl-key">
+          <colgroup><col class="k"><col></colgroup>
+          <tr><th>알아 둘 것</th><th>내용</th></tr>
+          <tr><td>이름 규칙</td><td>mirror pod 는 <code>&lt;manifest 이름&gt;-&lt;노드 이름&gt;</code> (예: <code>kube-apiserver-cp1</code>). <code>ownerReferences</code> 의 <code>kind: Node</code> 가 증거</td></tr>
+          <tr><td>수정</td><td><b>매니페스트 파일을 고친다</b>. API 서버의 파드는 read-only 라 <code>kubectl edit</code> 이 거부된다</td></tr>
+          <tr><td>삭제</td><td><code>kubectl delete pod</code> 는 mirror pod 만 지우고, kubelet 이 <b>수 초 안에 다시 만든다</b>(파일이 남아 있는 한)</td></tr>
+          <tr><td>반영 시간</td><td>kubelet 은 <code>fileCheckFrequency</code>(기본 <b>20초</b>) 주기로 디렉터리를 다시 읽는다 — 저장 후 바로 안 보이는 게 정상</td></tr>
+          <tr><td>매니페스트가 깨지면</td><td>파싱 실패 시 해당 static Pod 는 <b>아예 사라진다</b>. <code>kubectl</code> 이 안 되면 <code>crictl ps -a</code>·<code>crictl logs</code> 로 본다</td></tr>
+        </table>
+
+        <pre><code># kubelet 이 어느 디렉터리를 감시하나
+sudo grep staticPodPath /var/lib/kubelet/config.yaml
+ls -l /etc/kubernetes/manifests/
+
+# mirror pod 인지 확인 — ownerReferences 가 Node
+kubectl -n kube-system get pod kube-scheduler-cp1 -o jsonpath='{.metadata.ownerReferences}{"\n"}'
+
+# 고치는 방법은 파일이다 (API 서버 쪽 파드는 read-only)
+sudo cp /etc/kubernetes/manifests/kube-scheduler.yaml /root/kube-scheduler.yaml.bak
+sudo vi /etc/kubernetes/manifests/kube-scheduler.yaml
+watch -n 2 'kubectl -n kube-system get pod | grep scheduler'
+
+# API 서버가 죽어 kubectl 이 안 될 때 — 노드에서 직접
+sudo crictl ps -a | grep -E 'kube-apiserver|etcd'
+sudo crictl logs &lt;container-id&gt; 2&gt;&amp;1 | tail -30
+journalctl -u kubelet -f 2>/dev/null | grep -iE 'static|manifest|apiserver'</code></pre>
+
+        <div class="callout"><b>“지웠는데 6초 만에 돌아왔다”는 정상 동작입니다</b> — 정답은 삭제가 아니라 <b>파일 수정</b>입니다. 매니페스트를 지우면 파드가 영영 사라지고(클러스터 기능 상실), 되돌리려면 파일을 다시 만들어야 합니다. 시험에서 static Pod 를 고치라는 문제는 예외 없이 <code>/etc/kubernetes/manifests/</code> 아래 파일을 고치는 일입니다.</div>
+      </div>
+    </details>
+
+    <details class="acc">
+      <summary><span class="num">3</span><span class="t">Node <code>NotReady</code> 심화 — Condition·Lease·<code>crictl</code> 로 보는 kubelet↔런타임 경계</span><span class="arrow">▾</span></summary>
+      <div class="acc-body">
+        <p><code>Ready=Unknown</code>(kubelet 이 보고를 못 함)과 <code>Ready=False</code>(kubelet 은 살아 있는데 조건 불충족)을 먼저 가릅니다. kubelet 은 <code>kube-node-lease</code> 네임스페이스의 <b>Lease</b> 를 <code>--node-status-update-frequency</code>(기본 10초) 주기로 갱신하고, 컨트롤러는 <code>node-monitor-grace-period</code>(기본 40초) 동안 못 받으면 <code>Unknown</code> 으로 바꿉니다.</p>
+
+        <table class="tbl tbl-cmp">
+          <colgroup><col class="c1"><col class="c2"><col class="c3"></colgroup>
+          <tr><th>보이는 것</th><th>의미</th><th>다음 명령</th></tr>
+          <tr><td><code>Ready=Unknown</code><br>“stopped posting node status”</td><td>kubelet 정지·설정 오류·인증서 문제</td><td><code>journalctl -u kubelet</code> · <code>systemctl status kubelet</code></td></tr>
+          <tr><td><code>Ready=False</code><br>DiskPressure/MemoryPressure</td><td>kubelet 은 살아 있고 <b>노드가 압박 상태</b></td><td><code>df -h</code> · <code>free -h</code> · <code>describe node</code> 의 Conditions</td></tr>
+          <tr><td>파드가 <code>ContainerCreating</code>·<code>CreateContainerError</code></td><td>런타임이 컨테이너 생성 실패</td><td><code>crictl ps -a</code> · <code>crictl logs</code> · <code>describe pod</code> Events</td></tr>
+          <tr><td><code>crictl</code> 자체가 연결 실패</td><td>containerd/CRI-O 정지 또는 소켓 경로 불일치</td><td><code>systemctl status containerd</code> · <code>crictl -r unix:///run/containerd/containerd.sock info</code></td></tr>
+        </table>
+
+        <pre><code># 노드 조건과 lease
+kubectl describe node worker-2 | sed -n '/Conditions:/,/Addresses:/p'
+kubectl -n kube-node-lease get lease worker-2 -o jsonpath='{.spec.renewTime}{"\n"}'
+
+# kubelet 이 남긴 단서 (시간 역순이 아니라 tail 로 마지막 것을 본다)
+journalctl -u kubelet -n 100 --no-pager | grep -iE 'error|x509|refused|cgroup|runtime'
+journalctl -u kubelet --since '-15 min' --no-pager | tail -40
+
+# 런타임·컨테이너 상태 (kubectl 이 안 될 때도 노드에서 확인 가능)
+sudo crictl --runtime-endpoint unix:///run/containerd/containerd.sock info
+sudo crictl ps -a | head -20
+sudo crictl pods --state notready
+sudo crictl logs --tail 50 &lt;container-id&gt;
+cat /etc/crictl.yaml          # 런타임 엔드포인트 고정
+
+# 노드 압박 여부
+df -h /var/lib/kubelet /var/lib/containerd
+free -h
+cat /proc/sys/kernel/pid_max</code></pre>
+
+        <div class="callout"><b><code>kubectl get nodes</code> 만 보지 마세요</b> — <code>NotReady</code> 하나에 원인이 다섯 가지입니다. <b>Condition 의 Status(Unknown/False)</b> 와 <b>Message</b>, 그리고 <b>kubelet 로그의 마지막 오류 한 줄</b>이 나머지를 결정합니다. <code>crictl</code> 은 <code>kubectl</code> 이 죽은 상황(apiserver 다운)에서도 쓸 수 있는 유일한 창입니다.</div>
+      </div>
+    </details>
+
+    <details class="acc">
+      <summary><span class="num">4</span><span class="t">Control Plane — apiserver <code>readyz</code>·인증서 만료, etcd <code>endpoint status</code>·<code>member list</code>·정족수와 defrag</span><span class="arrow">▾</span></summary>
+      <div class="acc-body">
+        <p>API 서버가 응답하지 않을 때 <code>kubectl</code> 로는 아무것도 할 수 없습니다. <b>노드에서 <code>crictl</code>·<code>journalctl</code>·<code>etcdctl</code></b> 세 도구로 내려갑니다. <code>etcdctl</code> 은 v3 에서 <code>ETCDCTL_API=3</code> 이 기본이지만, <b>CA·서버 인증서·키 세 개를 반드시 지정</b>해야 합니다(없으면 <code>context deadline exceeded</code> 로 보입니다).</p>
+
+        <table class="tbl tbl-key">
+          <colgroup><col class="k"><col></colgroup>
+          <tr><th>증상</th><th>확인·조치</th></tr>
+          <tr><td><code>etcdserver: request timed out</code> / <code>no leader</code></td><td><b>정족수(quorum) 상실</b> 가능성이 큼 — <code>endpoint health</code> 로 살아 있는 멤버 수를 세고, 3멤버면 <b>2대 이상</b>이 살아야 함</td></tr>
+          <tr><td>apiserver 파드가 안 보임</td><td><code>crictl ps -a | grep kube-apiserver</code> → 컨테이너가 있으면 로그, 없으면 <code>/etc/kubernetes/manifests/kube-apiserver.yaml</code> 문법·플래그</td></tr>
+          <tr><td>갑자기 전 노드 <code>x509: certificate has expired</code></td><td><code>kubeadm certs check-expiration</code> → <code>kubeadm certs renew all</code> 후 <b>static Pod 재기동</b>(매니페스트 touch 또는 컨테이너 재시작), <code>admin.conf</code> 복사</td></tr>
+          <tr><td>etcd 디스크 부족 경보</td><td><code>etcdctl alarm list</code> 에 <code>NOSPACE</code> → 공간 확보 후 <code>alarm disarm</code> → <b><code>defrag</code></b>(멤버별로, 한 대씩)</td></tr>
+          <tr><td><code>etcdctl member list</code> 에 <code>unstarted</code></td><td>그 멤버가 안 떠 있음 — 노드/kubelet/매니페스트를 먼저 살린다. <b>제거는 정족수가 살아 있을 때만</b> 가능</td></tr>
+        </table>
+
+        <pre><code># 1) apiserver 가 살아 있는지 (kubectl 이 될 때)
+kubectl get --raw='/livez?verbose' | tail -5
+kubectl get --raw='/readyz?verbose' | tail -10
+kubectl cluster-info
+
+# 2) 안 될 때는 노드에서 — 정적 파드 컨테이너와 로그
+sudo crictl ps -a | grep -E 'kube-apiserver|etcd'
+sudo crictl logs &lt;container-id&gt; 2&gt;&amp;1 | tail -40
+sudo journalctl -u kubelet --since '-20 min' --no-pager | grep -i apiserver | tail -20
+
+# 3) 인증서 만료 (가장 흔한 “갑자기 전부 죽음”)
+sudo kubeadm certs check-expiration
+sudo openssl x509 -in /etc/kubernetes/pki/apiserver.crt -noout -subject -dates
+sudo openssl x509 -in /etc/kubernetes/pki/etcd/server.crt -noout -dates
+
+# 4) etcd 상태 — 인증서 3종을 꼭 붙인다
+export ETCDCTL_API=3
+E="--endpoints=https://127.0.0.1:2379 \
+   --cacert=/etc/kubernetes/pki/etcd/ca.crt \
+   --cert=/etc/kubernetes/pki/etcd/server.crt \
+   --key=/etc/kubernetes/pki/etcd/server.key"
+sudo etcdctl $E endpoint health
+sudo etcdctl $E endpoint status --write-out=table    # LEADER·RAFT TERM·DB SIZE
+sudo etcdctl $E member list -w table
+sudo etcdctl $E alarm list
+sudo etcdctl $E defrag --command-timeout=120s</code></pre>
+
+        <div class="callout"><b>정족수는 <code>⌊n/2⌋+1</code></b> — 3멤버면 2, 5멤버면 3입니다. <b>정족수가 없으면 <code>member remove</code>·<code>member add</code>·<code>snapshot save</code> 도 실패</b>합니다(모두 클러스터 쓰기). 그래서 “죽은 멤버를 지워 살린다”는 순서는 틀렸고, <b>먼저 살릴 수 있는 멤버를 살려 과반을 되찾는 것</b>이 먼저입니다. <code>snapshot restore</code> 는 <b>새 클러스터 ID</b> 로 되돌리는 최후 수단이라, 멤버가 살아 있는데 하면 데이터를 잃습니다.</div>
+      </div>
+    </details>
+
+    <details class="acc">
+      <summary><span class="num">5</span><span class="t">파드가 죽은 이유 — <code>OOMKilled(137)</code> vs <code>Evicted</code>(노드 압박·<code>ephemeral-storage</code>), QoS 와 축출 순서</span><span class="arrow">▾</span></summary>
+      <div class="acc-body">
+        <p>둘 다 <b>“파드가 Running 이 아니다”</b> 로 보이지만 주체가 다릅니다. <code>OOMKilled</code> 는 <b>커널/cgroup</b> 이 컨테이너 프로세스를 <code>SIGKILL</code> 한 것이고, <code>Evicted</code> 는 <b>kubelet eviction manager</b> 가 <b>파드 전체</b>를 종료한 것입니다.</p>
+
+        <table class="tbl tbl-cmp">
+          <colgroup><col class="c1"><col class="c2"><col class="c3"></colgroup>
+          <tr><th>구분</th><th><code>OOMKilled</code></th><th><code>Evicted</code></th></tr>
+          <tr><td>어디에 남나</td><td><code>status.containerStatuses[].lastState.terminated.reason = OOMKilled</code>, <code>exitCode 137</code></td><td><code>status.phase = Failed</code>, <code>status.reason = Evicted</code>, <code>Message</code> 에 임계값·사용량</td></tr>
+          <tr><td>원인</td><td>컨테이너 <code>limits.memory</code> 초과(또는 노드 OOM killer). <b>137 = 128+9(SIGKILL)</b></td><td>노드 <code>memory.available</code>·<code>nodefs.available</code>·<code>imagefs.available</code>·<code>pid.available</code> 임계값 아래</td></tr>
+          <tr><td>단위</td><td>컨테이너(재시작 카운트 증가)</td><td>파드 전체(재시작 없이 Failed 로 종료)</td></tr>
+          <tr><td>조치</td><td><code>limits.memory</code>·<code>requests.memory</code> 조정, 앱 메모리 사용 점검</td><td>노드 정리(<code>df -h</code>·로그·이미지), <code>ephemeral-storage</code> requests/limits 로 회계·상한 설정</td></tr>
+        </table>
+
+        <p><code>ephemeral-storage</code> 는 노드의 <b>로그·emptyDir·컨테이너 쓰기 레이어</b>가 쓰는 공간입니다. 파드에 <code>requests.ephemeral-storage</code> 를 주지 않으면 <b>0 으로 계산</b>되어 스케줄링에서도, 축출 순위에서도 <b>가장 먼저 희생</b>됩니다. 축출 메시지의 <code>Container app was using 5Gi, request is 0</code> 이 그 증거입니다.</p>
+
+        <pre><code># 1) OOM 인지 축출인지 — 두 필드를 나란히 본다
+kubectl get pod web-0 -n shop -o jsonpath='{.status.phase} {.status.reason}{"\n"}'
+kubectl get pod web-0 -n shop \
+  -o jsonpath='{.status.containerStatuses[0].lastState.terminated.reason} {.status.containerStatuses[0].lastState.terminated.exitCode}{"\n"}'
+kubectl describe pod web-0 -n shop | sed -n '/^Status:/,/^IP/p'
+
+# 2) 축출 사유·임계값
+kubectl get events -A --field-selector reason=Evicted --sort-by=.lastTimestamp | tail -10
+kubectl describe node worker-3 | sed -n '/Allocated resources/,/Events/p'
+kubectl describe node worker-3 | grep -A3 'Conditions:'
+
+# 3) QoS 와 자원 사용 (축출 순서: BestEffort → Burstable → Guaranteed)
+kubectl get pod -n shop -o custom-columns=\
+NAME:.metadata.name,QOS:.status.qosClass,CPU-R:.spec.containers[*].resources.requests.cpu,MEM-L:.spec.containers[*].resources.limits.memory
+kubectl top pod -n shop --sort-by=memory
+
+# 4) ephemeral-storage 회계·상한 걸기
+kubectl patch deploy api -n shop --type=merge -p \
+ '{"spec":{"template":{"spec":{"containers":[{"name":"api","resources":{"requests":{"ephemeral-storage":"512Mi","memory":"256Mi"},"limits":{"ephemeral-storage":"2Gi","memory":"512Mi"}}}]}}}}'
+df -h /var/lib/kubelet /var/lib/containerd        # 노드에서 직접 확인
+sudo crictl rmi --prune                            # 안 쓰는 이미지 정리</code></pre>
+
+        <div class="callout"><b><code>restartCount</code> 가 높다고 OOM 은 아닙니다</b> — liveness probe 실패로도 재시작은 늘어납니다. 그때 <code>lastState.terminated.reason</code> 은 <code>Error</code> 이고 이벤트에 <code>Liveness probe failed</code> 가 남습니다. <b><code>OOMKilled</code>·<code>Evicted</code>·<code>Error</code></b> 세 단어를 <code>describe</code> 의 <code>Last State</code>·<code>Reason</code>·<code>Events</code> 에서 구분해 읽는 것이 실전의 절반입니다.</div>
+      </div>
+    </details>
+  </section>
+
+  <!-- ===== 퀴즈 ===== -->
+  <section class="sec" id="quiz">
+    <div class="sec-head">
+      <h2>인터랙티브 퀴즈</h2>
+      <span class="hint">한 문항씩 · 고르면 바로 해설</span>
+    </div>
+
+    <div class="quiz-card" id="quizCard">
+      <div class="qtop">
+        <span class="qcount" id="qCount">1 / 5</span>
+        <span class="qtag" id="qTag">Troubleshooting</span>
+      </div>
+      <div class="bar"><i id="bar"></i></div>
+
+      <h3 class="qtext" id="qText"></h3>
+      <div id="qCodeWrap"></div>
+      <div class="opts" id="opts"></div>
+
+      <div id="explainWrap"></div>
+
+      <div class="qfoot" id="footWrap" hidden>
+        <button class="next" id="nextBtn" type="button">다음 문제 →</button>
+      </div>
+    </div>
+
+    <div class="result" id="result" hidden>
+      <div class="ring" id="ring">
+        <div class="in">
+          <span class="score" id="scoreNum">0</span>
+          <span class="of" id="scoreOf">0 / 5</span>
+        </div>
+      </div>
+      <h3 class="res-title" id="resTitle">결과</h3>
+      <p class="res-sub" id="resSub"></p>
+
+      <div class="tally">
+        <div><span class="n g" id="tRight">0</span><span class="l">정답</span></div>
+        <div><span class="n r" id="tWrong">0</span><span class="l">오답</span></div>
+        <div><span class="n" id="tScore">0점</span><span class="l">환산 점수</span></div>
+      </div>
+
+      <div class="rev-head">문제별 정오표</div>
+      <div id="revList"></div>
+
+      <div class="actions">
+        <button class="btn dark" id="toggleAll" type="button">전체 해설 보기</button>
+        <button class="btn primary" id="retryWrong" type="button">오답만 다시 풀기</button>
+        <button class="btn dark" id="retryAll" type="button">전체 다시 풀기</button>
+        <a class="btn ghost" href="./index.html" style="width:100%;min-height:54px">대시보드로</a>
+      </div>
+    </div>
+  </section>
+
+  <footer>
+    Day 16 · Troubleshooting 실전 심화 — kubelet·Static Pod·etcd quorum·파드 종료 사유<br>
+    cgroup 드라이버·config.yaml·CRI 소켓·swap / /etc/kubernetes/manifests·mirror pod / NotReady 조건·crictl / readyz·cert·etcdctl / OOMKilled 137·Evicted·ephemeral-storage<br>
+    CKA Daily Study · <a href="./index.html">전체 회차 보기</a>
+  </footer>
+</div>
+
+<script>
+(function () {
+  "use strict";
+
+  var QS = [
+    {
+      n: 1,
+      tag: "kubelet · cgroup driver",
+      q: "노드 `worker-1` 이 `NotReady` 가 됐다. `journalctl -u kubelet` 의 마지막 줄이 아래와 같을 때, 원인과 조치로 가장 정확한 것은?",
+      code: `$ kubectl get nodes
+NAME       STATUS     ROLES           AGE   VERSION
+cp1        Ready      control-plane   41d   v1.31.3
+worker-1   NotReady   <none>          41d   v1.31.3
+
+$ ssh worker-1 'systemctl status kubelet --no-pager | head -5'
+● kubelet.service - kubelet: The Kubernetes Node Agent
+     Active: activating (auto-restart) (Result: exit-code) since Fri 2026-12-04 07:12:41 KST
+    Process: 2187 ExecStart=/usr/bin/kubelet $KUBELET_KUBECONFIG_ARGS ... (code=exited, status=1/FAILURE)
+
+$ ssh worker-1 'journalctl -u kubelet -n 2 --no-pager'
+kubelet[2187]: F1204 07:12:44.118412    2187 server.go:505] failed to run Kubelet:
+  misconfiguration: kubelet cgroup driver: "cgroupfs" is different from
+  docker cgroup driver: "systemd"
+
+$ ssh worker-1 'grep -n cgroupDriver /var/lib/kubelet/config.yaml; grep -n SystemdCgroup /etc/containerd/config.toml'
+8:cgroupDriver: cgroupfs
+123:      SystemdCgroup = false`,
+      opts: [
+        { t: "kubelet 이 설정에서 `cgroupfs` 를, containerd 가 `systemd` 를 보겠다고 해 시작 단계에서 fatal 로 종료한다 — 한쪽으로 값을 맞춘다(예: containerd `SystemdCgroup = true` + kubelet `cgroupDriver: systemd`). 둘 다 설정을 고치고 `systemctl restart containerd kubelet` 로 재시작해야 한다" },
+        { t: "노드의 swap 이 켜져 있어서다 — `swapoff -a` 를 하고 kubelet 을 재시작하면 cgroup 드라이버 오류도 함께 사라진다" },
+        { t: "containerd 프로세스가 죽어서다 — `systemctl restart containerd` 만 하면 kubelet 이 자동으로 살아난다" },
+        { t: "kubelet 클라이언트 인증서가 만료된 것이다 — `kubeadm certs renew all` 후 kubelet 을 재시작한다" }
+      ],
+      answer: 0,
+      why: "kubelet 은 기동할 때 <b>컨테이너 런타임에 등록된 cgroup 드라이버</b>를 조회해 자기 설정과 비교하고, 다르면 <code>failed to run Kubelet: misconfiguration</code> 으로 <b>즉시 exit 1</b> 합니다. 그래서 서비스가 <code>activating (auto-restart)</code> 를 반복하고 노드는 <code>NotReady</code> 가 됩니다. 메시지에 <code>docker</code> 라고 찍혀도 상대는 <b>containerd</b> 입니다(예전 필드 이름이 그대로 남은 것). 출력에서 <code>config.yaml</code> 은 <code>cgroupfs</code>, containerd 는 <code>SystemdCgroup = false</code> — 값은 서로 같아 보이지만, 메시지가 <code>systemd</code> 를 말하므로 실제로는 <b>둘 중 하나가 최근에 바뀐 것</b>입니다. 정답은 <b>두 곳을 같은 값으로 맞추고 둘 다 재시작</b>하는 것입니다. swap 은 <code>running with swap on is not supported</code>, 인증서는 <code>x509: certificate has expired</code> 라는 <b>전혀 다른 문구</b>로 실패합니다 — 로그 한 줄이 원인을 특정합니다.",
+      whyCode: `# 1) 두 값이 실제로 무엇인지 (kubelet 쪽은 config.yaml 과 flags 둘 다 확인)
+grep -n 'cgroupDriver' /var/lib/kubelet/config.yaml
+cat /var/lib/kubelet/kubeadm-flags.env
+
+# 2) containerd 쪽 — CRI 플러그인의 runc 옵션
+grep -n -A2 'runtimes.runc.options' /etc/containerd/config.toml | grep SystemdCgroup
+
+# 3) 한쪽으로 맞춘다 (권장: 둘 다 systemd)
+sudo sed -i 's/^cgroupDriver: cgroupfs/cgroupDriver: systemd/' /var/lib/kubelet/config.yaml
+sudo containerd config default | sudo tee /etc/containerd/config.toml >/dev/null   # SystemdCgroup = true
+sudo systemctl daemon-reload
+sudo systemctl restart containerd
+sudo systemctl restart kubelet
+kubectl get nodes -w`
+    },
+    {
+      n: 2,
+      tag: "Static Pod · mirror pod",
+      q: "`kube-scheduler` 의 옵션을 바꾸려고 파드를 지웠는데 6초 만에 같은 이름으로 다시 떴다. 원인과 올바른 조치로 가장 정확한 것은?",
+      code: `$ kubectl -n kube-system delete pod kube-scheduler-cp1
+pod "kube-scheduler-cp1" deleted
+
+$ kubectl -n kube-system get pod kube-scheduler-cp1
+NAME                  READY   STATUS    RESTARTS   AGE
+kube-scheduler-cp1    1/1     Running   0          6s
+
+$ kubectl -n kube-system get pod kube-scheduler-cp1 -o jsonpath='{.metadata.ownerReferences}{"\\n"}'
+[{"apiVersion":"v1","controller":true,"kind":"Node","name":"cp1","uid":"9d1f..."}]
+
+$ grep staticPodPath /var/lib/kubelet/config.yaml
+staticPodPath: /etc/kubernetes/manifests
+
+$ ls /etc/kubernetes/manifests/ | grep scheduler
+kube-scheduler.yaml
+
+$ kubectl -n kube-system edit pod kube-scheduler-cp1
+error: pods "kube-scheduler-cp1" is forbidden: ... mirror pods cannot be modified`,
+      opts: [
+        { t: "Deployment 가 파드를 관리해서다 — `kubectl scale deploy kube-scheduler --replicas=0` 로 내린 뒤 파드를 지우면 된다" },
+        { t: "`ownerReferences` 를 patch 해 소유자를 떼어 내면 파드가 고정된다 — 이후 `kubectl edit` 로 옵션을 바꾸면 kubelet 이 따라온다" },
+        { t: "정적 파드의 mirror pod 라서 API 서버에서 지워도 kubelet 이 `staticPodPath` 의 매니페스트로 다시 만든다 — 옵션은 `/etc/kubernetes/manifests/kube-scheduler.yaml` 을 고치고, kubelet 이 파일 변경을 감지(**약 20초**)해 재생성하기를 기다린다" },
+        { t: "etcd 에 직접 남아 있어서다 — `etcdctl del /registry/pods/kube-system/kube-scheduler-cp1` 로 지운 뒤 kubelet 을 재시작한다" }
+      ],
+      answer: 2,
+      why: "이름 끝의 <code>-cp1</code> 과 <code>ownerReferences.kind: Node</code> 가 <b>mirror pod</b> 의 표식입니다. kubelet 이 <code>/var/lib/kubelet/config.yaml</code> 의 <code>staticPodPath</code>(기본 <code>/etc/kubernetes/manifests</code>)를 감시하며 매니페스트로 컨테이너를 띄우고, 그 내용을 API 서버에 read-only 로 등록합니다. 따라서 <b>API 서버에서 지우면 kubelet 이 곧바로 다시 만들고</b>, <code>kubectl edit</code> 은 <code>mirror pods cannot be modified</code> 로 거부됩니다. 옵션 변경은 <b>매니페스트 파일</b>을 고치는 일이며, kubelet 은 <code>fileCheckFrequency</code>(기본 20초)마다 디렉터리를 다시 읽으므로 <b>저장 직후 안 바뀌는 것이 정상</b>입니다. Deployment 는 관계없고(정적 파드는 컨트롤러가 아니라 kubelet 이 만듭니다), <code>ownerReferences</code> 를 떼어도 kubelet 은 파일을 보고 계속 관리하며, etcd 에서 지우는 것은 <b>mirror pod 기록만 지우는 것</b>이라 파일이 있는 한 같은 결과입니다.",
+      whyCode: `# 정적 파드인지 확인 — ownerReferences 가 Node
+kubectl -n kube-system get pod -o wide | grep -E 'apiserver|etcd|scheduler|controller-manager'
+kubectl -n kube-system get pod kube-scheduler-cp1 -o jsonpath='{.metadata.ownerReferences[0].kind}{"\\n"}'
+
+# 파일이 진짜 원본이다 — 백업하고 고친다
+sudo cp /etc/kubernetes/manifests/kube-scheduler.yaml /root/kube-scheduler.yaml.bak
+sudo vi /etc/kubernetes/manifests/kube-scheduler.yaml
+
+# 약 20초 안에 재생성된다 (UID 가 바뀐다)
+watch -n 2 'kubectl -n kube-system get pod kube-scheduler-cp1 -o custom-columns=NAME:.metadata.name,AGE:.metadata.creationTimestamp,UID:.metadata.uid'
+
+# 파일을 깨뜨렸다면 파드가 사라진다 — 노드에서 확인
+sudo ls -l /etc/kubernetes/manifests/
+sudo crictl ps -a | grep scheduler
+journalctl -u kubelet -n 30 --no-pager | grep -iE 'manifest|static'`
+    },
+    {
+      n: 3,
+      tag: "kubelet · CRI 소켓",
+      q: "kubeadm 업그레이드 후 `worker-2` 가 `NotReady` 다. containerd 는 실행 중이고 소켓도 존재한다. 원인과 조치로 가장 정확한 것은?",
+      code: `$ kubectl describe node worker-2 | sed -n '/Conditions:/,/Addresses:/p'
+  Type             Status  LastHeartbeatTime        Reason
+  Ready            Unknown Fri, 04 Dec 2026 07:21:35  NodeStatusUnknown
+    Message: Kubelet stopped posting node status.
+
+$ ssh worker-2 'systemctl is-active containerd; ls -l /run/containerd/containerd.sock'
+active
+srw-rw---- 1 root root 0 Dec  4 07:20 /run/containerd/containerd.sock
+
+$ ssh worker-2 'journalctl -u kubelet -n 3 --no-pager'
+kubelet[3110]: E1204 07:21:09.884 3110 kubelet.go:1467] "Failed to get runtime"
+  err="validate service connection: CRI v1 runtime API is not implemented
+  for endpoint \\"unix:///var/run/dockershim.sock\\": rpc error: code = Unimplemented"
+
+$ ssh worker-2 'grep -n containerRuntimeEndpoint /var/lib/kubelet/config.yaml; cat /var/lib/kubelet/kubeadm-flags.env'
+containerRuntimeEndpoint: unix:///var/run/dockershim.sock
+KUBELET_KUBEADM_ARGS="--container-runtime-endpoint=unix:///var/run/dockershim.sock"`,
+      opts: [
+        { t: "containerd 가 죽은 것이다 — `systemctl restart containerd` 후 kubelet 을 재시작하면 소켓이 다시 만들어진다" },
+        { t: "dockershim 이 필요하다 — kubelet 실행 인자에 `--allow-privileged=true` 를 추가하고 재시작한다" },
+        { t: "`/run` 이 tmpfs 라 소켓 파일이 사라진 것이다 — `mknod` 로 `containerd.sock` 을 직접 만들어 준다" },
+        { t: "kubelet 이 제거된 dockershim 소켓을 아직 보고 있다 — `config.yaml` 의 `containerRuntimeEndpoint` 와 `kubeadm-flags.env` 의 `--container-runtime-endpoint` 를 `unix:///run/containerd/containerd.sock` 로 맞추고 `systemctl daemon-reload && systemctl restart kubelet`" }
+      ],
+      answer: 3,
+      why: "메시지가 원인을 그대로 말합니다 — kubelet 이 <b><code>unix:///var/run/dockershim.sock</code></b> 에 CRI v1 API 를 요청했고 <b><code>Unimplemented</code></b> 를 받았습니다. containerd 는 <code>active</code> 이고 <code>/run/containerd/containerd.sock</code> 도 정상이므로 런타임 장애가 아니라 <b>kubelet 의 연결 대상이 틀린 것</b>입니다(kubeadm 업그레이드·노드 이미지 교체에서 남은 설정). kubelet 은 <b><code>config.yaml</code> 의 <code>containerRuntimeEndpoint</code></b> 와 <b><code>/var/lib/kubelet/kubeadm-flags.env</code> 의 <code>--container-runtime-endpoint</code></b> 두 곳을 읽으므로 <b>둘 다</b> 고쳐야 하고, 플래그 파일은 systemd 가 읽으므로 <code>daemon-reload</code> 가 필요합니다. containerd 재시작은 이미 정상인 서비스를 건드리는 것이고, <code>--allow-privileged</code> 는 무관하며, 소켓 파일은 이미 존재합니다. <code>crictl</code> 도 <code>/etc/crictl.yaml</code> 의 <code>runtime-endpoint</code> 가 어긋나면 같은 오류를 냅니다.",
+      whyCode: `# 두 곳을 모두 확인한다 — 둘 다 dockershim 을 보고 있다
+grep -n 'containerRuntimeEndpoint' /var/lib/kubelet/config.yaml
+cat /var/lib/kubelet/kubeadm-flags.env
+
+# 런타임 자체는 정상인지 (kubelet 과 별개로 확인)
+sudo crictl -r unix:///run/containerd/containerd.sock info
+sudo crictl -r unix:///run/containerd/containerd.sock ps | head
+
+# 설정을 containerd 소켓으로 바꾼다
+sudo sed -i 's#unix:///var/run/dockershim.sock#unix:///run/containerd/containerd.sock#' /var/lib/kubelet/config.yaml
+sudo sed -i 's#unix:///var/run/dockershim.sock#unix:///run/containerd/containerd.sock#' /var/lib/kubelet/kubeadm-flags.env
+sudo systemctl daemon-reload
+sudo systemctl restart kubelet
+kubectl get nodes -w
+
+# crictl 도 같은 엔드포인트를 쓰게
+sudo crictl config --set runtime-endpoint=unix:///run/containerd/containerd.sock`
+    },
+    {
+      n: 4,
+      tag: "etcd · quorum",
+      q: "3멤버 etcd 클러스터에서 control plane 2대가 재부팅 후 돌아오지 않았다. `kubectl` 이 아래처럼 실패할 때, 원인과 가장 정확한 조치 순서는?",
+      code: `$ kubectl get nodes
+E1204 07:31:02.551 client.go:141] etcdserver: request timed out
+Unable to connect to the server: etcdserver: request timed out
+
+# cp1 에서 (노드 안에서 직접)
+$ sudo crictl ps -a | grep -E 'etcd|kube-apiserver'
+(출력 없음)
+
+$ sudo etcdctl --endpoints=https://10.0.0.11:2379,https://10.0.0.12:2379,https://10.0.0.13:2379 \\
+  --cacert=/etc/kubernetes/pki/etcd/ca.crt \\
+  --cert=/etc/kubernetes/pki/etcd/server.crt \\
+  --key=/etc/kubernetes/pki/etcd/server.key endpoint health
+https://10.0.0.11:2379 is healthy: successfully committed proposal: took = 8.1ms
+https://10.0.0.12:2379 is unhealthy: failed to commit proposal: context deadline exceeded
+https://10.0.0.13:2379 is unhealthy: failed to commit proposal: context deadline exceeded
+Error: unhealthy cluster
+
+$ sudo etcdctl ... member list -w table
++------------------+---------+-------+------------------------+------------+
+|        ID        | STATUS  | NAME  |       PEER ADDRS       | IS LEARNER |
+| 8f2b6c1d9a4e3570 | started | etcd1 | https://10.0.0.11:2380 |    false   |`,
+      opts: [
+        { t: "살아 있는 `etcd1` 에서 `etcdctl member remove` 로 꺼진 멤버 2개를 지워 **단일 멤버 클러스터**로 만들면 quorum 이 1이 되어 즉시 복구된다" },
+        { t: "3멤버 중 2대가 내려가 **정족수(과반 2)** 를 잃어 읽기·쓰기가 모두 실패한다 — 꺼진 두 노드의 kubelet·etcd 정적 파드를 먼저 살려 2/3 을 되찾고, 영구 폐기할 멤버가 있으면 **정족수가 복구된 뒤** `member remove` 후 `member add` 로 새 멤버를 붙인다" },
+        { t: "etcd 데이터가 손상된 것이다 — 즉시 `etcdctl snapshot restore` 로 `etcd1` 에 되돌리면 나머지 멤버 없이도 정상 동작한다" },
+        { t: "kube-apiserver 인증서가 만료된 것이다 — `kubeadm certs renew all` 후 apiserver 를 재시작하면 etcd 오류도 해결된다" }
+      ],
+      answer: 1,
+      why: "<code>endpoint health</code> 가 3대 중 <b>1대만 healthy</b> 입니다. 3멤버의 정족수는 <b>⌊3/2⌋+1 = 2</b> 이므로 quorum 상실 → 모든 쓰기·읽기가 <code>context deadline exceeded</code>, apiserver 도 같은 오류로 <code>etcdserver: request timed out</code> 을 냅니다. 정답은 <b>과반을 먼저 되찾는 것</b>입니다. <code>member remove</code>·<code>member add</code>·<code>snapshot save</code> 는 <b>모두 클러스터 쓰기</b>라 quorum 없이는 실행되지 않습니다(<code>etcdserver: no leader</code> 등으로 실패). <code>snapshot restore</code> 는 <b>새 클러스터 ID</b> 를 만드는 파괴적 최후 수단이라, 살릴 수 있는 멤버가 있는데 하면 데이터를 잃습니다. 인증서 만료였다면 메시지가 <code>x509: certificate has expired</code> 로 나오고 <code>endpoint health</code> 가 <b>전부</b> 실패하지는 않습니다. 멤버를 지운 뒤에는 남은 것이 1대라 <code>member add --peer-urls=...</code> 로 새 노드를 <b>learner</b> 로 붙여 다시 3대로 만드는 것이 다음 단계입니다.",
+      whyCode: `# 1) quorum 상태 — leader·term·DB size 를 한 번에
+sudo etcdctl $E endpoint status --write-out=table
+sudo etcdctl $E endpoint health --cluster
+
+# 2) 살릴 수 있는 멤버를 먼저 살린다 (노드별로)
+ssh cp2 'sudo systemctl status kubelet --no-pager; sudo crictl ps -a | grep etcd'
+ssh cp2 'sudo systemctl restart kubelet'      # etcd static pod 가 다시 뜬다
+ssh cp3 'sudo systemctl restart kubelet'
+sudo etcdctl $E endpoint health               # 2/3 이상 healthy 확인
+
+# 3) 정족수가 살아난 뒤에만 멤버십 변경이 가능하다
+sudo etcdctl $E member list -w table
+sudo etcdctl $E member remove <dead-member-id>
+sudo etcdctl $E member add etcd3 --peer-urls=https://10.0.0.14:2380
+
+# 4) snapshot restore 는 새 클러스터를 만드는 최후 수단 (기존 클러스터 위에서 하지 않는다)
+sudo etcdctl $E snapshot save /root/etcd-$(date +%F).db
+sudo etcdctl snapshot status /root/etcd-$(date +%F).db -w table`
+    },
+    {
+      n: 5,
+      tag: "OOMKilled vs Evicted",
+      q: "같은 노드의 두 파드가 서로 다른 이유로 종료돼 있다. 원인과 조치로 가장 정확한 것은?",
+      code: `$ kubectl get pod -n shop
+NAME    READY   STATUS    RESTARTS      AGE
+api-0   0/1     Evicted   0             22m
+web-0   0/1     Running   7 (2m ago)    3h
+
+$ kubectl describe pod api-0 -n shop | grep -E '^(Status|Reason):|Message:'
+Status:   Failed
+Reason:   Evicted
+Message:  The node was low on resource: ephemeral-storage.
+          Threshold quantity: 2Gi, available: 812Mi.
+          Container api was using 5124Mi, request is 0.
+
+$ kubectl get pod api-0 -n shop -o jsonpath='{.spec.containers[0].resources}{"\\n"}'
+{"limits":{"memory":"1Gi"},"requests":{"memory":"512Mi"}}
+
+$ kubectl get pod web-0 -n shop -o jsonpath='{.status.containerStatuses[0].lastState.terminated.reason} {.status.containerStatuses[0].lastState.terminated.exitCode}{"\\n"}'
+{"reason":"OOMKilled","exitCode":137}
+
+$ kubectl get pod web-0 -n shop -o jsonpath='{.spec.containers[0].resources}{"\\n"}'
+{"limits":{"memory":"256Mi"},"requests":{"memory":"256Mi"}}`,
+      opts: [
+        { t: "`api-0` 는 kubelet 이 **노드 압박**(`ephemeral-storage` 임계값 아래)으로 파드 전체를 축출한 것이고 `requests` 가 0 이라 축출 순위에서 가장 먼저 대상이 됐다 — 노드 디스크 정리와 `ephemeral-storage` requests/limits 설정이 조치다. `web-0` 는 컨테이너 메모리 limit(256Mi) 초과로 커널이 `SIGKILL` 해 **OOMKilled(137)** 이 된 것 — limit·실사용량 조정이 조치다" },
+        { t: "둘 다 노드 메모리 부족 때문이다 — 노드 메모리를 늘리면 두 파드 모두 해결된다" },
+        { t: "`Evicted` 는 `OOMKilled` 의 다른 이름이다 — 두 파드 모두 `limits.memory` 를 올리면 된다" },
+        { t: "`web-0` 는 liveness probe 실패로 죽은 것이다 — `RESTARTS 7` 이 그 증거이고 `exitCode 137` 은 probe 실패의 기본 코드다" }
+      ],
+      answer: 0,
+      why: "두 파드의 <b>종료 주체가 다릅니다</b>. <code>api-0</code> 은 <code>status.phase: Failed</code>·<code>status.reason: Evicted</code> 이고 메시지가 <b><code>ephemeral-storage</code> 임계값(2Gi) 아래로 떨어졌고 해당 컨테이너가 5Gi 를 쓰는데 request 는 0</b> 이라고 직접 말합니다. kubelet eviction manager 가 <b>노드 보호를 위해 파드 전체를 종료</b>한 것이고, <code>requests.ephemeral-storage</code> 가 0 이면 축출 순위에서 최하위라 가장 먼저 선택됩니다. <code>web-0</code> 는 <code>lastState.terminated.reason: OOMKilled</code>·<code>exitCode 137</code> 에 <code>limits.memory: 256Mi</code> — <b>cgroup 메모리 limit 을 넘겨 커널이 SIGKILL(128+9=137)</b> 한 것으로, 재시작 카운트가 늘어납니다. 노드 메모리를 늘리는 것은 <code>ephemeral-storage</code>(디스크) 축출을 막지 못하고, 두 사유는 원인·단위·조치가 모두 다릅니다. liveness 실패라면 <code>lastState.reason</code> 은 <code>Error</code> 이고 이벤트에 <code>Liveness probe failed</code> 가 남습니다.",
+      whyCode: `# 1) 축출인지 OOM 인지 — phase/reason 과 lastState 를 나란히
+kubectl get pod api-0 -n shop -o jsonpath='{.status.phase} {.status.reason}{"\\n"}'
+kubectl get pod web-0 -n shop -o jsonpath='{.status.containerStatuses[0].lastState.terminated}{"\\n"}'
+
+# 2) 축출 사유와 노드 압박 상태
+kubectl get events -n shop --field-selector reason=Evicted --sort-by=.lastTimestamp | tail -5
+kubectl describe node worker-3 | sed -n '/Conditions:/,/Addresses:/p'
+df -h /var/lib/kubelet /var/lib/containerd
+
+# 3) QoS·사용량 (BestEffort → Burstable → Guaranteed 순으로 축출)
+kubectl get pod -n shop -o custom-columns=NAME:.metadata.name,QOS:.status.qosClass,REQ-EPH:.spec.containers[*].resources.requests.ephemeral-storage
+kubectl top pod -n shop --sort-by=memory
+
+# 4) 고친다 — ephemeral-storage 회계 + 메모리 limit 조정
+kubectl patch deploy api -n shop --type=merge -p \\
+ '{"spec":{"template":{"spec":{"containers":[{"name":"api","resources":{"requests":{"memory":"512Mi","ephemeral-storage":"1Gi"},"limits":{"memory":"1Gi","ephemeral-storage":"4Gi"}}}]}}}}'
+sudo crictl rmi --prune
+kubectl rollout status deploy/api -n shop`
+    }
+  ];
+
+  var LETTER = ["A", "B", "C", "D", "E"];
+  var queue = [];
+  var idx = 0;
+  var picks = {};
+
+  var el = {
+    quizCard: document.getElementById("quizCard"),
+    qCount: document.getElementById("qCount"),
+    qTag: document.getElementById("qTag"),
+    bar: document.getElementById("bar"),
+    qText: document.getElementById("qText"),
+    qCodeWrap: document.getElementById("qCodeWrap"),
+    opts: document.getElementById("opts"),
+    explainWrap: document.getElementById("explainWrap"),
+    footWrap: document.getElementById("footWrap"),
+    nextBtn: document.getElementById("nextBtn"),
+    result: document.getElementById("result"),
+    ring: document.getElementById("ring"),
+    scoreNum: document.getElementById("scoreNum"),
+    scoreOf: document.getElementById("scoreOf"),
+    resTitle: document.getElementById("resTitle"),
+    resSub: document.getElementById("resSub"),
+    tRight: document.getElementById("tRight"),
+    tWrong: document.getElementById("tWrong"),
+    tScore: document.getElementById("tScore"),
+    revList: document.getElementById("revList"),
+    retryWrong: document.getElementById("retryWrong"),
+    retryAll: document.getElementById("retryAll"),
+    toggleAll: document.getElementById("toggleAll")
+  };
+
+  var allShown = false;
+
+  function esc(s) {
+    return String(s).replace(/[&<>"']/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+    });
+  }
+
+  function md(s) {
+    var out = esc(s);
+    out = out.replace(/&lt;b&gt;/g, "<b>").replace(/&lt;\/b&gt;/g, "</b>");
+    out = out.replace(/&lt;code&gt;/g, "<code>").replace(/&lt;\/code&gt;/g, "</code>");
+    out = out.replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>");
+    return out.replace(/`([^`]+)`/g, function (m, code) {
+      return "<code>" + code + "</code>";
+    });
+  }
+
+  function byId(n) {
+    for (var i = 0; i < QS.length; i++) { if (QS[i].n === n) { return QS[i]; } }
+    return null;
+  }
+
+  function start(ids) {
+    queue = ids.slice();
+    idx = 0;
+    picks = {};
+    allShown = false;
+    if (el.toggleAll) { el.toggleAll.textContent = "전체 해설 보기"; }
+    el.result.hidden = true;
+    el.quizCard.hidden = false;
+    render();
+    el.quizCard.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
+  function render() {
+    var q = byId(queue[idx]);
+    var picked = picks[q.n];
+    var answered = typeof picked === "number";
+
+    el.qCount.textContent = (idx + 1) + " / " + queue.length;
+    el.qTag.textContent = q.tag + " · Q" + q.n;
+    el.bar.style.width = (((idx + 1) / queue.length) * 100) + "%";
+    el.qText.innerHTML = md(q.q);
+    el.qCodeWrap.innerHTML = q.code ? "<pre><code>" + esc(q.code) + "</code></pre>" : "";
+
+    var html = "";
+    for (var i = 0; i < q.opts.length; i++) {
+      html += "<button class=\"opt\" type=\"button\" data-i=\"" + i + "\">" +
+        "<span class=\"k\">" + LETTER[i] + "</span>" +
+        "<span class=\"txt\">" + md(q.opts[i].t) + "</span>" +
+        "<span class=\"mk\"></span></button>";
+    }
+    el.opts.innerHTML = html;
+    el.opts.className = "opts";
+
+    if (answered) {
+      paint(q, picked);
+    } else {
+      el.explainWrap.innerHTML = "";
+      el.footWrap.hidden = true;
+    }
+  }
+
+  function paint(q, picked) {
+    var nodes = el.opts.querySelectorAll(".opt");
+    for (var i = 0; i < nodes.length; i++) {
+      var b = nodes[i];
+      b.classList.remove("correct", "wrong", "dim");
+      var mk = b.querySelector(".mk");
+      if (i === q.answer) {
+        b.classList.add("correct");
+        if (mk) { mk.textContent = "✓"; }
+      } else if (i === picked) {
+        b.classList.add("wrong");
+        if (mk) { mk.textContent = "✕"; }
+      } else {
+        b.classList.add("dim");
+      }
+    }
+    el.opts.classList.add("locked");
+
+    var ok = picked === q.answer;
+    var ex = "<div class=\"explain\">" +
+      "<div class=\"verdict " + (ok ? "ok" : "no") + "\">" +
+      (ok ? "✓ 정답입니다" : "✕ 오답 — 정답은 " + LETTER[q.answer]) +
+      "</div>" +
+      "<p>" + md(q.why) + "</p>";
+    if (q.whyCode) {
+      ex += "<div class=\"lbl\">명령 흐름</div><pre><code>" + esc(q.whyCode) + "</code></pre>";
+    }
+    ex += "</div>";
+    el.explainWrap.innerHTML = ex;
+
+    el.footWrap.hidden = false;
+    el.nextBtn.textContent = (idx + 1 < queue.length) ? "다음 문제 →" : "결과 보기 →";
+  }
+
+  el.opts.addEventListener("click", function (ev) {
+    var btn = ev.target.closest(".opt");
+    if (!btn) { return; }
+    var q = byId(queue[idx]);
+    if (typeof picks[q.n] === "number") { return; }
+    var i = parseInt(btn.getAttribute("data-i"), 10);
+    picks[q.n] = i;
+    paint(q, i);
+    setTimeout(function () {
+      if (el.footWrap.hidden) { return; }
+      el.footWrap.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    }, 90);
+  });
+
+  el.nextBtn.addEventListener("click", function () {
+    if (idx + 1 < queue.length) {
+      idx += 1;
+      render();
+      el.quizCard.scrollIntoView({ behavior: "smooth", block: "start" });
+    } else {
+      showResult();
+    }
+  });
+
+  function showResult() {
+    var total = queue.length;
+    var right = 0;
+    for (var i = 0; i < queue.length; i++) {
+      var q = byId(queue[i]);
+      if (picks[q.n] === q.answer) { right += 1; }
+    }
+    var wrong = total - right;
+    var score = Math.round((right / total) * 100);
+
+    el.quizCard.hidden = true;
+    el.result.hidden = false;
+
+    el.scoreNum.textContent = score;
+    el.scoreOf.textContent = right + " / " + total;
+    var deg = (score / 100) * 360;
+    var color = score >= 80 ? "#39d3a2" : (score >= 60 ? "#ffc457" : "#ff6b6b");
+    el.scoreNum.style.color = color;
+    el.ring.style.background = "conic-gradient(" + color + " 0deg, " + color + " " + deg + "deg, #1c2735 " + deg + "deg)";
+
+    el.tRight.textContent = String(right);
+    el.tWrong.textContent = String(wrong);
+    el.tScore.textContent = score + "점";
+
+    if (score === 100) {
+      el.resTitle.textContent = "만점입니다 🎯";
+      el.resSub.textContent = "Troubleshooting 30% 영역이 정리됐습니다. kubelet 로그 한 줄로 원인을 가르는 습관, static Pod 는 파일을 고치는 것, quorum 을 먼저 되찾는 순서, OOMKilled 와 Evicted 의 구분 — 네 가지가 실기에서 시간을 살립니다.";
+    } else if (score >= 80) {
+      el.resTitle.textContent = "합격선 통과 (" + score + "점)";
+      el.resSub.textContent = "CKA 합격선 66%를 넘었습니다. 틀린 " + wrong + "문항의 판단 기준 한 줄(cgroupDriver / staticPodPath / containerRuntimeEndpoint / quorum / status.reason)만 다시 확인하면 충분합니다.";
+    } else if (score >= 60) {
+      el.resTitle.textContent = "조금만 더 (" + score + "점)";
+      el.resSub.textContent = "합격선 66% 근처입니다. 오답 " + wrong + "문항이 어느 증상에서 갈렸는지 이론에서 찾아보고, 오답만 다시 풀어 보세요.";
+    } else {
+      el.resTitle.textContent = "다시 한 번 (" + score + "점)";
+      el.resSub.textContent = "이론 1(kubelet 기동 실패 메시지)과 4(etcd quorum)를 먼저 펼쳐 보고 오답만 다시 풀어 보세요. 이 두 곳이 30% 영역의 절반입니다.";
+    }
+
+    var html = "";
+    for (var j = 0; j < queue.length; j++) {
+      var qq = byId(queue[j]);
+      var p = picks[qq.n];
+      var good = p === qq.answer;
+      html += "<div class=\"rev " + (good ? "ok" : "no") + "\">" +
+        "<div class=\"rev-top\">" +
+        "<span class=\"rev-no\">Q" + qq.n + "</span>" +
+        "<span class=\"" + (good ? "mark-ok" : "mark-no") + "\">" + (good ? "정답" : "오답") + "</span>" +
+        "</div>" +
+        "<p class=\"rev-q\">" + md(qq.q) + "</p>" +
+        "<p class=\"rev-ans\">내 답 <b>" + (typeof p === "number" ? LETTER[p] : "-") + "</b> · 정답 <b>" + LETTER[qq.answer] + "</b></p>" +
+        "<div class=\"rev-why\"" + (good ? " hidden" : "") + "><span class=\"lbl\">" + (good ? "해설" : "오답 풀이") + "</span>" + md(qq.why) + "</div>" +
+        "</div>";
+    }
+    el.revList.innerHTML = html;
+
+    el.retryWrong.style.display = wrong > 0 ? "" : "none";
+    el.retryWrong.textContent = "오답만 다시 풀기 (" + wrong + "문항)";
+    el.toggleAll.textContent = "전체 해설 보기";
+    el.toggleAll.style.display = "";
+    allShown = false;
+
+    el.result.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
+  el.toggleAll.addEventListener("click", function () {
+    allShown = !allShown;
+    var boxes = el.revList.querySelectorAll(".rev-why");
+    for (var i = 0; i < boxes.length; i++) {
+      boxes[i].hidden = !allShown;
+    }
+    el.toggleAll.textContent = allShown ? "전체 해설 접기" : "전체 해설 보기";
+  });
+
+  el.retryWrong.addEventListener("click", function () {
+    var ids = [];
+    for (var i = 0; i < queue.length; i++) {
+      var q = byId(queue[i]);
+      if (picks[q.n] !== q.answer) { ids.push(q.n); }
+    }
+    if (!ids.length) { return; }
+    start(ids);
+  });
+
+  el.retryAll.addEventListener("click", function () {
+    var ids = [];
+    for (var i = 0; i < QS.length; i++) { ids.push(QS[i].n); }
+    start(ids);
+  });
+
+  // 시작
+  var all = [];
+  for (var i = 0; i < QS.length; i++) { all.push(QS[i].n); }
+  start(all);
+})();
+</script>
+</body>
+</html>
