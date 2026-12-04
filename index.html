@@ -152,37 +152,46 @@
         <p>매일 아침 10분 · 5문항</p>
       </div>
     </div>
-    <div class="streak">Day 16</div>
+    <div class="streak">Day 17</div>
   </header>
 
   <!-- 오늘의 퀴즈 -->
   <section class="today">
-    <div class="kicker"><span class="dot"></span>오늘의 퀴즈 · 2026-12-04 (금)</div>
-    <h2>Troubleshooting 실전 심화<br>kubelet · Static Pod · Control Plane · 파드 종료 사유</h2>
-    <p class="sub">CKA 출제 비중 30% — <code>journalctl -u kubelet</code> 한 줄로 원인을 가르는 법(cgroup 드라이버 불일치·<code>config.yaml</code> 오류·아직 dockershim 소켓을 보는 <code>containerRuntimeEndpoint</code>·켜진 swap), <code>/etc/kubernetes/manifests</code> 의 <b>static Pod(mirror pod)</b> 는 API 서버에서 지워도 되살아난다는 점, 3멤버 etcd 에서 <b>2대가 내려가면 정족수 상실</b>이라 <code>etcdserver: request timed out</code> 이 뜨고 <code>member remove</code> 조차 안 된다는 점, 마지막으로 <code>OOMKilled(137)</code> 와 <code>Evicted</code>·<code>ephemeral-storage</code> 를 5문항으로 점검합니다.</p>
+    <div class="kicker"><span class="dot"></span>오늘의 퀴즈 · 2026-12-05 (토)</div>
+    <h2>Cluster Architecture 심화<br>API 요청 흐름 · RBAC/ServiceAccount · kubeconfig/CSR · kubeadm 조인 · etcd 복구</h2>
+    <p class="sub">CKA 출제 비중 25% — <code>kubectl apply</code> 한 번이 통과하는 문(<b>401 인증 → 403 인가 → Mutating → 스키마 → Validating 어드미션</b>)을 문구로 가르고, 같은 403 이라도 <code>violates PodSecurity</code> 는 RBAC 이 아니라는 점, <b>ClusterRole + RoleBinding</b> 으로 네임스페이스만 좁히는 패턴과 <code>pods/log</code>·<code>nonResourceURLs</code> 함정, <code>CN=user/O=group</code> CSR 승인으로 kubeconfig 만드는 절차, <b>토큰 24h·certificate-key 2h</b> 로 갈리는 <code>kubeadm join</code>, 마지막으로 복구는 됐는데 데이터가 빈 <code>data-dir</code>/<code>hostPath</code> 불일치를 5문항으로 점검합니다.</p>
     <div class="chips">
       <span class="chip">5문항</span>
       <span class="chip">약 10분</span>
       <span class="chip">이론 요약 포함</span>
       <span class="chip">오답만 다시 풀기 · 전체 해설</span>
     </div>
-    <a class="go" href="./2026-12-04.html">Day 16 퀴즈 시작 <span class="arrow">→</span></a>
+    <a class="go" href="./2026-12-05.html">Day 17 퀴즈 시작 <span class="arrow">→</span></a>
   </section>
 
   <!-- 회차 목록 -->
   <section class="sec">
     <div class="sec-head">
       <h3>회차별 학습</h3>
-      <span>16 / 30 회차 공개</span>
+      <span>17 / 30 회차 공개</span>
     </div>
     <div class="list">
-      <a class="row active" href="./2026-12-04.html">
+      <a class="row active" href="./2026-12-05.html">
+        <div class="day">17</div>
+        <div class="body">
+          <p class="title">Cluster Architecture 심화 — API 서버 요청 흐름(Authentication→Authorization→Admission) · RBAC/ServiceAccount · kubeconfig &amp; CSR · kubeadm 조인·인증서 · etcd 스냅샷 복구</p>
+          <div class="date">2026-12-05 · 5문항 · 25% 영역</div>
+        </div>
+        <span class="tag">오늘</span>
+      </a>
+
+      <a class="row done" href="./2026-12-04.html">
         <div class="day">16</div>
         <div class="body">
           <p class="title">Troubleshooting 실전 심화 — kubelet 기동 실패(cgroup·config.yaml·CRI 소켓·swap) · Static Pod/mirror pod · Node NotReady · etcd quorum·인증서 · OOMKilled 137 vs Evicted</p>
           <div class="date">2026-12-04 · 5문항 · 30% 영역</div>
         </div>
-        <span class="tag">오늘</span>
+        <span class="tag">지난 회차</span>
       </a>
 
       <a class="row done" href="./2026-12-03.html">
@@ -321,10 +330,10 @@
       </a>
 
       <div class="row locked">
-        <div class="day">17</div>
+        <div class="day">18</div>
         <div class="body">
           <p class="title">다음 회차 — 커리큘럼 순환에 따라 준비 중</p>
-          <div class="date">2026-12-05 · 준비 중</div>
+          <div class="date">2026-12-06 · 준비 중</div>
         </div>
         <span class="tag">예정</span>
       </div>
