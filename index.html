@@ -152,37 +152,46 @@
         <p>매일 아침 10분 · 5문항</p>
       </div>
     </div>
-    <div class="streak">Day 18</div>
+    <div class="streak">Day 19</div>
   </header>
 
   <!-- 오늘의 퀴즈 -->
   <section class="today">
-    <div class="kicker"><span class="dot"></span>오늘의 퀴즈 · 2026-12-06 (일)</div>
-    <h2>Services &amp; Networking 심화<br>NetworkPolicy AND/OR · Service/EndpointSlice · kube-proxy · Ingress/Gateway · CoreDNS</h2>
-    <p class="sub">CKA 출제 비중 20% — 연결은 되어 있는데 왜 안 되나. <code>from</code> 배열의 <b>한 아이템은 AND, 여러 아이템은 OR</b> 이라는 괄호 규칙과 <code>podSelector: {}</code> 함정, egress 에서 <code>UDP 53</code> 만 열면 큰 응답이 TCP 로 재시도하다 막히는 <b>DNS 함정</b>, <code>targetPort</code> 이름이 <b>EndpointSlice 에 숫자로 굳는</b> 원리와 <code>ready/serving/terminating</code>, <code>KUBE-SERVICES → KUBE-SVC-* → KUBE-SEP-*</code> 3단 추적과 <b>더미</b> <code>kube-ipvs0</code>·conntrack 스테일, Ingress <code>pathType</code>·<code>rewrite-target</code> 캡처 그룹과 Gateway 의 <code>Accepted</code> vs <code>ResolvedRefs</code>, 마지막으로 <code>ndots:5</code> 와 <b>hostNetwork 파드에서 ClusterFirst 가 Default 로 낮아지는</b> 함정을 5문항으로 가릅니다.</p>
+    <div class="kicker"><span class="dot"></span>오늘의 퀴즈 · 2026-12-07 (월)</div>
+    <h2>Troubleshooting 심화<br>CrashLoop/ImagePull/CreateContainerConfig · Probe 3종 · Service 503 4단 · Pending·FailedMount · kubectl debug</h2>
+    <p class="sub">CKA 출제 비중 30% — 같은 빨간불이어도 원인 계층이 다릅니다. <code>CreateContainerConfigError</code> 는 <b>컨테이너 생성 전</b> 스펙 해석 실패라 로그가 없고, <code>CrashLoopBackOff</code> 는 exit code 가 범인을 지목하며, <code>ImagePullBackOff</code> 는 pull 문구가 태그·인증·DNS 를 갈라 줍니다. <b>liveness 실패는 재시작</b>·<b>readiness 실패는 엔드포인트 제외</b>·<b>startup 은 유예</b> 라는 3분법, <code>endpointslice</code> → 셀렉터 → <code>targetPort</code>/<code>127.0.0.1</code> 바인딩 → NetworkPolicy/CoreDNS 의 <b>4단</b>, <code>FailedScheduling</code> 을 <b>사유 목록</b>으로 읽기와 <code>FailedMount</code>·<code>WaitForFirstConsumer</code>, 마지막으로 distroless 에서 <code>kubectl debug --target</code> 으로 <b>프로세스 네임스페이스를 빌려</b> 보는 법까지 5문항으로 가릅니다.</p>
     <div class="chips">
       <span class="chip">5문항</span>
       <span class="chip">약 10분</span>
       <span class="chip">이론 요약 포함</span>
       <span class="chip">오답만 다시 풀기 · 전체 해설</span>
     </div>
-    <a class="go" href="./2026-12-06.html">Day 18 퀴즈 시작 <span class="arrow">→</span></a>
+    <a class="go" href="./2026-12-07.html">Day 19 퀴즈 시작 <span class="arrow">→</span></a>
   </section>
 
   <!-- 회차 목록 -->
   <section class="sec">
     <div class="sec-head">
       <h3>회차별 학습</h3>
-      <span>18 / 30 회차 공개</span>
+      <span>19 / 30 회차 공개</span>
     </div>
     <div class="list">
-      <a class="row active" href="./2026-12-06.html">
+      <a class="row active" href="./2026-12-07.html">
+        <div class="day">19</div>
+        <div class="body">
+          <p class="title">Troubleshooting 심화 — CrashLoopBackOff/ImagePullBackOff/CreateContainerConfigError · Probe liveness/readiness/startup · Service 503 4단 진단 · Pending·FailedScheduling·FailedMount · kubectl debug ephemeral</p>
+          <div class="date">2026-12-07 · 5문항 · 30% 영역</div>
+        </div>
+        <span class="tag">오늘</span>
+      </a>
+
+      <a class="row done" href="./2026-12-06.html">
         <div class="day">18</div>
         <div class="body">
           <p class="title">Services &amp; Networking 심화 — NetworkPolicy AND/OR·DNS egress · Service targetPort/EndpointSlice · kube-proxy iptables/IPVS·conntrack · Ingress pathType/rewrite·Gateway API · CoreDNS ndots/dnsPolicy</p>
           <div class="date">2026-12-06 · 5문항 · 20% 영역</div>
         </div>
-        <span class="tag">오늘</span>
+        <span class="tag">지난 회차</span>
       </a>
 
       <a class="row done" href="./2026-12-05.html">
@@ -339,10 +348,10 @@
       </a>
 
       <div class="row locked">
-        <div class="day">19</div>
+        <div class="day">20</div>
         <div class="body">
-          <p class="title">다음 회차 — 커리큘럼 순환에 따라 준비 중</p>
-          <div class="date">2026-12-07 · 준비 중</div>
+          <p class="title">다음 회차 — Cluster Architecture 심화 복습(예정) · 커리큘럼 순환에 따라 준비 중</p>
+          <div class="date">2026-12-08 · 준비 중</div>
         </div>
         <span class="tag">예정</span>
       </div>
