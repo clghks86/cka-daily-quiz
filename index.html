@@ -76,7 +76,7 @@
     color:var(--accent-2);
   }
   .kicker .dot{width:6px;height:6px;border-radius:50%;background:var(--accent-2);box-shadow:0 0 0 3px rgba(57,211,162,.18)}
-  .today h2{margin:10px 0 6px;font-size:22px;line-height:1.35;font-weight:750;letter-spacing:-.025em;position:relative}
+  .today h2{margin:10px 0 6px;font-size:22px;line-height:1.35;font-weight:750;letter-spacing:-.025em;position:relative;overflow-wrap:anywhere}
   .today .sub{margin:0;color:var(--muted);font-size:14px;position:relative}
   .chips{display:flex;flex-wrap:wrap;gap:7px;margin:15px 0 0;position:relative}
   .chip{font-size:12px;color:#c3d2e6;background:rgba(255,255,255,.055);border:1px solid var(--line);padding:5px 10px;border-radius:999px}
@@ -158,7 +158,7 @@
   <!-- 오늘의 퀴즈 -->
   <section class="today">
     <div class="kicker"><span class="dot"></span>오늘의 퀴즈 · 2026-12-07 (월)</div>
-    <h2>Troubleshooting 심화<br>CrashLoop/ImagePull/CreateContainerConfig · Probe 3종 · Service 503 4단 · Pending·FailedMount · kubectl debug</h2>
+    <h2>Troubleshooting 심화<br>Pod 상태 3종 · Probe · Service 503 · Pending · kubectl debug</h2>
     <p class="sub">CKA 출제 비중 30% — 같은 빨간불이어도 원인 계층이 다릅니다. <code>CreateContainerConfigError</code> 는 <b>컨테이너 생성 전</b> 스펙 해석 실패라 로그가 없고, <code>CrashLoopBackOff</code> 는 exit code 가 범인을 지목하며, <code>ImagePullBackOff</code> 는 pull 문구가 태그·인증·DNS 를 갈라 줍니다. <b>liveness 실패는 재시작</b>·<b>readiness 실패는 엔드포인트 제외</b>·<b>startup 은 유예</b> 라는 3분법, <code>endpointslice</code> → 셀렉터 → <code>targetPort</code>/<code>127.0.0.1</code> 바인딩 → NetworkPolicy/CoreDNS 의 <b>4단</b>, <code>FailedScheduling</code> 을 <b>사유 목록</b>으로 읽기와 <code>FailedMount</code>·<code>WaitForFirstConsumer</code>, 마지막으로 distroless 에서 <code>kubectl debug --target</code> 으로 <b>프로세스 네임스페이스를 빌려</b> 보는 법까지 5문항으로 가릅니다.</p>
     <div class="chips">
       <span class="chip">5문항</span>
