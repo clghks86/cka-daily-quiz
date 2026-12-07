@@ -152,37 +152,46 @@
         <p>매일 아침 10분 · 5문항</p>
       </div>
     </div>
-    <div class="streak">Day 19</div>
+    <div class="streak">Day 20</div>
   </header>
 
   <!-- 오늘의 퀴즈 -->
   <section class="today">
-    <div class="kicker"><span class="dot"></span>오늘의 퀴즈 · 2026-12-07 (월)</div>
-    <h2>Troubleshooting 심화<br>Pod 상태 3종 · Probe · Service 503 · Pending · kubectl debug</h2>
-    <p class="sub">CKA 출제 비중 30% — 같은 빨간불이어도 원인 계층이 다릅니다. <code>CreateContainerConfigError</code> 는 <b>컨테이너 생성 전</b> 스펙 해석 실패라 로그가 없고, <code>CrashLoopBackOff</code> 는 exit code 가 범인을 지목하며, <code>ImagePullBackOff</code> 는 pull 문구가 태그·인증·DNS 를 갈라 줍니다. <b>liveness 실패는 재시작</b>·<b>readiness 실패는 엔드포인트 제외</b>·<b>startup 은 유예</b> 라는 3분법, <code>endpointslice</code> → 셀렉터 → <code>targetPort</code>/<code>127.0.0.1</code> 바인딩 → NetworkPolicy/CoreDNS 의 <b>4단</b>, <code>FailedScheduling</code> 을 <b>사유 목록</b>으로 읽기와 <code>FailedMount</code>·<code>WaitForFirstConsumer</code>, 마지막으로 distroless 에서 <code>kubectl debug --target</code> 으로 <b>프로세스 네임스페이스를 빌려</b> 보는 법까지 5문항으로 가릅니다.</p>
+    <div class="kicker"><span class="dot"></span>오늘의 퀴즈 · 2026-12-08 (화)</div>
+    <h2>Workloads &amp; Scheduling 심화<br>affinity · 선점/PDB · DaemonSet · Job/CronJob · StatefulSet</h2>
+    <p class="sub">CKA 출제 비중 15% — <b>“왜 이 노드에 안 놓였나”</b> 를 조건별로 가르는 회차입니다. 스케줄러의 <b>Filter(탈락) → Score(순위) → Bind</b>, 자원·taint·affinity·PVC 중 어디서 걸렸는지 읽는 법, <code>nodeSelectorTerms</code>=<b>OR</b>·<code>matchExpressions</code>=<b>AND</b>, <code>required</code> 는 탈락·<code>preferred</code> 는 점수, <code>IgnoredDuringExecution</code> 이라 <b>실행 중엔 축출되지 않는다</b>는 점, <code>topologyKey</code> 하나로 <b>노드당 1개</b>↔<b>존당 1개</b> 가 갈리는 anti-affinity, <code>PriorityClass</code> 선점이 <b>PDB 를 best-effort 로만</b> 지키고 <code>nominatedNodeName</code> 이 배치 확정이 아니라는 것, <code>DaemonSet</code> 이 <b>자동으로 받는 toleration</b> 과 사용자 taint 의 차이, Job 의 <code>backoffLimit</code>·<code>activeDeadlineSeconds</code>, CronJob 의 <code>Forbid</code>·<code>startingDeadlineSeconds</code>, StatefulSet 의 <code>OrderedReady</code>·<code>volumeClaimTemplates</code> PVC 유지까지 5문항으로 정리했습니다.</p>
     <div class="chips">
       <span class="chip">5문항</span>
       <span class="chip">약 10분</span>
       <span class="chip">이론 요약 포함</span>
       <span class="chip">오답만 다시 풀기 · 전체 해설</span>
     </div>
-    <a class="go" href="./2026-12-07.html">Day 19 퀴즈 시작 <span class="arrow">→</span></a>
+    <a class="go" href="./2026-12-08.html">Day 20 퀴즈 시작 <span class="arrow">→</span></a>
   </section>
 
   <!-- 회차 목록 -->
   <section class="sec">
     <div class="sec-head">
       <h3>회차별 학습</h3>
-      <span>19 / 30 회차 공개</span>
+      <span>20 / 30 회차 공개</span>
     </div>
     <div class="list">
-      <a class="row active" href="./2026-12-07.html">
+      <a class="row active" href="./2026-12-08.html">
+        <div class="day">20</div>
+        <div class="body">
+          <p class="title">Workloads &amp; Scheduling 심화 — 스케줄러 Filter/Score·nodeAffinity(required/preferred) · podAntiAffinity topologyKey · PriorityClass 선점/PDB · DaemonSet toleration · Job/CronJob · StatefulSet 순서·PVC</p>
+          <div class="date">2026-12-08 · 5문항 · 15% 영역</div>
+        </div>
+        <span class="tag">오늘</span>
+      </a>
+
+      <a class="row done" href="./2026-12-07.html">
         <div class="day">19</div>
         <div class="body">
           <p class="title">Troubleshooting 심화 — CrashLoopBackOff/ImagePullBackOff/CreateContainerConfigError · Probe liveness/readiness/startup · Service 503 4단 진단 · Pending·FailedScheduling·FailedMount · kubectl debug ephemeral</p>
           <div class="date">2026-12-07 · 5문항 · 30% 영역</div>
         </div>
-        <span class="tag">오늘</span>
+        <span class="tag">지난 회차</span>
       </a>
 
       <a class="row done" href="./2026-12-06.html">
@@ -348,11 +357,13 @@
       </a>
 
       <div class="row locked">
-        <div class="day">20</div>
+        <div class="day">21</div>
         <div class="body">
           <p class="title">다음 회차 — Cluster Architecture 심화 복습(예정) · 커리큘럼 순환에 따라 준비 중</p>
-          <div class="date">2026-12-08 · 준비 중</div>
+          <div class="date">2026-12-09 · 준비 중</div>
         </div>
+        <span class="tag">예정</span>
+      </div>
         <span class="tag">예정</span>
       </div>
     </div>
