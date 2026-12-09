@@ -445,7 +445,7 @@ kubectl -n kube-system get pod -l component=kube-scheduler \
     </details>
 
     <details class="acc">
-      <summary><span class="num">5</span><span class="t">Service 전면 장애 — <b>파드 IP 는 되는데 ClusterIP 만</b> 안 되면 kube-proxy·<code>bridge-nf</code></span><span class="arrow">▾</span></summary>
+      <summary><span class="num">5</span><span class="t">Service 전면 장애 — <b>파드 IP 는 되는데 ClusterIP 만</b> 안 되면 어느 층을 보나</span><span class="arrow">▾</span></summary>
       <div class="acc-body">
         <p>“서비스가 전부 안 된다” 를 한 덩어리로 보면 못 풉니다. <b>이름 → ClusterIP → 파드 IP</b> 세 층으로 갈라 각각 시험하면 원인이 한 층에 남습니다.</p>
 
@@ -514,7 +514,7 @@ sudo journalctl -u containerd -n 50 --no-pager | tail -10</code></pre>
     </details>
 
     <details class="acc">
-      <summary><span class="num">7</span><span class="t"><code>NodeConditions</code> — <code>MemoryPressure</code>·<code>DiskPressure</code>·<code>PIDPressure</code> 와 <b>kubelet 축출 순서</b></span><span class="arrow">▾</span></summary>
+      <summary><span class="num">7</span><span class="t">노드 압박과 축출 — <b>메모리·디스크·PID</b> Condition 이 True 가 되면 kubelet 이 무엇을 하는가</span><span class="arrow">▾</span></summary>
       <div class="acc-body">
         <p>kubelet 은 압박을 스스로 감지해 <b>노드 Condition 을 True</b> 로 바꾸고, <b>taint 를 붙여 새 파드를 막고</b>, 이미 있는 파드를 <b>스스로 축출</b>합니다. 이 축출은 <b>PDB 를 존중하지 않습니다</b>(drain 과 다릅니다).</p>
 
