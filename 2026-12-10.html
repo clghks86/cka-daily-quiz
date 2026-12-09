@@ -540,8 +540,8 @@ sudo crictl rmi --prune</code></pre>
         <h4>기본 임계값과 축출 순서</h4>
         <ul>
           <li>hard 기본값 — <code>memory.available&lt;100Mi</code>, <code>nodefs.available&lt;10%</code>, <code>nodefs.inodesFree&lt;5%</code>, <code>imagefs.available&lt;15%</code>, <code>pid.available&lt;10%</code>. soft 는 <code>--eviction-soft-grace-period</code> 동안 지속될 때, <code>--eviction-pressure-transition-period</code> 기본 <b>5분</b> 뒤 Condition·taint 가 바뀝니다</li>
-          <li>축출 순위 — ① <b>requests 를 초과해 쓰는 파드</b>가 먼저(우선순위 → 사용량/request 비율), ② 그다음 <b>requests 이하</b>로 쓰는 파드. 자연히 <b>BestEffort → Burstable → Guaranteed</b> 순이 됩니다</li>
-          <li><code>system-node-critical</code>/<code>system-cluster-critical</code> 파드는 압박 축출에서 <b>보호</b>됩니다(CNI·kube-proxy 가 먼저 죽지 않는 이유)</li>
+          <li>축출 순위 — kubelet 은 <b>QoS 클래스를 기준으로 쓰지 않습니다</b>. ① <b>requests 를 초과해 쓰는 파드</b>가 먼저(그 안에서 우선순위 → 초과 비율), ② 그다음 <b>requests 이하</b>로 쓰는 파드(우선순위). 결과적으로 <b>BestEffort·requests 초과 Burstable → Guaranteed</b> 순으로 보입니다</li>
+          <li>지키고 싶은 DaemonSet(kube-proxy·CNI)은 <b>우선순위를 높여</b> 축출 순서를 미룹니다. <code>system-node-critical</code> 파드는 OOM 점수에서도 보호(<code>oom_score_adj=-997</code>)되고, static Pod 은 압박 중에도 계속 뜨도록 <code>priority</code> 를 직접 지정합니다(<code>priorityClassName</code> 은 미지원)</li>
           <li>축출된 파드는 <code>status.phase=Failed</code>·<code>reason=Evicted</code> 로 남고, 컨트롤러가 있으면 다른 노드에 다시 만들어집니다</li>
         </ul>
 
