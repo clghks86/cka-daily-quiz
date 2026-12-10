@@ -152,37 +152,46 @@
         <p>매일 아침 10분 · 5문항</p>
       </div>
     </div>
-    <div class="streak">Day 22</div>
+    <div class="streak">Day 23</div>
   </header>
 
   <!-- 오늘의 퀴즈 -->
   <section class="today">
-    <div class="kicker"><span class="dot"></span>오늘의 퀴즈 · 2026-12-10 (목)</div>
-    <h2>Troubleshooting 심화<br>readyz · apiserver/crictl · etcd 정족수 · kube-proxy · PLEG</h2>
-    <p class="sub">CKA 출제 비중 30% — <b>“클러스터가 통째로 멈춘 것처럼 보일 때 어디서부터 가르나”</b> 회차입니다. <code>kubectl get --raw '/readyz?verbose'</code> 로 살아 있는 층을 확인하고 <code>connection refused</code>(리스너 없음)와 <code>i/o timeout</code>(경로 차단)을 갈라 apiserver 다운과 방화벽·프록시·LB 를 나누는 법, API 가 죽었을 때 <code>crictl ps -a</code>·<code>crictl logs</code> 로 static Pod 매니페스트를 판독하는 절차, etcd <b>정족수 상실</b>(<code>member list</code> 의 started 는 생존이 아님·<code>alarm list</code>/<code>defrag</code>/<code>NOSPACE</code>), <code>kube-scheduler</code> 의 <code>pods/binding</code> RBAC 과 리더 선출, <b>파드 IP 는 되는데 ClusterIP 만 죽는</b> <code>bridge-nf-call-iptables</code>·kube-proxy·CNI 3층 분리, kubelet 의 <code>PLEG is not healthy</code>·<code>x509: certificate has expired</code>, 마지막으로 <code>MemoryPressure</code>/<code>DiskPressure</code>/<code>PIDPressure</code> 와 kubelet 축출 순서까지 5문항으로 정리했습니다.</p>
+    <div class="kicker"><span class="dot"></span>오늘의 퀴즈 · 2026-12-11 (금)</div>
+    <h2>Services &amp; Networking 심화<br>kube-proxy 모드 · EndpointSlice · Ingress rewrite · ndots · NetworkPolicy</h2>
+    <p class="sub">CKA 출제 비중 20% — <b>“Service 는 맞는데 파드 선택·이름 해석에서 어긋나는”</b> 회차입니다. <code>kube-proxy</code> 의 iptables 확률 체인과 IPVS 해시·스케줄러를 구분하고 <code>sessionAffinity: ClientIP</code> 의 기본 <b>10800초</b>가 만드는 함정, <code>EndpointSlice</code> 의 <code>managed-by</code>·<code>conditions</code>(<code>ready</code>/<code>serving</code>/<code>terminating</code>)·<b>100개 분할</b>, Ingress <code>rewrite-target</code> 의 캡처 그룹(<code>(/|$)(.*)</code> → <code>/$2</code>)과 <code>ssl-redirect</code>·<code>pathType</code>, CoreDNS <code>ndots:5</code> 가 만드는 서너 번의 헛질의와 <code>dnsConfig</code>·NodeLocal(<code>169.254.20.10</code>), NetworkPolicy <code>ipBlock</code>/<code>except</code>/<code>endPort</code> 의 AND·OR, Gateway listener 의 <code>tls.mode</code>·<code>allowedRoutes</code> 와 <code>healthCheckNodePort</code> 까지 5문항으로 정리했습니다.</p>
     <div class="chips">
       <span class="chip">5문항</span>
       <span class="chip">약 10분</span>
-      <span class="chip">이론 7카드</span>
+      <span class="chip">이론 6카드</span>
       <span class="chip">오답만 다시 풀기 · 전체 해설</span>
     </div>
-    <a class="go" href="./2026-12-10.html">Day 22 퀴즈 시작 <span class="arrow">→</span></a>
+    <a class="go" href="./2026-12-11.html">Day 23 퀴즈 시작 <span class="arrow">→</span></a>
   </section>
 
   <!-- 회차 목록 -->
   <section class="sec">
     <div class="sec-head">
       <h3>회차별 학습</h3>
-      <span>22 / 30 회차 공개</span>
+      <span>23 / 30 회차 공개</span>
     </div>
     <div class="list">
-      <a class="row active" href="./2026-12-10.html">
+      <a class="row active" href="./2026-12-11.html">
+        <div class="day">23</div>
+        <div class="body">
+          <p class="title">Services &amp; Networking 심화 — kube-proxy 모드(iptables 확률 vs IPVS 스케줄러)·sessionAffinity 기본 10800초 · EndpointSlice conditions/managed-by · Ingress rewrite-target/ssl-redirect/pathType · CoreDNS ndots/NodeLocal · NetworkPolicy ipBlock/except/endPort · Gateway listener/healthCheckNodePort</p>
+          <div class="date">2026-12-11 · 5문항 · 20% 영역</div>
+        </div>
+        <span class="tag">오늘</span>
+      </a>
+
+      <a class="row done" href="./2026-12-10.html">
         <div class="day">22</div>
         <div class="body">
           <p class="title">Troubleshooting 심화 — readyz/연결 오류 구분(refused vs i/o timeout) · apiserver 정지·crictl 판독 · etcd 정족수/NOSPACE/defrag · kube-scheduler pods/binding · kube-proxy·bridge-nf/CNI 3층 · kubelet PLEG/x509 · NodeConditions·eviction</p>
           <div class="date">2026-12-10 · 5문항 · 30% 영역</div>
         </div>
-        <span class="tag">오늘</span>
+        <span class="tag">지난 회차</span>
       </a>
 
       <a class="row done" href="./2026-12-09.html">
@@ -375,10 +384,10 @@
       </a>
 
       <div class="row locked">
-        <div class="day">23</div>
+        <div class="day">24</div>
         <div class="body">
           <p class="title">다음 회차 — 커리큘럼 순환에 따라 준비 중</p>
-          <div class="date">2026-12-11 · 준비 중</div>
+          <div class="date">2026-12-12 · 준비 중</div>
         </div>
         <span class="tag">예정</span>
       </div>
