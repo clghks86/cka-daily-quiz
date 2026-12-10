@@ -621,11 +621,11 @@ spec:
       timeoutSeconds: 10800
   type: LoadBalancer
 
-$ kubectl get pod -l app=checkout -o wide
-NAME                        READY   NODE
-checkout-6d9f7b8c4d-2xqkz   1/1     w1
-checkout-6d9f7b8c4d-9l4dp   1/1     w2
-checkout-6d9f7b8c4d-t7mvn   1/1     w3
+$ kubectl top pod -l app=checkout
+NAME                        CPU(cores)   NODE
+checkout-6d9f7b8c4d-2xqkz   980m         w1
+checkout-6d9f7b8c4d-9l4dp   3m           w2
+checkout-6d9f7b8c4d-t7mvn   4m           w3
 
 # ingress-nginx 접근 로그 — 클라이언트 주소가 하나뿐
 10.244.3.11 - - "GET /cart HTTP/1.1" 200 512
@@ -636,13 +636,7 @@ $ sudo iptables-save -t nat | grep -A4 'KUBE-SVC-2XQ7'
 -A KUBE-SVC-2XQ7... -m recent --rcheck --seconds 10800 -j KUBE-SEP-AAA
 -A KUBE-SVC-2XQ7... -m statistic --mode random --probability 0.33333 -j KUBE-SEP-AAA
 -A KUBE-SVC-2XQ7... -m statistic --mode random --probability 0.50000 -j KUBE-SEP-BBB
--A KUBE-SVC-2XQ7... -j KUBE-SEP-CCC
-
-$ kubectl top pod -l app=checkout
-NAME                        CPU(cores)
-checkout-6d9f7b8c4d-2xqkz   980m
-checkout-6d9f7b8c4d-9l4dp   3m
-checkout-6d9f7b8c4d-t7mvn   4m`,
+-A KUBE-SVC-2XQ7... -j KUBE-SEP-CCC`,
       opts: [
         { t: "IPVS 모드에서만 `ClientIP` affinity 가 동작하므로 기본 iptables 모드인 이 클러스터에서는 설정이 무시된 것이다 — `--proxy-mode=ipvs` 로 바꾼다" },
         { t: "affinity 의 키가 **패킷의 소스 IP** 인데 앞단(인그레스·LB·SNAT)이 모든 요청을 `10.244.3.11` 하나로 보이게 한다 → 전원이 같은 파드에 고정되고, `timeoutSeconds` 기본값 **10800초(3시간)** 동안 유지된다. 앞단에서 쿠키 기반 고정을 쓰거나 `externalTrafficPolicy: Local` 로 소스 IP 를 보존해야 한다" },
@@ -800,22 +794,15 @@ kubectl -n kube-system get ds node-local-dns -o wide      # 도입했다면 169.
       q: "클러스터 밖 배치 장비 `10.50.7.21` 에서 오는 요청은 막히고, `batch-prod`(`env=prod`) 네임스페이스의 `role=batcher` 파드에서 오는 8080 요청은 통한다. 아래 정책의 해석으로 가장 정확한 것은?",
       code: `$ kubectl -n shop get netpol payments-ingress -o yaml | sed -n '/^spec:/,$p'
 spec:
-  podSelector:
-    matchLabels: {role: api}
+  podSelector: {matchLabels: {role: api}}
   policyTypes: ["Ingress"]
   ingress:
   - from:
-    - ipBlock:
-        cidr: 10.50.0.0/16
-        except: ["10.50.7.0/24"]
-    - namespaceSelector:
-        matchLabels: {env: prod}
-      podSelector:
-        matchLabels: {role: batcher}
+    - ipBlock: {cidr: 10.50.0.0/16, except: ["10.50.7.0/24"]}
+    - namespaceSelector: {matchLabels: {env: prod}}
+      podSelector: {matchLabels: {role: batcher}}
     ports:
-    - protocol: TCP
-      port: 8000
-      endPort: 8100
+    - {protocol: TCP, port: 8000, endPort: 8100}
 
 $ kubectl -n shop describe netpol payments-ingress
   Allowing ingress traffic:
