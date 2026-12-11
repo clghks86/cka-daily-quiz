@@ -677,7 +677,7 @@ $ kubectl -n web describe pod web-7d9c-abcde | tail -2
         { t: "`minDomains: 3` 인데 eligible 도메인이 2개뿐이라 **global minimum 을 0 으로** 계산한다 → 어떤 배치든 skew 3 이라 DoNotSchedule 로 거부된다. 3번째 존에 노드를 두거나 `minDomains` 를 빼야 한다" }
       ],
       answer: 3,
-      why: "`minDomains` 는 **도메인 수가 모자랄 때 일부러 기다리게** 만드는 장치입니다. eligible 도메인 수가 `minDomains` 보다 적으면 global minimum 을 **0** 으로 보고 skew 를 계산하므로, 3/3 인 두 존 어디에 놓아도 skew = 3 − 0 = 3 &gt; `maxSkew: 1` 이 되어 `DoNotSchedule` 이 거부합니다. 존이 3개가 되면 global minimum 이 3 이 되어 정상적으로 분산됩니다. `maxSkew` 는 “대상 도메인 파드 수 − global minimum” 의 **차이**이고 도메인별 최대값이 아니며(1번 오답), 노드 라벨은 이미 zone 으로 잡혀 있어 2번도 아니고, `nodeAffinityPolicy` 의 기본값은 **`Honor`** 라 3번도 틀렸습니다(기본이 `Ignore` 인 것은 `nodeTaintsPolicy`). `minDomains` 는 `whenUnsatisfiable: DoNotSchedule` 에서만 쓸 수 있고, 값은 1 이상이어야 합니다.",
+      why: "`minDomains` 는 **도메인 수가 모자랄 때 일부러 기다리게** 만드는 장치입니다. eligible 도메인 수가 `minDomains` 보다 적으면 global minimum 을 **0** 으로 보고 skew 를 계산하므로, 3/3 인 두 존 어디에 놓아도 skew = 3 − 0 = 3 > `maxSkew: 1` 이 되어 `DoNotSchedule` 이 거부합니다. 존이 3개가 되면 global minimum 이 3 이 되어 정상적으로 분산됩니다. `maxSkew` 는 “대상 도메인 파드 수 − global minimum” 의 **차이**이고 도메인별 최대값이 아니며(1번 오답), 노드 라벨은 이미 zone 으로 잡혀 있어 2번도 아니고, `nodeAffinityPolicy` 의 기본값은 **`Honor`** 라 3번도 틀렸습니다(기본이 `Ignore` 인 것은 `nodeTaintsPolicy`). `minDomains` 는 `whenUnsatisfiable: DoNotSchedule` 에서만 쓸 수 있고, 값은 1 이상이어야 합니다.",
       whyCode: `kubectl -n web get deploy web -o jsonpath='{.spec.template.spec.topologySpreadConstraints}{"\\n"}'
 kubectl get nodes -L topology.kubernetes.io/zone --no-headers | awk '{print $NF}' | sort | uniq -c
 kubectl -n web patch deploy web --type json -p '[{"op":"remove","path":"/spec/template/spec/topologySpreadConstraints/0/minDomains"}]'
@@ -715,7 +715,7 @@ Burstable`,
         { t: "`scopes` 는 `scopeSelector` 와 함께 써야 동작하므로 여기 `scopes` 는 무시됐고, `BestEffort` 파드가 막힌 것은 LimitRange 기본값이 없어서다" }
       ],
       answer: 1,
-      why: "`scopes` 는 **이 쿼터가 세는 객체의 종류**를 정합니다. `BestEffort` 는 모든 컨테이너에 requests·limits 가 하나도 없는 파드만 매칭하므로, `requests.cpu: 100m` 을 넣은 파드는 QoS 가 **Burstable** 이 되어 이 쿼터에 **아예 계산되지 않습니다** — 제한을 받지 않는 대신, 그 종류의 파드를 막아 줄 다른 쿼터(예: `NotBestEffort`)가 없으면 상한 없이 만들 수 있습니다. 그래서 “일부만 막히는” 상태가 되고, 이는 의도한 설계인지 반드시 확인해야 합니다. `Terminating` 스코프는 삭제 중이 아니라 **`.spec.activeDeadlineSeconds &gt;= 0`** 인 파드를 뜻하고, `PriorityClass` 는 `scopeSelector.matchExpressions` 의 `scopeName: PriorityClass` 로 겁니다. 스코프를 걸어도 `scopeSelector` 없이 동작합니다(4번 오답).",
+      why: "`scopes` 는 **이 쿼터가 세는 객체의 종류**를 정합니다. `BestEffort` 는 모든 컨테이너에 requests·limits 가 하나도 없는 파드만 매칭하므로, `requests.cpu: 100m` 을 넣은 파드는 QoS 가 **Burstable** 이 되어 이 쿼터에 **아예 계산되지 않습니다** — 제한을 받지 않는 대신, 그 종류의 파드를 막아 줄 다른 쿼터(예: `NotBestEffort`)가 없으면 상한 없이 만들 수 있습니다. 그래서 “일부만 막히는” 상태가 되고, 이는 의도한 설계인지 반드시 확인해야 합니다. `Terminating` 스코프는 삭제 중이 아니라 **`.spec.activeDeadlineSeconds >= 0`** 인 파드를 뜻하고, `PriorityClass` 는 `scopeSelector.matchExpressions` 의 `scopeName: PriorityClass` 로 겁니다. 스코프를 걸어도 `scopeSelector` 없이 동작합니다(4번 오답).",
       whyCode: `kubectl -n dev describe quota quota-besteffort
 kubectl -n dev get pod -o custom-columns=NAME:.metadata.name,QOS:.status.qosClass
 # 종류별 상한을 함께 걸어 둔다
