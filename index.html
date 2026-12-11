@@ -152,37 +152,46 @@
         <p>매일 아침 10분 · 5문항</p>
       </div>
     </div>
-    <div class="streak">Day 23</div>
+    <div class="streak">Day 24</div>
   </header>
 
   <!-- 오늘의 퀴즈 -->
   <section class="today">
-    <div class="kicker"><span class="dot"></span>오늘의 퀴즈 · 2026-12-11 (금)</div>
-    <h2>Services &amp; Networking 심화<br>kube-proxy 모드 · EndpointSlice · Ingress rewrite · ndots · NetworkPolicy</h2>
-    <p class="sub">CKA 출제 비중 20% — <b>“Service 는 맞는데 파드 선택·이름 해석에서 어긋나는”</b> 회차입니다. <code>kube-proxy</code> 의 iptables 확률 체인과 IPVS 해시·스케줄러를 구분하고 <code>sessionAffinity: ClientIP</code> 의 기본 <b>10800초</b>가 만드는 함정, <code>EndpointSlice</code> 의 <code>managed-by</code>·<code>conditions</code>(<code>ready</code>/<code>serving</code>/<code>terminating</code>)·<b>100개 분할</b>, Ingress <code>rewrite-target</code> 의 캡처 그룹(<code>(/|$)(.*)</code> → <code>/$2</code>)과 <code>ssl-redirect</code>·<code>pathType</code>, CoreDNS <code>ndots:5</code> 가 만드는 서너 번의 헛질의와 <code>dnsConfig</code>·NodeLocal(<code>169.254.20.10</code>), NetworkPolicy <code>ipBlock</code>/<code>except</code>/<code>endPort</code> 의 AND·OR, Gateway listener 의 <code>tls.mode</code>·<code>allowedRoutes</code> 와 <code>healthCheckNodePort</code> 까지 5문항으로 정리했습니다.</p>
+    <div class="kicker"><span class="dot"></span>오늘의 퀴즈 · 2026-12-12 (토)</div>
+    <h2>Workloads &amp; Scheduling 심화<br>scheduler profiles · topologySpread minDomains · Quota scopes · DaemonSet/StatefulSet</h2>
+    <p class="sub">CKA 출제 비중 15% — <b>“스케줄러를 바꿨는데 왜 그대로인가”</b>를 파고드는 회차입니다. <code>KubeSchedulerConfiguration</code> 의 <b>profiles</b> 가 파드의 <code>schedulerName</code> 으로 골라진다는 점과 <code>NodeResourcesFit</code> <code>scoringStrategy</code>(<code>LeastAllocated</code>=퍼뜨리기 vs <code>MostAllocated</code>=모으기, 둘 다 <b>requests</b> 기준), <code>minDomains</code> 로 인해 <b>global minimum 이 0</b> 이 되는 조건과 기본값이 서로 반대인 <code>nodeAffinityPolicy</code>(Honor)·<code>nodeTaintsPolicy</code>(Ignore), <code>schedulingGates</code>, <code>ResourceQuota</code> <b>scopes</b>(Terminating=<code>activeDeadlineSeconds</code>·BestEffort·PriorityClass)와 <code>LimitRange</code> <b>type 별 기본값</b>(Container 만 default), <code>DaemonSet</code> <code>maxSurge</code>/<code>OnDelete</code>, <code>Job</code> <code>podFailurePolicy</code>/<code>successPolicy</code>, <code>CronJob</code> <code>timeZone</code>, <code>StatefulSet</code> <code>minReadySeconds</code>/<code>ordinals</code> 까지 5문항으로 정리했습니다.</p>
     <div class="chips">
       <span class="chip">5문항</span>
-      <span class="chip">약 10분</span>
-      <span class="chip">이론 6카드</span>
+      <span class="chip">약 12분</span>
+      <span class="chip">이론 5카드</span>
       <span class="chip">오답만 다시 풀기 · 전체 해설</span>
     </div>
-    <a class="go" href="./2026-12-11.html">Day 23 퀴즈 시작 <span class="arrow">→</span></a>
+    <a class="go" href="./2026-12-12.html">Day 24 퀴즈 시작 <span class="arrow">→</span></a>
   </section>
 
   <!-- 회차 목록 -->
   <section class="sec">
     <div class="sec-head">
       <h3>회차별 학습</h3>
-      <span>23 / 30 회차 공개</span>
+      <span>24 / 30 회차 공개</span>
     </div>
     <div class="list">
-      <a class="row active" href="./2026-12-11.html">
+      <a class="row active" href="./2026-12-12.html">
+        <div class="day">24</div>
+        <div class="body">
+          <p class="title">Workloads &amp; Scheduling 심화 — KubeSchedulerConfiguration profiles/NodeResourcesFit scoring(Least vs MostAllocated) · topologySpread minDomains·nodeTaintsPolicy · schedulingGates · ResourceQuota scopes/LimitRange · DaemonSet maxSurge/OnDelete · Job podFailurePolicy/successPolicy · CronJob timeZone · StatefulSet ordinals</p>
+          <div class="date">2026-12-12 · 5문항 · 15% 영역</div>
+        </div>
+        <span class="tag">오늘</span>
+      </a>
+
+      <a class="row done" href="./2026-12-11.html">
         <div class="day">23</div>
         <div class="body">
           <p class="title">Services &amp; Networking 심화 — kube-proxy 모드(iptables 확률 vs IPVS 스케줄러)·sessionAffinity 기본 10800초 · EndpointSlice conditions/managed-by · Ingress rewrite-target/ssl-redirect/pathType · CoreDNS ndots/NodeLocal · NetworkPolicy ipBlock/except/endPort · Gateway listener/healthCheckNodePort</p>
           <div class="date">2026-12-11 · 5문항 · 20% 영역</div>
         </div>
-        <span class="tag">오늘</span>
+        <span class="tag">지난 회차</span>
       </a>
 
       <a class="row done" href="./2026-12-10.html">
@@ -384,10 +393,10 @@
       </a>
 
       <div class="row locked">
-        <div class="day">24</div>
+        <div class="day">25</div>
         <div class="body">
           <p class="title">다음 회차 — 커리큘럼 순환에 따라 준비 중</p>
-          <div class="date">2026-12-12 · 준비 중</div>
+          <div class="date">2026-12-13 · 준비 중</div>
         </div>
         <span class="tag">예정</span>
       </div>
