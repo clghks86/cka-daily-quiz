@@ -159,7 +159,7 @@
   <!-- 오늘의 퀴즈 -->
   <section class="today">
     <div class="kicker"><span class="dot"></span>오늘의 퀴즈 · 2026-12-13 (일)</div>
-    <h2>Storage 심화<br>VolumeSnapshot 정책 · WaitForFirstConsumer · fsGroup · RWOP/RWX · ephemeral · 확장</h2>
+    <h2>Storage 심화<br>VolumeSnapshot · selected-node · fsGroup · RWOP/RWX · ephemeral · 확장</h2>
     <p class="sub">CKA 출제 비중 10% — <b>“볼륨이 안 붙고, 안 커지는 이유”</b>를 파고드는 회차입니다. <code>VolumeSnapshotClass</code> 의 <code>deletionPolicy</code> 가 <b>스냅샷을 만들 때 content 로 복사</b>된다는 점과 <code>restoreSize</code>·<code>dataSource</code> 복원 제약, <code>WaitForFirstConsumer</code> 가 <code>volume.kubernetes.io/selected-node</code> 애노테이션에서 시작되는 사슬(그래서 <code>nodeName</code> 파드는 영원히 Pending), <code>fsGroup</code>·<code>fsGroupChangePolicy: OnRootMismatch</code> 의 재귀 chown 비용과 <code>CSIDriver.fsGroupPolicy</code>, <code>ReadWriteOncePod</code> vs <code>ReadWriteMany</code> 의 CSI 지원, <b>generic ephemeral</b>(PVC 를 만든다) vs <b>CSI inline</b>(<code>volumeLifecycleModes</code> 에 Ephemeral 필요), <code>allowVolumeExpansion</code> 뒤의 <b>두 단계 확장</b>과 <code>FileSystemResizePending</code>, 불변 StorageClass 필드, <code>local</code> PV 의 <code>nodeAffinity</code> 필수와 <code>StatefulSet</code> <code>persistentVolumeClaimRetentionPolicy</code>(기본 Retain)까지 5문항으로 정리했습니다.</p>
     <div class="chips">
       <span class="chip">5문항</span>
