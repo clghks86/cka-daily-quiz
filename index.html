@@ -152,37 +152,46 @@
         <p>매일 아침 10분 · 5문항</p>
       </div>
     </div>
-    <div class="streak">Day 24</div>
+    <div class="streak">Day 25</div>
   </header>
 
   <!-- 오늘의 퀴즈 -->
   <section class="today">
-    <div class="kicker"><span class="dot"></span>오늘의 퀴즈 · 2026-12-12 (토)</div>
-    <h2>Workloads &amp; Scheduling 심화<br>scheduler profiles · topologySpread minDomains · Quota scopes · DaemonSet/StatefulSet</h2>
-    <p class="sub">CKA 출제 비중 15% — <b>“스케줄러를 바꿨는데 왜 그대로인가”</b>를 파고드는 회차입니다. <code>KubeSchedulerConfiguration</code> 의 <b>profiles</b> 가 파드의 <code>schedulerName</code> 으로 골라진다는 점과 <code>NodeResourcesFit</code> <code>scoringStrategy</code>(<code>LeastAllocated</code>=퍼뜨리기 vs <code>MostAllocated</code>=모으기, 둘 다 <b>requests</b> 기준), <code>minDomains</code> 로 인해 <b>global minimum 이 0</b> 이 되는 조건과 기본값이 서로 반대인 <code>nodeAffinityPolicy</code>(Honor)·<code>nodeTaintsPolicy</code>(Ignore), <code>schedulingGates</code>, <code>ResourceQuota</code> <b>scopes</b>(Terminating=<code>activeDeadlineSeconds</code>·BestEffort·PriorityClass)와 <code>LimitRange</code> <b>type 별 기본값</b>(Container 만 default), <code>DaemonSet</code> <code>maxSurge</code>/<code>OnDelete</code>, <code>Job</code> <code>podFailurePolicy</code>/<code>successPolicy</code>, <code>CronJob</code> <code>timeZone</code>, <code>StatefulSet</code> <code>minReadySeconds</code>/<code>ordinals</code> 까지 5문항으로 정리했습니다.</p>
+    <div class="kicker"><span class="dot"></span>오늘의 퀴즈 · 2026-12-13 (일)</div>
+    <h2>Storage 심화<br>VolumeSnapshot 정책 · WaitForFirstConsumer · fsGroup · RWOP/RWX · ephemeral · 확장</h2>
+    <p class="sub">CKA 출제 비중 10% — <b>“볼륨이 안 붙고, 안 커지는 이유”</b>를 파고드는 회차입니다. <code>VolumeSnapshotClass</code> 의 <code>deletionPolicy</code> 가 <b>스냅샷을 만들 때 content 로 복사</b>된다는 점과 <code>restoreSize</code>·<code>dataSource</code> 복원 제약, <code>WaitForFirstConsumer</code> 가 <code>volume.kubernetes.io/selected-node</code> 애노테이션에서 시작되는 사슬(그래서 <code>nodeName</code> 파드는 영원히 Pending), <code>fsGroup</code>·<code>fsGroupChangePolicy: OnRootMismatch</code> 의 재귀 chown 비용과 <code>CSIDriver.fsGroupPolicy</code>, <code>ReadWriteOncePod</code> vs <code>ReadWriteMany</code> 의 CSI 지원, <b>generic ephemeral</b>(PVC 를 만든다) vs <b>CSI inline</b>(<code>volumeLifecycleModes</code> 에 Ephemeral 필요), <code>allowVolumeExpansion</code> 뒤의 <b>두 단계 확장</b>과 <code>FileSystemResizePending</code>, 불변 StorageClass 필드, <code>local</code> PV 의 <code>nodeAffinity</code> 필수와 <code>StatefulSet</code> <code>persistentVolumeClaimRetentionPolicy</code>(기본 Retain)까지 5문항으로 정리했습니다.</p>
     <div class="chips">
       <span class="chip">5문항</span>
-      <span class="chip">약 12분</span>
-      <span class="chip">이론 5카드</span>
+      <span class="chip">약 14분</span>
+      <span class="chip">이론 7카드</span>
       <span class="chip">오답만 다시 풀기 · 전체 해설</span>
     </div>
-    <a class="go" href="./2026-12-12.html">Day 24 퀴즈 시작 <span class="arrow">→</span></a>
+    <a class="go" href="./2026-12-13.html">Day 25 퀴즈 시작 <span class="arrow">→</span></a>
   </section>
 
   <!-- 회차 목록 -->
   <section class="sec">
     <div class="sec-head">
       <h3>회차별 학습</h3>
-      <span>24 / 30 회차 공개</span>
+      <span>25 / 30 회차 공개</span>
     </div>
     <div class="list">
-      <a class="row active" href="./2026-12-12.html">
+      <a class="row active" href="./2026-12-13.html">
+        <div class="day">25</div>
+        <div class="body">
+          <p class="title">Storage 심화 — VolumeSnapshotClass/Content(deletionPolicy 복사·restoreSize·dataSource 복원) · WaitForFirstConsumer/selected-node · fsGroup/OnRootMismatch · ReadWriteOncePod vs ReadWriteMany · generic ephemeral vs CSI inline · allowVolumeExpansion/FileSystemResizePending · local PV nodeAffinity · StatefulSet persistentVolumeClaimRetentionPolicy</p>
+          <div class="date">2026-12-13 · 5문항 · 10% 영역</div>
+        </div>
+        <span class="tag">오늘</span>
+      </a>
+
+      <a class="row done" href="./2026-12-12.html">
         <div class="day">24</div>
         <div class="body">
           <p class="title">Workloads &amp; Scheduling 심화 — KubeSchedulerConfiguration profiles/NodeResourcesFit scoring(Least vs MostAllocated) · topologySpread minDomains·nodeTaintsPolicy · schedulingGates · ResourceQuota scopes/LimitRange · DaemonSet maxSurge/OnDelete · Job podFailurePolicy/successPolicy · CronJob timeZone · StatefulSet ordinals</p>
           <div class="date">2026-12-12 · 5문항 · 15% 영역</div>
         </div>
-        <span class="tag">오늘</span>
+        <span class="tag">지난 회차</span>
       </a>
 
       <a class="row done" href="./2026-12-11.html">
@@ -393,10 +402,10 @@
       </a>
 
       <div class="row locked">
-        <div class="day">25</div>
+        <div class="day">26</div>
         <div class="body">
           <p class="title">다음 회차 — 커리큘럼 순환에 따라 준비 중</p>
-          <div class="date">2026-12-13 · 준비 중</div>
+          <div class="date">2026-12-14 · 준비 중</div>
         </div>
         <span class="tag">예정</span>
       </div>
