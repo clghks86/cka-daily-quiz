@@ -4,7 +4,6 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0b0f14">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='88'%3E%E2%98%B8%EF%B8%8F%3C/text%3E%3C/svg%3E">
 <title>Day 25 · Storage 심화 — VolumeSnapshot deletionPolicy/restoreSize · WaitForFirstConsumer selected-node · fsGroup OnRootMismatch · ReadWriteOncePod/RWX · generic ephemeral vs CSI inline · allowVolumeExpansion/FileSystemResizePending · local PV nodeAffinity · StatefulSet persistentVolumeClaimRetentionPolicy</title>
 <style>
   :root{
@@ -407,7 +406,7 @@ kubectl -n db get pv -o custom-columns=NAME:.metadata.name,CLAIM:.spec.claimRef.
         <pre><code>spec:
   securityContext:                 # 파드 레벨에만 있다(컨테이너 레벨 아님)
     fsGroup: 2000
-    fsGroupChangePolicy: OnRootMismatch   # 기본값. Always 면 매번 전체 재귀
+    fsGroupChangePolicy: OnRootMismatch   # 지정하지 않으면 Always(매번 전체 재귀)
   containers:
   - name: app
     image: registry.example.com/media:1.4</code></pre>
@@ -415,22 +414,22 @@ kubectl -n db get pv -o custom-columns=NAME:.metadata.name,CLAIM:.spec.claimRef.
         <table class="tbl tbl-cmp">
           <colgroup><col class="c1"><col class="c2"><col class="c3"></colgroup>
           <tr><th>정책</th><th>동작</th><th>결과</th></tr>
-          <tr><td><b>OnRootMismatch</b><br>(기본)</td><td>root 디렉터리의 그룹·권한이 이미 맞으면 <b>건너뛴다</b></td><td>평소엔 빠름. <b>최초 1회는 여전히 재귀</b>할 수 있다</td></tr>
-          <tr><td><b>Always</b></td><td><b>파드를 띄울 때마다</b> 볼륨 전체를 재귀 chown/chmod</td><td>91만 파일·1TB 면 <b>수 분</b> 지연, 노드 I/O 폭증</td></tr>
+          <tr><td><b>Always</b><br>(기본)</td><td><b>파드를 띄울 때마다</b> 볼륨 전체를 재귀 chown/chmod</td><td>91만 파일·1TB 면 <b>수 분</b> 지연, 노드 I/O 폭증</td></tr>
+          <tr><td><b>OnRootMismatch</b></td><td>root 디렉터리의 그룹·권한이 이미 맞으면 <b>건너뛴다</b> — <b>명시해야</b> 켜진다</td><td>평소엔 빠름. <b>최초 1회는 여전히 재귀</b>할 수 있다</td></tr>
         </table>
 
         <pre><code>$ kubectl -n media get pod worker-0 -o jsonpath='{.spec.securityContext}{"\n"}'
-{"fsGroup":2000,"fsGroupChangePolicy":"Always"}
+{"fsGroup":2000}                     # fsGroupChangePolicy 를 안 적었다 = Always
 $ kubectl -n media get pod worker-0 -o jsonpath='{.status.startTime}{" → "}{.status.containerStatuses[0].state.running.startedAt}{"\n"}'
 2026-12-13T07:37:02Z → 2026-12-13T07:41:12Z        # 4분 10초
 $ kubectl -n media exec worker-0 -- sh -c 'find /data -type f | wc -l'
 912044
 
-kubectl -n media patch deploy worker --type=json \
-  -p '[{"op":"remove","path":"/spec/template/spec/securityContext/fsGroupChangePolicy"}]'
+kubectl -n media patch deploy worker --type=merge \
+  -p '{"spec":{"template":{"spec":{"securityContext":{"fsGroup":2000,"fsGroupChangePolicy":"OnRootMismatch"}}}}}'
 kubectl -n media rollout status deploy/worker</code></pre>
 
-        <div class="callout"><b>적용 범위를 구분한다</b> — <code>fsGroup</code> 은 <b>configMap·secret·emptyDir 같은 임시 볼륨에는 적용되지 않습니다</b>. CSI 는 <code>CSIDriver.spec.fsGroupPolicy</code> 로 범위가 정해집니다: <code>File</code>(항상 kubelet 이 적용)·<code>ReadWriteOnceWithFSType</code>(파일시스템+RWO 일 때만)·<code>None</code>(드라이버가 직접 처리). <code>permission denied</code> 로그는 소유권 문제, <b>시작만 느린 것</b>은 이 재귀 비용입니다.</div>
+        <div class="callout"><b>기본값은 <code>OnRootMismatch</code> 가 아니라 <code>Always</code></b> 입니다 — 필드를 비워 두면 <b>매 마운트마다 재귀</b>합니다. 줄이려면 <code>OnRootMismatch</code> 를 <b>명시</b>해야 합니다. <b>적용 범위도 구분</b> — <code>fsGroup</code> 은 <b>configMap·secret·emptyDir 같은 임시 볼륨에는 적용되지 않습니다</b>. CSI 는 <code>CSIDriver.spec.fsGroupPolicy</code> 로 범위가 정해집니다: <code>File</code>(항상 kubelet 이 적용)·<code>ReadWriteOnceWithFSType</code>(파일시스템+RWO 일 때만)·<code>None</code>(드라이버가 직접 처리). <code>permission denied</code> 로그는 소유권 문제, <b>시작만 느린 것</b>은 이 재귀 비용입니다.</div>
       </div>
     </details>
 
@@ -655,7 +654,7 @@ kubectl -n db get pvc            # data-mysql-0, data-mysql-1 … 규칙으로 �
 
   <footer>
     Day 25 · Storage 심화 — VolumeSnapshotClass/Content(deletionPolicy 복사·restoreSize·dataSource 복원) · WaitForFirstConsumer/selected-node · fsGroup·fsGroupChangePolicy(OnRootMismatch)와 fsGroupPolicy · ReadWriteOncePod vs ReadWriteMany(CSI) · generic ephemeral vs CSI inline(volumeLifecycleModes) · allowVolumeExpansion/FileSystemResizePending·불변 StorageClass · local PV(nodeAffinity)·StatefulSet persistentVolumeClaimRetentionPolicy<br>
-    정책은 만들 때 content 로 복사 / selected-node 없으면 바인딩 시작 안 됨 / nodeName 파드는 스케줄러를 건너뜀 / OnRootMismatch 가 기본 / RWOP 는 CSI 전용·파드 하나 / CSI inline 은 Ephemeral 선언 필요 / 확장은 스토리지→파일시스템 두 단계 / local 은 nodeAffinity 필수 / PVC 수명 기본은 Retain<br>
+    정책은 만들 때 content 로 복사 / selected-node 없으면 바인딩 시작 안 됨 / nodeName 파드는 스케줄러를 건너뜀 / fsGroupChangePolicy 기본은 Always / RWOP 는 CSI 전용·파드 하나 / CSI inline 은 Ephemeral 선언 필요 / 확장은 스토리지→파일시스템 두 단계 / local 은 nodeAffinity 필수 / PVC 수명 기본은 Retain<br>
     CKA Daily Study · <a href="./index.html">전체 회차 보기</a>
   </footer>
 </div>
@@ -742,9 +741,9 @@ kubectl -n db annotate pvc data-0 volume.kubernetes.io/selected-node-`
     {
       n: 3,
       tag: "fsGroup · fsGroupChangePolicy",
-      q: "`worker` 파드가 매번 시작까지 4분 넘게 걸린다. 경고 이벤트는 없고, 볼륨 root 디렉터리의 그룹은 이미 2000 으로 맞춰져 있다. 가장 정확한 설명과 조치는?",
+      q: "`worker` 파드가 매번 시작까지 4분 넘게 걸린다. 경고 이벤트는 없고, 볼륨 root 디렉터리의 그룹은 이미 2000 으로 맞춰져 있으며 `securityContext` 에는 `fsGroup` 만 적혀 있다. 가장 정확한 설명과 조치는?",
       code: `$ kubectl -n media get pod worker-0 -o jsonpath='{.spec.securityContext}{"\\n"}'
-{"fsGroup":2000,"fsGroupChangePolicy":"Always"}
+{"fsGroup":2000}                   # fsGroupChangePolicy 를 지정하지 않았다
 $ kubectl -n media get pod worker-0 -o jsonpath=\\
 '{.status.startTime}{" → "}{.status.containerStatuses[0].state.running.startedAt}{"\\n"}'
 2026-12-13T07:37:02Z → 2026-12-13T07:41:12Z      # 4분 10초
@@ -758,15 +757,15 @@ data`,
         { t: "`fsGroup` 는 파드가 뜬 뒤 컨테이너 안에서 적용되므로 시작 시간과 무관하다 — 4분은 이미지 풀 지연이니 `imagePullPolicy: IfNotPresent` 로 바꾼다" },
         { t: "`fsGroup` 은 **노드** 단위 설정이라 볼륨이 붙는 노드가 바뀔 때마다 다시 계산된다 — `ReadWriteOncePod` 로 파드를 한 노드에 고정하면 사라진다" },
         { t: "`fsGroupChangePolicy: OnRootMismatch` 로 바꿔도 root 디렉터리 그룹이 이미 2000 이라 **아무 효과가 없다** — 재귀를 끄려면 `CSIDriver` 의 `fsGroupPolicy: None` 이 필요하다" },
-        { t: "`fsGroupChangePolicy: Always` 라서 **파드를 띄울 때마다 볼륨 전체를 재귀 chown/chmod** 한다 — 91만 파일이면 수 분이 걸린다. root 그룹이 이미 맞으므로 `OnRootMismatch`(기본값)로 바꾸면 판정 한 번으로 끝나 빨라진다" }
+        { t: "지정하지 않았을 때의 **기본값이 `Always`** 라서 **파드를 띄울 때마다 볼륨 전체를 재귀 chown/chmod** 한다 — 91만 파일이면 수 분이 걸린다. root 그룹이 이미 맞으므로 `fsGroupChangePolicy: OnRootMismatch` 를 **명시**하면 root 판정 한 번으로 끝나 빨라진다" }
       ],
       answer: 3,
-      why: "`fsGroup` 은 볼륨을 **마운트하는 시점**에 그룹 소유권·setgid 를 적용하고 그 GID 를 프로세스 보조 그룹에 넣습니다. 이때 `fsGroupChangePolicy` 가 재귀 여부를 정합니다. `Always` 는 **파드를 띄울 때마다 볼륨 전체를 훑으며** chown/chmod 하므로, 91만 파일짜리 볼륨이면 시작이 수 분 늦어지고 노드 I/O 도 폭증합니다(경고 이벤트는 남지 않습니다). root 디렉터리의 그룹이 이미 2000 이면 `OnRootMismatch`(기본값)는 **그 한 번의 판정으로 건너뛰므로** 지연이 사라집니다. 단 최초 1회는 `OnRootMismatch` 도 재귀할 수 있으니, 볼륨을 만들 때 root 그룹을 미리 맞춰 두는 것이 확실합니다. `ReadWriteOncePod` 는 접근 제어이고 시작 시간과 무관하며(2번), `CSIDriver.spec.fsGroupPolicy: None` 은 드라이버가 직접 처리한다는 선언이라 재귀만 끄는 스위치가 아닙니다(3번). `fsGroup` 은 configMap·secret·emptyDir 같은 임시 볼륨에는 적용되지 않습니다.",
-      whyCode: `kubectl -n media explain pod.spec.securityContext.fsGroupChangePolicy
+      why: "`fsGroup` 은 볼륨을 **마운트하는 시점**에 그룹 소유권·setgid 를 적용하고 그 GID 를 프로세스 보조 그룹에 넣습니다. 이때 `fsGroupChangePolicy` 가 재귀 여부를 정합니다. `Always` 는 **파드를 띄울 때마다 볼륨 전체를 훑으며** chown/chmod 하므로, 91만 파일짜리 볼륨이면 시작이 수 분 늦어지고 노드 I/O 도 폭증합니다(경고 이벤트는 남지 않습니다). **API 기본값은 `OnRootMismatch` 가 아니라 `Always`** 입니다 — 필드를 비워 두면 매번 재귀합니다. root 디렉터리의 그룹이 이미 2000 이라 `OnRootMismatch` 를 **명시하면** 그 한 번의 판정으로 건너뛰어 지연이 사라집니다. 단 최초 1회는 `OnRootMismatch` 도 재귀할 수 있으니, 볼륨을 만들 때 root 그룹을 미리 맞춰 두는 것이 확실합니다. `ReadWriteOncePod` 는 접근 제어이고 시작 시간과 무관하며(2번), `CSIDriver.spec.fsGroupPolicy: None` 은 드라이버가 직접 처리한다는 선언이라 재귀만 끄는 스위치가 아닙니다(3번). `fsGroup` 은 configMap·secret·emptyDir 같은 임시 볼륨에는 적용되지 않습니다.",
+      whyCode: `kubectl explain pod.spec.securityContext.fsGroupChangePolicy | tail -3   # 기본값 Always
 kubectl -n media get pod worker-0 -o jsonpath='{.spec.securityContext}{"\\n"}'
 kubectl get csidriver -o custom-columns=NAME:.metadata.name,FSGROUP:.spec.fsGroupPolicy
-# 기본값(OnRootMismatch)으로 되돌린다
-kubectl -n media patch deploy worker --type=json -p '[{"op":"remove","path":"/spec/template/spec/securityContext/fsGroupChangePolicy"}]'
+# 필드를 지우면 기본값 Always 로 돌아간다 — 반드시 명시한다
+kubectl -n media patch deploy worker --type=merge -p '{"spec":{"template":{"spec":{"securityContext":{"fsGroup":2000,"fsGroupChangePolicy":"OnRootMismatch"}}}}}'
 kubectl -n media rollout status deploy/worker --timeout=300s`
     },
     {
@@ -1017,10 +1016,10 @@ kubectl patch pv pvc-1f2a -p '{"spec":{"persistentVolumeReclaimPolicy":"Retain"}
 
     if (score === 100) {
       el.resTitle.textContent = "만점입니다 🎯";
-      el.resSub.textContent = "스냅샷 정책은 만들 때 복사되고, WFFC 는 스케줄러가 selected-node 를 적어야 시작되며, fsGroup 은 OnRootMismatch 가 기본, 확장은 두 단계, 남길 PVC 는 직접 적어야 합니다 — 이 다섯 줄이면 충분합니다.";
+      el.resSub.textContent = "스냅샷 정책은 만들 때 복사되고, WFFC 는 스케줄러가 selected-node 를 적어야 시작되며, fsGroup 재귀는 OnRootMismatch 를 명시해야 줄고, 확장은 두 단계, 남길 PVC 는 직접 적어야 합니다 — 이 다섯 줄이면 충분합니다.";
     } else if (score >= 80) {
       el.resTitle.textContent = "합격선 통과 (" + score + "점)";
-      el.resSub.textContent = "CKA 합격선 66%를 넘었습니다. 틀린 " + wrong + "문항의 판단 기준 한 줄(정책 복사 / selected-node / OnRootMismatch / volumeLifecycleModes / 기본 Retain)만 다시 확인하면 충분합니다.";
+      el.resSub.textContent = "CKA 합격선 66%를 넘었습니다. 틀린 " + wrong + "문항의 판단 기준 한 줄(정책 복사 / selected-node / fsGroupChangePolicy 명시 / volumeLifecycleModes / 기본 Retain)만 다시 확인하면 충분합니다.";
     } else if (score >= 60) {
       el.resTitle.textContent = "조금만 더 (" + score + "점)";
       el.resSub.textContent = "합격선 근처입니다. 오답 " + wrong + "문항이 ‘스냅샷(1)’ · ‘바인딩(2)’ · ‘fsGroup(3)’ · ‘임시 볼륨(4)’ · ‘확장·수명주기(5)’ 중 어디서 갈렸는지 찾아보고 오답만 다시 풀어 보세요.";
