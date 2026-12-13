@@ -1,0 +1,1049 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b0f14">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='88'%3E%E2%98%B8%EF%B8%8F%3C/text%3E%3C/svg%3E">
+<title>Day 26 · Cluster Architecture 심화 — APIService aggregation(caBundle·Available) · CRD served/storage·conversion·pruning · kube-controller-manager 리더 선출 · NodeLease/node-monitor-grace-period · kube-reserved/system-reserved/NodeAllocatable · PriorityClass 어드미션</title>
+<style>
+  :root{
+    --bg:#0b0f14; --bg-soft:#111823; --card:#151d29; --card-2:#1b2532;
+    --line:#243040; --line-soft:#1d2735;
+    --text:#e8eef7; --muted:#8fa1b8;
+    --accent:#4f9dff; --accent-2:#39d3a2; --accent-ink:#06121f;
+    --red:#ff6b6b; --red-soft:rgba(255,107,107,.12);
+    --green:#39d3a2; --green-soft:rgba(57,211,162,.12);
+    --amber:#ffc457;
+    --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html{-webkit-text-size-adjust:100%;scroll-behavior:smooth}
+  [hidden]{display:none !important}
+  body{
+    margin:0;
+    background:radial-gradient(1000px 460px at 50% -200px, rgba(79,157,255,.18), transparent 60%), var(--bg);
+    color:var(--text);
+    font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Pretendard","Malgun Gothic",system-ui,sans-serif;
+    font-size:16px;line-height:1.65;letter-spacing:-.01em;
+    padding:0 16px calc(48px + env(safe-area-inset-bottom));
+  }
+  a{color:var(--accent);text-decoration:none}
+  .wrap{max-width:640px;margin:0 auto}
+
+  /* 상단바 */
+  .topbar{
+    position:sticky;top:0;z-index:20;
+    display:flex;align-items:center;justify-content:space-between;gap:10px;
+    margin:0 -16px 4px;padding:12px 16px;
+    background:rgba(11,15,20,.78);
+    -webkit-backdrop-filter:saturate(180%) blur(14px);backdrop-filter:saturate(180%) blur(14px);
+    border-bottom:1px solid rgba(36,48,64,.6);
+  }
+  .back{font-size:14.5px;font-weight:600;color:#c3d2e6;min-height:44px;display:flex;align-items:center;gap:4px;padding-right:8px}
+  .badge{
+    font-size:12px;font-weight:700;letter-spacing:.03em;
+    padding:6px 11px;border-radius:999px;
+    background:rgba(79,157,255,.13);color:#8ec2ff;border:1px solid rgba(79,157,255,.3);
+  }
+
+  /* 히어로 */
+  .hero{padding:20px 2px 4px}
+  .eyebrow{display:flex;align-items:center;gap:8px;margin:0;font-size:11.5px;font-weight:700;letter-spacing:.09em;text-transform:uppercase;color:var(--accent-2)}
+  .eyebrow .dot{width:6px;height:6px;border-radius:50%;background:var(--accent-2);box-shadow:0 0 0 3px rgba(57,211,162,.18)}
+  .hero h1{margin:10px 0 6px;font-size:26px;line-height:1.3;font-weight:780;letter-spacing:-.03em}
+  .hero h1 span{display:block;font-size:15px;font-weight:600;color:#b9c9dd;letter-spacing:-.01em;margin-top:8px;line-height:1.5}
+  .hero h1 span code{font-family:var(--mono);font-size:13.2px;background:rgba(120,160,220,.14);color:#a9d0ff;padding:1px 5px;border-radius:5px;overflow-wrap:anywhere;word-break:break-word}
+  .metaline{display:flex;flex-wrap:wrap;gap:7px;margin-top:14px}
+  .metaline span{font-size:12px;color:#c3d2e6;background:rgba(255,255,255,.055);border:1px solid var(--line);padding:5px 10px;border-radius:999px}
+  .cta-row{display:flex;gap:10px;margin-top:18px}
+  .btn{
+    display:inline-flex;align-items:center;justify-content:center;gap:7px;
+    min-height:54px;padding:0 18px;border-radius:14px;border:1px solid transparent;
+    font-size:15.5px;font-weight:750;font-family:inherit;letter-spacing:-.01em;
+    cursor:pointer;transition:transform .12s ease,filter .12s ease,background .15s ease;
+  }
+  .btn:active{transform:scale(.985)}
+  .btn.primary{flex:1;background:linear-gradient(180deg,#5aa7ff,#3d86e8);color:var(--accent-ink);box-shadow:0 8px 22px rgba(61,134,232,.32)}
+  .btn.ghost{background:rgba(255,255,255,.05);color:#c3d2e6;border-color:var(--line)}
+  .btn.ghost:active{background:rgba(255,255,255,.09)}
+
+  /* 섹션 공통 */
+  .sec{margin-top:34px}
+  .sec-head{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin-bottom:12px;padding:0 2px}
+  .sec-head h2{margin:0;font-size:17px;font-weight:750;letter-spacing:-.02em}
+  .sec-head .hint{font-size:12px;color:var(--muted)}
+
+  /* 접이식 이론 */
+  details.acc{
+    background:var(--card);border:1px solid var(--line-soft);border-radius:16px;
+    margin-bottom:10px;overflow:hidden;
+  }
+  details.acc[open]{background:var(--card-2);border-color:#2a3b53}
+  details.acc summary{
+    list-style:none;cursor:pointer;
+    display:flex;align-items:center;gap:12px;
+    min-height:60px;padding:14px 16px;
+    font-size:15px;font-weight:700;letter-spacing:-.01em;
+  }
+  details.acc summary::-webkit-details-marker{display:none}
+  details.acc summary .num{
+    flex:none;width:26px;height:26px;border-radius:8px;display:grid;place-items:center;
+    font-size:12.5px;font-weight:800;background:#1e2a3a;color:#9db2cc;border:1px solid var(--line);
+  }
+  details.acc[open] summary .num{background:linear-gradient(145deg,#2f7be8,#39d3a2);color:#06121f;border-color:transparent}
+  details.acc summary .t{flex:1;min-width:0}
+  details.acc summary .t code{overflow-wrap:anywhere;word-break:break-word}
+  details.acc summary .arrow{color:#5d7590;font-size:13px;transition:transform .2s ease}
+  details.acc[open] summary .arrow{transform:rotate(180deg)}
+  .acc-body{padding:2px 16px 18px;font-size:14.5px;color:#cfdcec}
+  .acc-body p{margin:10px 0}
+  .acc-body ul{margin:10px 0;padding-left:19px}
+  .acc-body ol{margin:10px 0;padding-left:20px}
+  .acc-body li{margin:6px 0}
+  .acc-body strong{color:#fff;font-weight:700}
+  .acc-body code{
+    font-family:var(--mono);font-size:12.8px;
+    background:rgba(120,160,220,.14);color:#a9d0ff;
+    padding:1.5px 6px;border-radius:6px;
+    overflow-wrap:anywhere;
+  }
+  .acc-body h4{margin:16px 0 6px;font-size:13px;font-weight:800;letter-spacing:.02em;color:var(--accent-2);text-transform:uppercase}
+
+  /* 코드 블록: 가로 스크롤 */
+  pre{
+    margin:10px 0;padding:13px 14px;
+    background:#0a0f16;border:1px solid #1e2a38;border-radius:12px;
+    overflow-x:auto;-webkit-overflow-scrolling:touch;
+    font-family:var(--mono);font-size:12.6px;line-height:1.7;color:#cfe4ff;
+    white-space:pre;
+  }
+  pre code{background:none;color:inherit;padding:0;font-size:inherit}
+  pre::-webkit-scrollbar{height:5px}
+  pre::-webkit-scrollbar-thumb{background:#2a3a4d;border-radius:99px}
+
+  /* 표 */
+  .tbl{width:100%;border-collapse:collapse;margin:12px 0;font-size:13.2px}
+  .tbl th,.tbl td{border:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top}
+  .tbl th{background:rgba(255,255,255,.045);font-weight:700;color:#dbe7f5;white-space:nowrap}
+  .tbl td{color:#c2d1e2}
+  .tbl td code,.tbl th code{font-family:var(--mono);font-size:12px;background:rgba(120,160,220,.14);color:#a9d0ff;padding:1px 5px;border-radius:5px;overflow-wrap:anywhere}
+  br.mb{display:none}
+  @media (max-width:480px){
+    .tbl{font-size:12.4px}
+    .tbl th{white-space:normal}
+    .tbl th,.tbl td{padding:7px 8px}
+    .tbl td,.tbl th{overflow-wrap:anywhere;word-break:keep-all}
+    br.mb{display:inline}
+    /* 짧은 키워드 열은 단어 중간에서 끊기지 않게 폭을 주고 글자를 줄인다 */
+    .tbl td code,.tbl th code{font-size:11.2px;letter-spacing:-.02em}
+    .tbl-key col.k{width:38%}
+    .tbl-rule col.k{width:34%}
+    .tbl-cmp col.c1{width:26%}
+    .tbl-cmp col.c2{width:37%}
+    .tbl-cmp col.c3{width:37%}
+    .tbl-mx col.c1{width:30%}
+    .tbl-mx col.c2{width:35%}
+    .tbl-mx col.c3{width:35%}
+  }
+
+  .callout{
+    margin:12px 0;padding:12px 14px;border-radius:12px;
+    background:rgba(255,196,87,.08);border:1px solid rgba(255,196,87,.28);
+    font-size:13.4px;color:#ffe3ac;
+  }
+  .callout b{color:#ffd27e}
+
+  /* 퀴즈 */
+  .quiz-card{
+    background:var(--card);border:1px solid var(--line);border-radius:20px;
+    padding:18px 16px 20px;box-shadow:0 14px 40px rgba(0,0,0,.35);
+  }
+  .qtop{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px}
+  .qcount{font-size:12.5px;font-weight:700;color:var(--muted);letter-spacing:.04em}
+  .qtag{font-size:11.5px;font-weight:700;color:#8ec2ff;background:rgba(79,157,255,.12);border:1px solid rgba(79,157,255,.28);padding:4px 9px;border-radius:8px}
+  .bar{height:5px;border-radius:99px;background:#1c2735;overflow:hidden;margin-bottom:18px}
+  .bar > i{display:block;height:100%;width:0;border-radius:99px;background:linear-gradient(90deg,#4f9dff,#39d3a2);transition:width .3s ease}
+  .qtext{margin:0 0 12px;font-size:17px;line-height:1.55;font-weight:700;letter-spacing:-.02em}
+  .qtext code{font-family:var(--mono);font-size:14px;background:rgba(120,160,220,.14);color:#a9d0ff;padding:1.5px 6px;border-radius:6px;overflow-wrap:anywhere}
+  .qcard pre{margin:0 0 14px}
+
+  .opts{display:flex;flex-direction:column;gap:9px;margin-top:4px}
+  .opt{
+    display:flex;align-items:flex-start;gap:11px;width:100%;
+    min-height:58px;padding:13px 14px;border-radius:13px;
+    background:#101825;border:1.5px solid #26313f;color:var(--text);
+    font-family:inherit;font-size:14.6px;line-height:1.5;text-align:left;letter-spacing:-.01em;
+    cursor:pointer;transition:background .14s ease,border-color .14s ease,transform .1s ease;
+  }
+  .opt:active{transform:scale(.994)}
+  .opt .k{
+    flex:none;width:24px;height:24px;border-radius:7px;display:grid;place-items:center;
+    font-family:var(--mono);font-size:12px;font-weight:800;
+    background:#1c2836;color:#93a9c2;border:1px solid #2b3949;margin-top:1px;
+  }
+  .opt .txt{flex:1;min-width:0;overflow-wrap:anywhere}
+  .opt .txt code{font-family:var(--mono);font-size:12.6px;background:rgba(120,160,220,.14);color:#a9d0ff;padding:1px 5px;border-radius:5px}
+  .opt .mk{flex:none;font-size:15px;font-weight:800;margin-top:1px;opacity:0}
+
+  .opt.correct{background:var(--green-soft);border-color:rgba(57,211,162,.55)}
+  .opt.correct .k{background:rgba(57,211,162,.2);color:#7dffcf;border-color:rgba(57,211,162,.45)}
+  .opt.correct .mk{opacity:1;color:#4ff0bb}
+  .opt.wrong{background:var(--red-soft);border-color:rgba(255,107,107,.55)}
+  .opt.wrong .k{background:rgba(255,107,107,.18);color:#ffa9a9;border-color:rgba(255,107,107,.42)}
+  .opt.wrong .mk{opacity:1;color:#ff8f8f}
+  .opt.dim{opacity:.52}
+  .opts.locked .opt{cursor:default}
+  .opts.locked .opt:active{transform:none}
+
+  .explain{
+    margin-top:14px;padding:14px;border-radius:13px;
+    background:#0e1622;border:1px solid #22303f;
+    animation:fade .22s ease;
+  }
+  @keyframes fade{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+  .verdict{display:flex;align-items:center;gap:8px;font-size:14px;font-weight:800;margin-bottom:8px}
+  .verdict.ok{color:#4ff0bb}
+  .verdict.no{color:#ff9b9b}
+  .explain p{margin:0 0 8px;font-size:13.9px;line-height:1.72;color:#c6d5e6}
+  .explain p:last-child{margin-bottom:0}
+  .explain pre{margin:10px 0 0}
+  .explain .lbl{font-size:11.5px;font-weight:800;letter-spacing:.07em;text-transform:uppercase;color:#7f93aa;margin:12px 0 4px}
+
+  .qfoot{margin-top:16px}
+  .quiz-card,.result{scroll-margin-top:76px}
+  .next{
+    width:100%;min-height:56px;border-radius:14px;border:none;
+    background:linear-gradient(180deg,#5aa7ff,#3d86e8);color:var(--accent-ink);
+    font-family:inherit;font-size:16px;font-weight:800;letter-spacing:-.01em;cursor:pointer;
+    box-shadow:0 8px 20px rgba(61,134,232,.3);
+    transition:transform .12s ease,filter .12s ease;
+  }
+  .next:active{transform:scale(.985);filter:brightness(.95)}
+
+  /* 결과 */
+  .result{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:22px 18px;box-shadow:0 14px 40px rgba(0,0,0,.35)}
+  .ring{
+    width:132px;height:132px;border-radius:50%;margin:4px auto 14px;
+    display:grid;place-items:center;position:relative;
+    background:conic-gradient(var(--accent-2) 0deg, var(--accent-2) 0deg, #1c2735 0deg);
+    transition:background .6s ease;
+  }
+  .ring::before{content:"";position:absolute;inset:9px;border-radius:50%;background:#121a25}
+  .ring .in{position:relative;text-align:center}
+  .ring .score{display:block;font-size:33px;font-weight:800;line-height:1;letter-spacing:-.03em}
+  .ring .of{display:block;font-size:11.5px;color:var(--muted);margin-top:4px;letter-spacing:.04em}
+  .res-title{margin:0 0 6px;text-align:center;font-size:19px;font-weight:780;letter-spacing:-.02em}
+  .res-sub{margin:0;text-align:center;font-size:13.5px;color:var(--muted);line-height:1.6}
+
+  .tally{display:flex;gap:9px;margin:18px 0 4px}
+  .tally div{flex:1;text-align:center;padding:11px 8px;border-radius:12px;background:#101825;border:1px solid var(--line-soft)}
+  .tally .n{display:block;font-size:19px;font-weight:800;line-height:1.2}
+  .tally .l{display:block;font-size:11.5px;color:var(--muted);margin-top:2px}
+  .tally .n.g{color:#4ff0bb}
+  .tally .n.r{color:#ff9b9b}
+
+  .rev-head{margin:22px 0 10px;font-size:13px;font-weight:800;letter-spacing:.05em;text-transform:uppercase;color:#7f93aa}
+  .rev{padding:13px 14px;border-radius:13px;background:#101825;border:1px solid var(--line-soft);margin-bottom:9px}
+  .rev.no{border-color:rgba(255,107,107,.34);background:rgba(255,107,107,.055)}
+  .rev-top{display:flex;align-items:center;gap:8px;margin-bottom:7px}
+  .rev-no{font-family:var(--mono);font-size:11.5px;font-weight:800;color:#93a9c2}
+  .mark-ok,.mark-no{font-size:11px;font-weight:800;padding:3px 8px;border-radius:7px;letter-spacing:.02em}
+  .mark-ok{color:#4ff0bb;background:rgba(57,211,162,.14);border:1px solid rgba(57,211,162,.3)}
+  .mark-no{color:#ff9b9b;background:rgba(255,107,107,.14);border:1px solid rgba(255,107,107,.32)}
+  .rev-q{margin:0 0 7px;font-size:13.6px;line-height:1.6;color:#d5e2f1;font-weight:600}
+  .rev-ans{margin:0;font-size:12.8px;color:#9fb2c8}
+  .rev-ans b{color:#e8eef7;font-weight:700}
+  .rev-why{margin:9px 0 0;padding-top:9px;border-top:1px dashed #24303f;font-size:13.2px;line-height:1.7;color:#bfd0e3}
+  .rev-why .lbl{display:block;font-size:11px;font-weight:800;letter-spacing:.07em;text-transform:uppercase;color:#7f93aa;margin-bottom:3px}
+  .rev-why code,.rev-q code,.rev-ans code,.explain code{overflow-wrap:anywhere;word-break:break-word;font-family:var(--mono);font-size:12.4px;background:rgba(120,160,220,.14);color:#a9d0ff;padding:1px 5px;border-radius:5px}
+
+  .actions{display:flex;flex-direction:column;gap:9px;margin-top:20px}
+  .actions .btn{width:100%;min-height:54px}
+  .btn.dark{background:#16202d;color:#c3d2e6;border:1px solid var(--line)}
+
+  footer{margin-top:36px;text-align:center;font-size:12px;color:#61758c;line-height:1.8}
+  footer a{color:#8fa1b8;text-decoration:underline;text-underline-offset:3px}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <div class="topbar">
+    <a class="back" href="./index.html">‹ 대시보드</a>
+    <span class="badge">Day 26 · 2026-12-14</span>
+  </div>
+
+  <section class="hero">
+    <p class="eyebrow"><span class="dot"></span>CKA 25% · Cluster Architecture 심화</p>
+    <h1>컨트롤 플레인이 조용히 멈출 때 — 애그리게이션·버전·하트비트·예약·우선순위
+      <span>Day 06 이 <b>RBAC·ServiceAccount</b>, Day 17 이 <b>요청 흐름·CSR·조인</b>, Day 21 이 <b>kubeadm 업그레이드·PSA·static Pod</b> 였다면, 오늘은 그 컨트롤 플레인이 <b>스스로를 유지하는 장치</b>입니다. <code>APIService</code> 애그리게이션(<code>caBundle</code>·<code>Available=False</code> 사유), CRD 의 <code>served</code>/<code>storage</code> 와 <code>conversion</code>·pruning·<code>storedVersions</code>, <code>kube-controller-manager</code> 의 리더 선출(<code>Lease</code>), 노드 하트비트(<code>NodeLease</code>·<code>node-monitor-grace-period</code>·notReady taint), <code>kube-reserved</code>·<code>system-reserved</code> 가 만드는 <code>Allocatable</code>, 그리고 <code>PriorityClass</code> 어드미션까지 5문항으로 가릅니다.</span>
+    </h1>
+    <div class="metaline">
+      <span>이론 15분</span>
+      <span>퀴즈 5문항</span>
+      <span>단일 HTML · 오프라인 가능</span>
+    </div>
+    <div class="cta-row">
+      <a class="btn primary" href="#quiz">퀴즈 바로 시작 →</a>
+      <a class="btn ghost" href="#theory">이론 먼저</a>
+    </div>
+  </section>
+
+  <!-- ===== 이론 ===== -->
+  <section class="sec" id="theory">
+    <div class="sec-head">
+      <h2>이론 요약</h2>
+      <span class="hint">접어 두고 필요할 때 펼치기</span>
+    </div>
+
+    <details class="acc" open>
+      <summary><span class="num">1</span><span class="t"><code>APIService</code> 애그리게이션 — <b><code>caBundle</code> 이 틀리면 모든 사용자가 함께 죽는다</b></span><span class="arrow">▾</span></summary>
+      <div class="acc-body">
+        <p>kube-apiserver 앞단의 <b>kube-aggregator</b> 가 <code>/apis/&lt;group&gt;/&lt;version&gt;</code> 요청을 다른 서버로 넘깁니다. 그 등록 객체가 <code>apiregistration.k8s.io/v1</code> 의 <b><code>APIService</code></b> 이고, <code>metrics-server</code>·custom metrics·KEDA·일부 cert-manager·OpenShift API 가 이 방식으로 붙습니다. <b>파드가 <code>Running</code> 인데도 API 가 없는 것처럼 보이는</b> 대표적인 지점입니다.</p>
+
+        <pre><code>apiVersion: apiregistration.k8s.io/v1
+kind: APIService
+metadata:
+  name: v1beta1.metrics.k8s.io          # &lt;version&gt;.&lt;group&gt;
+spec:
+  group: metrics.k8s.io
+  version: v1beta1
+  service:                              # 없으면 "Local" = kube-apiserver 자신이 처리
+    name: metrics-server
+    namespace: kube-system
+    port: 443                           # Service 가 이 포트로 열려 있어야 한다
+  insecureSkipTLSVerify: true           # metrics-server 기본 매니페스트의 값
+  # caBundle: &lt;PEM(CA 인증서) base64&gt;   # 쓰면 집계 서버 서빙 인증서를 이 CA 로 검증
+  groupPriorityMinimum: 100
+  versionPriority: 100</code></pre>
+
+        <p><code>Available</code> 조건의 <b><code>reason</code></b> 이 어디가 끊겼는지를 정확히 말해 줍니다. <code>kubectl get apiservice</code> 의 괄호 안이 이 값입니다.</p>
+
+        <table class="tbl tbl-rule">
+          <colgroup><col class="k"><col></colgroup>
+          <tr><th>reason</th><th>끊긴 곳</th></tr>
+          <tr><td><code>ServiceNotFound</code></td><td><code>spec.service</code> 가 가리키는 Service 가 없다</td></tr>
+          <tr><td><code>ServicePortError</code></td><td>Service 는 있는데 <b>그 포트로 리스닝하지 않는다</b></td></tr>
+          <tr><td><code>EndpointsNotFound</code></td><td>Service 셀렉터가 파드 라벨과 안 맞아 <b>엔드포인트가 비었다</b></td></tr>
+          <tr><td><code>MissingEndpoints</code></td><td>주소는 있는데 <b>포트 이름</b>이 <code>spec.service.port</code> 와 안 맞는다</td></tr>
+          <tr><td><code>FailedDiscoveryCheck</code></td><td>집계 서버에 <b>실제 요청이 실패</b> — <code>x509</code>·타임아웃·404</td></tr>
+          <tr><td><code>Passed</code></td><td>정상</td></tr>
+        </table>
+
+        <pre><code>$ kubectl get apiservice -o custom-columns=NAME:.metadata.name,SERVICE:.spec.service.name,AVAIL:.status.conditions[0].status,REASON:.status.conditions[0].reason
+NAME                     SERVICE                      AVAIL   REASON
+v1beta1.metrics.k8s.io   kube-system/metrics-server   False   FailedDiscoveryCheck
+
+$ kubectl -n kube-system get endpointslice -l kubernetes.io/service-name=metrics-server
+NAME                  ADDRESSTYPE   PORTS   ENDPOINTS      AGE
+metrics-server-8x2kq  IPv4          10250   10.244.2.31    3d
+
+$ kubectl get --raw /apis/metrics.k8s.io/v1beta1 | head -c 90; echo
+{"kind":"APIResourceList","apiVersion":"v1","groupVersion":"metrics.k8s.io/v1beta1"</code></pre>
+
+        <div class="callout"><b>“보안 강화”가 서비스를 죽이는 자리</b> — metrics-server 기본 매니페스트는 <code>insecureSkipTLSVerify: true</code> 입니다. 이걸 <code>false</code> 로 바꾸고 <code>caBundle</code> 에 <b>엉뚱한 CA</b>(kubelet CA·클러스터 CA)를 넣으면, aggregator 가 집계 서버 인증서를 검증하지 못해 <code>x509: certificate signed by unknown authority</code> → <code>FailedDiscoveryCheck</code> 가 됩니다. 그 순간 <b>모든 사용자의</b> <code>kubectl top</code>·HPA 가 함께 죽고, metrics-server 파드는 계속 <code>Running</code> 입니다. <code>caBundle</code> 은 <b>집계 서버가 제시하는 서빙 인증서를 서명한 CA</b> 여야 하고, 비우면 apiserver 의 시스템 신뢰 루트를 씁니다. APIService 객체를 지우면 그 그룹이 discovery 에서 사라져 <code>kubectl api-resources</code> 에도 보이지 않습니다.</div>
+      </div>
+    </details>
+
+    <details class="acc">
+      <summary><span class="num">2</span><span class="t">CRD 버전 — <b><code>storage</code> 는 하나</b>, <code>served</code> 는 여럿, 그리고 <b><code>storedVersions</code> 가 제거를 막는다</b></span><span class="arrow">▾</span></summary>
+      <div class="acc-body">
+        <p>CRD 는 <code>spec.versions[]</code> 로 여러 버전을 서비스합니다. <b><code>served</code></b> 는 “그 버전의 API 를 열지”, <b><code>storage</code></b> 는 “etcd 에 어느 버전으로 저장할지”입니다. <b>다른 축</b>이고, <code>storage: true</code> 는 <b>정확히 하나</b>여야 합니다.</p>
+
+        <pre><code>apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata: {name: widgets.example.com}
+spec:
+  group: example.com
+  scope: Namespaced
+  names: {plural: widgets, singular: widget, kind: Widget, shortNames: [wdg]}
+  versions:
+  - name: v1alpha1
+    served: true                  # 옛 클라이언트를 위해 계속 연다
+    storage: false                # 저장은 v1 로
+    schema: {openAPIV3Schema: {type: object, properties: {legacyPort: {type: integer}, port: {type: integer}}}}
+  - name: v1
+    served: true
+    storage: true                 # ← 정확히 하나만
+    schema: {openAPIV3Schema: {type: object, properties: {port: {type: integer}}}}
+  conversion:
+    strategy: Webhook             # 생략하면 None
+    webhook:
+      conversionReviewVersions: [v1]
+      clientConfig:
+        service: {name: crd-converter, namespace: system, path: /convert, port: 443}
+        caBundle: &lt;PEM base64&gt;</code></pre>
+
+        <table class="tbl tbl-key">
+          <colgroup><col class="k"><col></colgroup>
+          <tr><th>필드</th><th>의미 / 함정</th></tr>
+          <tr><td><code>served</code></td><td>그 버전의 API 를 연다. 끄면 <code>kubectl get widgets.v1alpha1.example.com</code> 이 <b>404</b> — 데이터는 남아 있다</td></tr>
+          <tr><td><code>storage</code></td><td>etcd 저장 버전. 둘 다 <code>true</code> 면 apply 가 <code>must have exactly one version marked as storage version</code> 으로 <b>거부</b></td></tr>
+          <tr><td><code>status.storedVersions</code></td><td>실제로 저장된 버전 목록. 옛 버전이 남아 있으면 <code>spec.versions</code> 에서 뺄 수 없다(<code>... must appear in spec.versions</code>)</td></tr>
+          <tr><td><code>conversion.strategy</code></td><td><code>None</code>(기본) = <b>apiVersion 만</b> 변경 · <code>Webhook</code> = 실제 필드 변환</td></tr>
+          <tr><td><code>preserveUnknownFields</code></td><td>v1 에서 <code>false</code> 가 기본 — 스키마에 없는 필드는 <b>pruning</b> 된다</td></tr>
+          <tr><td><code>x-kubernetes-preserve-unknown-fields</code></td><td>이 하위 트리만 보존(구조적 스키마의 예외)</td></tr>
+        </table>
+
+        <pre><code>$ kubectl patch crd widgets.example.com --type=json -p '[{"op":"remove","path":"/spec/versions/0"}]'
+The CustomResourceDefinition "widgets.example.com" is invalid:
+  status.storedVersions[0]: Invalid value: "v1alpha1": must appear in spec.versions
+
+# 순서: served:false → 모든 객체를 v1 으로 다시 쓰기 → storedVersions 확인 → 목록에서 제거
+kubectl get widgets.v1.example.com -A -o json | kubectl replace -f -
+kubectl get crd widgets.example.com -o jsonpath='{.status.storedVersions}'; echo
+["v1"]</code></pre>
+
+        <div class="callout"><b><code>strategy: None</code> 은 이름이 바뀐 필드를 옮겨 주지 않습니다</b> — <code>v1alpha1</code> 에서 <code>legacyPort</code> 로 저장된 값은 <code>v1</code> 스키마에 그 필드가 없으므로 <b>사라집니다</b>(pruning). 버전을 올릴 때 필드 이름이 바뀐다면 <code>Webhook</code> 변환을 <b>먼저</b> 붙이고, 그 다음에 <code>storage</code> 를 옮깁니다. <code>storedVersions</code> 는 손으로 고치는 값이 아니라 <b>객체를 다시 써서</b> 비우는 값입니다(1.30+ 는 <code>StorageVersionMigration</code>).</div>
+      </div>
+    </details>
+
+    <details class="acc">
+      <summary><span class="num">3</span><span class="t"><code>kube-controller-manager</code> 리더 선출 — <b>API 가 살아 있어도 컨트롤러는 멈출 수 있다</b></span><span class="arrow">▾</span></summary>
+      <div class="acc-body">
+        <p>HA 컨트롤 플레인에서 <code>kube-controller-manager</code>·<code>kube-scheduler</code> 는 <b>세 대 모두 뜨지만</b>, <code>Lease</code> 를 잡은 <b>한 대만</b> 실제 루프를 돌립니다. 나머지는 대기입니다. <code>--leader-elect</code> 기본 <code>true</code>, 락은 <code>kube-system</code> 네임스페이스의 <code>Lease</code>(<code>--leader-elect-resource-lock=leases</code>)이고 이름이 <code>kube-controller-manager</code> 입니다.</p>
+
+        <table class="tbl tbl-cmp">
+          <colgroup><col class="c1"><col class="c2"><col class="c3"></colgroup>
+          <tr><th>플래그</th><th>기본값</th><th>뜻</th></tr>
+          <tr><td><code>--leader-elect-lease-duration</code></td><td><b>15s</b></td><td>리더가 갱신을 멈춘 뒤 후보가 기다리는 시간 = lease 유효기간</td></tr>
+          <tr><td><code>--leader-elect-renew-deadline</code></td><td><b>10s</b></td><td>리더가 갱신을 포기하기까지. <b>lease-duration 보다 작아야</b> 한다</td></tr>
+          <tr><td><code>--leader-elect-retry-period</code></td><td><b>2s</b></td><td>획득·갱신 시도 간격</td></tr>
+        </table>
+
+        <pre><code>$ kubectl -n kube-system get lease kube-controller-manager -o jsonpath='{.spec}'; echo
+{"holderIdentity":"cp1_9f4c1d2a-7b3e-4c1a-9a55-1e2d3c4b5a60","leaseDurationSeconds":15,"acquireTime":"2026-11-10T02:11:44.201Z","renewTime":"2026-12-14T06:31:07.114Z","leaseTransitions":2}
+
+$ kubectl -n kube-system logs kube-controller-manager-cp2 --tail=4 | grep -iE 'leader|lease'
+I1214 07:02:12.310 ... leaderelection.go:257] attempting to acquire leader lease kube-system/kube-controller-manager...
+E1214 07:02:41.882 ... leaderelection.go:330] error retrieving resource lock kube-system/kube-controller-manager: context deadline exceeded
+E1214 07:02:44.901 ... controller.go:198] "leaderelection lost"
+
+$ kubectl -n kube-system get pods -l component=kube-controller-manager -o custom-columns=NAME:.metadata.name,RESTARTS:.status.containerStatuses[0].restartCount
+NAME                            RESTARTS
+kube-controller-manager-cp1     9
+kube-controller-manager-cp2     0
+kube-controller-manager-cp3     0</code></pre>
+
+        <h4>여기 들어 있는 컨트롤러</h4>
+        <p>Deployment·ReplicaSet·StatefulSet·DaemonSet·Job·CronJob, <b>EndpointSlice</b>, <b>노드 라이프사이클</b>(NotReady 표시·taint·축출), 가비지 컬렉터, PV 바인딩, ServiceAccount 토큰, HPA, 네임스페이스. 그래서 이 프로세스가 리더를 못 잡으면 <b><code>apply</code> 는 되는데 ReplicaSet 이 안 생기고, 죽은 노드의 파드도 정리되지 않습니다</b>.</p>
+
+        <div class="callout"><b>리더가 갱신에 실패하면 스스로 죽습니다</b> — <code>leaderelection lost</code> 를 남기고 프로세스가 종료되고, static Pod 이라 kubelet 이 다시 띄웁니다(<code>RESTARTS</code> 증가). 그 사이 다음 후보가 lease 를 넘겨받습니다. lease 갱신 실패 원인은 대개 <b>apiserver 연결·RBAC·노드 CPU 기아</b>입니다. <code>--leader-elect=false</code> 로 세 대를 모두 돌리면 컨트롤러가 <b>중복 동작</b>하므로 절대 그렇게 두지 않습니다. 스케줄러가 죽은 경우와 구분하려면 <b>ReplicaSet 이 있는지</b>를 봅니다 — 스케줄러 문제면 RS·파드가 생기고 파드가 <code>Pending</code>(<code>FailedScheduling</code>)입니다.</div>
+      </div>
+    </details>
+
+    <details class="acc">
+      <summary><span class="num">4</span><span class="t">노드 하트비트 — <b><code>Node.status</code> 와 <code>NodeLease</code></b>, 그리고 <b>파드가 5분 더 사는 이유</b></span><span class="arrow">▾</span></summary>
+      <div class="acc-body">
+        <p>노드 하트비트는 <b>두 갈래</b>입니다. ① <b><code>Node</code> 객체의 <code>.status</code></b> — kubelet 이 10초마다(<code>nodeStatusUpdateFrequency</code>) 계산하지만, <b>변화가 없으면</b> <code>nodeStatusReportFrequency</code>(기본 5분)마다만 올립니다. ② <b><code>kube-node-lease/&lt;node&gt;</code> 의 <code>Lease</code></b> — kubelet 이 10초마다 <code>renewTime</code> 을 갱신하고, <code>nodeLeaseDurationSeconds</code> 기본 <b>40초</b>. 그래서 <b>Lease 가 빠른 신호</b>입니다.</p>
+
+        <table class="tbl tbl-cmp">
+          <colgroup><col class="c1"><col class="c2"><col class="c3"></colgroup>
+          <tr><th>손잡이</th><th>기본값</th><th>뜻</th></tr>
+          <tr><td>kubelet <code>nodeStatusUpdateFrequency</code></td><td>10s</td><td>상태 계산 주기. 변화 없으면 5분(<code>nodeStatusReportFrequency</code>)</td></tr>
+          <tr><td>kubelet <code>nodeLeaseDurationSeconds</code></td><td>40</td><td>Lease 유효기간(갱신은 10초마다)</td></tr>
+          <tr><td>KCM <code>--node-monitor-period</code></td><td>5s</td><td>노드 상태 동기화 주기</td></tr>
+          <tr><td>KCM <code>--node-monitor-grace-period</code></td><td><b>50s</b><br>(1.32+)</td><td>하트비트가 이만큼 없으면 <b>비정상</b>으로 표시. 1.31 이하는 <b>40s</b>, <code>nodeStatusUpdateFrequency</code> 의 배수여야 함</td></tr>
+          <tr><td>KCM <code>--node-startup-grace-period</code></td><td>1m</td><td>새로 등록된 노드는 이만큼 봐준다</td></tr>
+          <tr><td>KCM <code>PodEvictionTimeout</code></td><td>5m</td><td>Unknown 이 된 뒤 첫 축출 요청까지</td></tr>
+          <tr><td>apiserver <code>--default-*-toleration-seconds</code></td><td>300</td><td>파드에 기본으로 붙는 not-ready·unreachable <b>tolerationSeconds</b>(DefaultTolerationSeconds 어드미션)</td></tr>
+        </table>
+
+        <pre><code>$ kubectl get node w3 -o jsonpath='{.status.conditions[?(@.type=="Ready")].status}{" "}{.status.conditions[?(@.type=="Ready")].reason}'; echo
+Unknown NodeStatusUnknown
+
+$ kubectl -n kube-node-lease get lease w3 -o jsonpath='{.spec.renewTime}{" "}{.spec.leaseDurationSeconds}'; echo
+2026-12-14T06:58:11.902Z 40
+
+$ kubectl get node w3 -o jsonpath='{range .spec.taints[*]}{.key}={.effect} {end}'; echo
+node.kubernetes.io/not-ready=NoSchedule node.kubernetes.io/unreachable=NoExecute
+
+$ kubectl -n app get pods -o wide --field-selector spec.nodeName=w3
+NAME            READY   STATUS    RESTARTS   AGE   NODE
+api-7d9f-6c2b   1/1     Running   0          41h   w3
+
+$ kubectl -n app get pods --field-selector spec.nodeName=w3 -o jsonpath='{.items[0].spec.tolerations}'; echo
+[{"effect":"NoExecute","key":"node.kubernetes.io/not-ready","operator":"Exists","tolerationSeconds":300},{"effect":"NoExecute","key":"node.kubernetes.io/unreachable","operator":"Exists","tolerationSeconds":300}]</code></pre>
+
+        <p><b><code>Ready=False</code> 와 <code>Ready=Unknown</code> 은 다릅니다.</b> <code>False</code> 는 kubelet 이 살아서 “나 지금 준비 안 됐다”라고 보고한 것(<code>not-ready:NoSchedule</code>), <code>Unknown</code> 은 <b>보고가 끊긴 것</b>(<code>NodeStatusUnknown</code> · <code>Kubelet stopped posting node status</code> · <code>unreachable:NoExecute</code>)입니다.</p>
+
+        <div class="callout"><b>파드 객체는 “죽은 노드”를 모릅니다</b> — 노드가 <code>Unknown</code> 이 되고 taint 가 붙어도, 파드는 <b>tolerationSeconds(기본 300초)</b> 가 지나야 API-initiated eviction 으로 <b>삭제</b>됩니다. 그 전까지는 <code>Running</code> 으로 남고, 노드가 파티션 상태면 <b>삭제 지시가 kubelet 에 닿지 않아 실제로도 계속 돕니다</b>. DaemonSet·static Pod 은 이 toleration 이 <b>tolerationSeconds 없이</b> 붙어 축출되지 않습니다. <code>--node-monitor-grace-period</code> 를 늘리면 <b>오탐은 줄고 페일오버는 느려집니다</b> — 반대가 아닙니다.</div>
+      </div>
+    </details>
+
+    <details class="acc">
+      <summary><span class="num">5</span><span class="t"><code>kube-reserved</code>·<code>system-reserved</code> — <b><code>Allocatable</code> 은 예약이 아니라 ‘빼기’</b></span><span class="arrow">▾</span></summary>
+      <div class="acc-body">
+        <p><code>Allocatable</code> 은 <b>파드가 쓸 수 있는 양</b>이고, 스케줄러는 이 값으로 배치를 판단합니다. kubelet(또는 <code>kubeReserved</code>/<code>systemReserved</code> 설정)은 <b><code>Capacity</code> 에서 예약량과 축출 임계값을 빼서</b> 만듭니다. 메모리는 선할당 hugepage 도 함께 뺍니다.</p>
+
+        <pre><code>Allocatable = Capacity
+            - kubeReserved        # kubelet·container runtime·CNI 등 쿠버네티스 데몬
+            - systemReserved      # sshd·udev·kernel 등 OS 데몬
+            - evictionHard 임계값  # memory.available&lt;500Mi, nodefs.available&lt;10% 등
+            - (메모리) 선할당 hugepage</code></pre>
+
+        <pre><code># Capacity 8 / 32Gi / 200Gi, kube-reserved 500m·2Gi·10Gi, system-reserved 400m·2Gi·10Gi,
+# eviction-hard memory.available&lt;500Mi·nodefs.available&lt;10%
+$ kubectl get node w1 -o jsonpath='{.status.allocatable}'; echo
+{"cpu":"7100m","ephemeral-storage":"160Gi","memory":"27.5Gi","pods":"110"}
+#   8-0.5-0.4=7.1 | 32-2-2-0.5=27.5Gi | 200-10-10-20(10%)=160Gi</code></pre>
+
+        <table class="tbl tbl-key">
+          <colgroup><col class="k"><col></colgroup>
+          <tr><th>항목</th><th>기억할 것</th></tr>
+          <tr><td><code>kubeReserved</code></td><td>kubelet·런타임·CNI 처럼 <b>파드가 아닌</b> 쿠버네티스 데몬 몫. 노드의 파드 밀도에 따라 커진다</td></tr>
+          <tr><td><code>systemReserved</code></td><td>sshd·udev·로그인 세션·<b>커널 메모리</b> 몫</td></tr>
+          <tr><td>강제(enforce)</td><td>기본 <code>enforceNodeAllocatable: pods</code> → <b>예약은 계산만</b> 하고 cgroup 상한은 안 건다. <code>kube-reserved</code>/<code>system-reserved</code> 를 넣고 <code>kubeReservedCgroup</code>·<code>systemReservedCgroup</code> 을 지정해야 실제 상한이 걸린다(kubelet 은 cgroup 을 <b>만들지 않는다</b>)</td></tr>
+          <tr><td>결과</td><td>예약을 늘리면 <b>파드가 쓸 수 있는 양이 줄어</b> 스케줄 가능한 파드가 줄어든다. “노드는 비었는데 파드가 Pending” 의 한 원인</td></tr>
+        </table>
+
+        <div class="callout"><b>예약과 강제는 다른 문제</b> — 예약만 하면 OS 데몬이 폭주해도 막지 못하고 <b>파드만 손해</b>를 봅니다(데몬이 파드 몫을 먹으면 결국 축출). 상한을 걸려면 cgroup 경로가 실제로 존재해야 하고, systemd 드라이버에서는 이름에 <code>.slice</code> 를 붙인 형태여야 합니다. 잘못된 cgroup 을 지정하면 <b>kubelet 이 시작하지 못합니다</b>.</div>
+      </div>
+    </details>
+
+    <details class="acc">
+      <summary><span class="num">6</span><span class="t"><code>PriorityClass</code> 어드미션 — <b>클래스가 없으면 파드가 아니라 <code>FailedCreate</code> 가 남는다</b></span><span class="arrow">▾</span></summary>
+      <div class="acc-body">
+        <p>파드 스펙의 <code>priorityClassName</code> 은 <b>이름</b>일 뿐이고, <b><code>Priority</code> 어드미션 컨트롤러</b>가 그 이름을 클래스의 <code>value</code> 로 바꿔 <b><code>spec.priority</code> 에 확정</b>합니다. 클래스가 없으면 <b>파드 생성이 거부</b>되고, Deployment 입장에서는 자기 파드가 아니라 <b>ReplicaSet 이 파드를 못 만들어</b> <code>FailedCreate</code> 이벤트만 쌓입니다.</p>
+
+        <pre><code>apiVersion: scheduling.k8s.io/v1
+kind: PriorityClass
+metadata: {name: app-high}
+value: 100000              # -2147483648 ~ 1000000000
+globalDefault: false       # true 는 클러스터에 하나만
+preemptionPolicy: PreemptLowerPriority   # Never 면 선점은 안 한다
+description: "shop API 전용"
+
+$ kubectl get priorityclass
+NAME                      VALUE        GLOBAL-DEFAULT   AGE
+system-node-critical      2000001000   false            92d
+system-cluster-critical   2000000000   false            92d
+
+$ kubectl -n shop get deploy api -o jsonpath='{.spec.template.spec.priorityClassName}'; echo
+app-high
+$ kubectl -n shop get events --field-selector reason=FailedCreate
+Warning  FailedCreate  replicaset/api-7d9f  Error creating: pods "api-7d9f-6c2b" is forbidden: no PriorityClass with name app-high was found</code></pre>
+
+        <table class="tbl tbl-key">
+          <colgroup><col class="k"><col></colgroup>
+          <tr><th>규칙</th><th>내용</th></tr>
+          <tr><td>값 범위</td><td>사용자 클래스는 <b>≤ 1,000,000,000</b>. 그보다 큰 값은 <code>system-</code> 접두사로 <b>관리자만</b> 만드는 내장 클래스 몫</td></tr>
+          <tr><td>내장 클래스</td><td><code>system-cluster-critical</code> 2000000000 · <code>system-node-critical</code> 2000001000</td></tr>
+          <tr><td><code>globalDefault</code></td><td>하나만 존재 가능. 없으면 <code>priorityClassName</code> 없는 파드의 우선순위는 <b>0</b>. 나중에 추가해도 <b>기존 파드는 그대로</b></td></tr>
+          <tr><td>클래스 삭제</td><td>이미 뜬 파드는 <b>영향 없음</b>(값이 파드에 이미 확정됨). 새 파드 생성만 거부된다</td></tr>
+          <tr><td>값 변경</td><td>파드의 <code>spec.priority</code> 는 <b>확정된 값</b>이라 클래스 value 를 바꿔도 기존 파드는 그대로 — 새 파드부터 적용</td></tr>
+        </table>
+
+        <div class="callout"><b>“파드 스펙을 봤는데 <code>priority</code> 가 이미 들어 있다”</b> — 그건 사용자가 쓴 값이 아니라 어드미션이 채운 값입니다. 그래서 클래스를 지워도 <b>이미 뜬 파드는 우선순위를 유지</b>하고, 같은 이름의 파드를 새로 만들 때만 거부됩니다. 우선순위는 스케줄 큐 순서·선점·노드 압박 축출 순서에 영향을 주지만, <b>PDB 를 지켜 주지는 않습니다</b>.</div>
+      </div>
+    </details>
+  </section>
+
+  <!-- ===== 퀴즈 ===== -->
+  <section class="sec" id="quiz">
+    <div class="sec-head">
+      <h2>인터랙티브 퀴즈</h2>
+      <span class="hint">한 문항씩 · 고르면 바로 해설</span>
+    </div>
+
+    <div class="quiz-card" id="quizCard">
+      <div class="qtop">
+        <span class="qcount" id="qCount">1 / 5</span>
+        <span class="qtag" id="qTag">Cluster Architecture</span>
+      </div>
+      <div class="bar"><i id="bar"></i></div>
+
+      <h3 class="qtext" id="qText"></h3>
+      <div id="qCodeWrap"></div>
+      <div class="opts" id="opts"></div>
+
+      <div id="explainWrap"></div>
+
+      <div class="qfoot" id="footWrap" hidden>
+        <button class="next" id="nextBtn" type="button">다음 문제 →</button>
+      </div>
+    </div>
+
+    <div class="result" id="result" hidden>
+      <div class="ring" id="ring">
+        <div class="in">
+          <span class="score" id="scoreNum">0</span>
+          <span class="of" id="scoreOf">0 / 5</span>
+        </div>
+      </div>
+      <h3 class="res-title" id="resTitle">결과</h3>
+      <p class="res-sub" id="resSub"></p>
+
+      <div class="tally">
+        <div><span class="n g" id="tRight">0</span><span class="l">정답</span></div>
+        <div><span class="n r" id="tWrong">0</span><span class="l">오답</span></div>
+        <div><span class="n" id="tScore">0점</span><span class="l">환산 점수</span></div>
+      </div>
+
+      <div class="rev-head">문제별 정오표</div>
+      <div id="revList"></div>
+
+      <div class="actions">
+        <button class="btn dark" id="toggleAll" type="button">전체 해설 보기</button>
+        <button class="btn primary" id="retryWrong" type="button">오답만 다시 풀기</button>
+        <button class="btn dark" id="retryAll" type="button">전체 다시 풀기</button>
+        <a class="btn ghost" href="./index.html" style="width:100%;min-height:54px">대시보드로</a>
+      </div>
+    </div>
+  </section>
+
+  <footer>
+    Day 26 · Cluster Architecture 심화 — APIService 애그리게이션(caBundle·Available reason·metrics-server) · CRD versions(served/storage 하나·conversion None/Webhook·pruning·storedVersions) · kube-controller-manager 리더 선출(Lease 15s/10s/2s) · 노드 하트비트(Node.status vs NodeLease·node-monitor-grace-period·notReady/unreachable taint·tolerationSeconds 300) · NodeAllocatable(kube-reserved/system-reserved/eviction-hard·enforce-node-allocatable) · PriorityClass 어드미션(value 상한·globalDefault·FailedCreate)<br>
+    caBundle 은 집계 서버 서빙 인증서의 CA / storage 는 정확히 하나 / storedVersions 가 남으면 버전 제거 불가 / 리더 못 잡으면 컨트롤러 전부 정지 / 하트비트는 NodeLease 가 빠른 신호 / Allocatable = Capacity − 예약 − 임계값 / 클래스 없으면 파드는 어드미션에서 거부<br>
+    CKA Daily Study · <a href="./index.html">전체 회차 보기</a>
+  </footer>
+</div>
+
+<script>
+(function () {
+  "use strict";
+
+  var QS = [
+    {
+      n: 1,
+      tag: "APIService · caBundle",
+      q: "`metrics-server` 파드는 `Running`·`Ready` 인데 `kubectl top nodes` 가 `error: Metrics API not available` 이다. 아래 증거로 가장 정확한 설명과 조치는?",
+      code: `$ kubectl -n kube-system get pods -l k8s-app=metrics-server
+NAME                              READY   STATUS    RESTARTS   AGE
+metrics-server-6d94bc8694-2xq7l   1/1     Running   0          3d
+
+$ kubectl get apiservice v1beta1.metrics.k8s.io
+NAME                     SERVICE                      AVAILABLE                     AGE
+v1beta1.metrics.k8s.io   kube-system/metrics-server   False (FailedDiscoveryCheck)   3d
+
+$ kubectl get apiservice v1beta1.metrics.k8s.io -o jsonpath='{.status.conditions[0].message}'; echo
+failing or missing response from https://10.96.12.7:443/apis/metrics.k8s.io/v1beta1: Get "https://10.96.12.7:443/apis/metrics.k8s.io/v1beta1": x509: certificate signed by unknown authority
+
+$ kubectl -n kube-system get endpointslice -l kubernetes.io/service-name=metrics-server
+NAME                  ADDRESSTYPE   PORTS   ENDPOINTS      AGE
+metrics-server-8x2kq  IPv4          10250   10.244.2.31    3d
+
+$ kubectl get apiservice v1beta1.metrics.k8s.io -o jsonpath='{.spec.insecureSkipTLSVerify}'; echo
+false`,
+      opts: [
+        { t: "reason 이 `EndpointsNotFound` 가 아니라 `FailedDiscoveryCheck` 이므로 Service·셀렉터는 정상이라는 것까지는 맞다 — 다만 원인은 kubelet 쪽이니 `--authentication-token-webhook`·`--client-ca-file` 을 고쳐 kubelet 스크레이프를 살린다" },
+        { t: "`caBundle` 은 **집계 서버(metrics-server)의 서빙 인증서를 서명한 CA** 여야 하는데 kubelet CA 를 넣어 `x509` 로 discovery 가 실패했다 — 파드가 아니라 **aggregator→집계 서버** 구간 문제라 모든 사용자의 `kubectl top`·HPA 가 함께 죽는다. 올바른 CA 로 바꾸거나 기본 매니페스트처럼 `insecureSkipTLSVerify: true` 로 둔다" },
+        { t: "`Available` 조건은 metrics-server 가 자기 readiness 로 **직접 보고**하는 값이라, 파드가 Ready 면 항상 True 여야 한다 — 지금 False 는 상태 전파 지연이니 몇 분 기다리면 풀린다" },
+        { t: "`kubectl top` 은 metrics-server **파드의 `/metrics` 엔드포인트를 직접** 긁는 명령이라 APIService·Service 와 무관하다 — `kubectl -n kube-system logs` 에 kubelet 401 만 보이면 정상 동작 중이다" }
+      ],
+      answer: 1,
+      why: "`kubectl top` 은 metrics-server 파드에 붙는 명령이 아니라 <b>집계 API</b>(<code>/apis/metrics.k8s.io/v1beta1</code>)를 읽습니다. 그 API 는 <code>APIService</code> 로 등록되고, kube-aggregator 가 <code>spec.service</code> 의 엔드포인트로 HTTPS 프록시하면서 <b><code>caBundle</code> 로 집계 서버의 서빙 인증서를 검증</b>합니다. 여기서는 <code>insecureSkipTLSVerify: false</code> 로 바꾸고 kubelet CA 를 넣은 탓에 <code>x509: certificate signed by unknown authority</code> → <code>FailedDiscoveryCheck</code> 가 됐고, <b>모든 사용자</b>의 <code>kubectl top</code>·HPA 가 함께 멈춥니다(파드는 <code>Running</code>). reason 이 <code>FailedDiscoveryCheck</code> 이고 EndpointSlice 에 주소가 있으니 Service·셀렉터·포트 문제가 아니라는 점도 구분 근거입니다(<code>EndpointsNotFound</code>·<code>MissingEndpoints</code> 였다면 그쪽이 먼저입니다). kubelet 스크레이프 인증 문제라면 APIService 는 <code>Passed</code> 이고 metrics-server 로그에 401 이 쌓입니다(1번 오답). <code>Available</code> 은 <b>aggregator 가 직접 discovery 를 호출해</b> 계산합니다(3번 오답). 참고로 metrics-server 기본 매니페스트는 <code>insecureSkipTLSVerify: true</code> 이고, <code>caBundle</code> 이 비면 apiserver 의 시스템 신뢰 루트를 씁니다.",
+      whyCode: `kubectl get apiservice -o custom-columns=NAME:.metadata.name,REASON:.status.conditions[0].reason,MSG:.status.conditions[0].message
+kubectl get --raw /apis/metrics.k8s.io/v1beta1 | head -c 120; echo
+kubectl -n kube-system get endpointslice -l kubernetes.io/service-name=metrics-server
+# 집계 서버 인증서의 발급자(issuer)를 확인해 caBundle 과 맞춘다
+kubectl -n kube-system exec deploy/metrics-server -- cat /tmp/apiserver.crt | openssl x509 -noout -issuer -subject`
+    },
+    {
+      n: 2,
+      tag: "CRD · served/storage/conversion",
+      q: "CRD 를 `v1alpha1` → `v1` 로 올리는 중이다. 아래 증거로 가장 정확한 설명과 다음 단계는?",
+      code: `$ kubectl apply -f crd.yaml
+The CustomResourceDefinition "widgets.example.com" is invalid:
+  spec.versions: Invalid value: []apiextensions.CustomResourceDefinitionVersion{...}:
+  must have exactly one version marked as storage version
+
+$ kubectl get crd widgets.example.com -o jsonpath='{range .spec.versions[*]}{.name}={.served}/{.storage} {end}'; echo
+v1alpha1=true/true v1=true/true
+
+$ kubectl get crd widgets.example.com -o jsonpath='{.spec.conversion.strategy}'; echo
+None
+
+$ kubectl get crd widgets.example.com -o jsonpath='{.status.storedVersions}'; echo
+["v1alpha1","v1"]
+
+$ kubectl get widgets.v1alpha1.example.com -o jsonpath='{.items[0].spec.legacyPort}'; echo
+8080
+$ kubectl get widgets.v1.example.com -o jsonpath='{.items[0].spec.port}'; echo
+(빈 값)`,
+      opts: [
+        { t: "`served` 와 `storage` 는 버전마다 **같은 값**이어야 하므로 `true/true` 가 맞고, 오류는 `status` 서브리소스가 꺼져 있어서다 — 두 버전 모두에 `subresources: {status: {}}` 를 켠다" },
+        { t: "`storage: true` 는 `spec.versions` 의 **마지막 항목에만** 올 수 있다 — `v1` 을 목록 맨 끝으로 옮기면 두 버전 모두 storage 로 둘 수 있다" },
+        { t: "`conversion.strategy: None` 이면 apiserver 가 두 스키마를 **자동으로 맞춰** 주므로 필드 이름이 달라도 값이 넘어간다 — `port` 가 빈 것은 `kubectl` 표시 문제이고, `storedVersions` 는 손대지 않아도 된다" },
+        { t: "`storage: true` 는 **정확히 하나**여야 한다 — `v1` 을 `storage: true`, `v1alpha1` 을 `served: true`/`storage: false` 로 두고, `None` 변환은 **apiVersion 만 바꾸므로** `legacyPort` 는 `v1` 에서 사라진다. 이름이 바뀌는 필드는 `Webhook` 변환을 붙이고, 두 버전을 다 서비스하려면 기존 객체를 `v1` 으로 다시 써서 `storedVersions` 에서 `v1alpha1` 이 빠진 뒤에 버전을 제거한다" }
+      ],
+      answer: 3,
+      why: "세 축을 구분해야 합니다. ① <b>storage</b> 는 <b>정확히 하나</b> — 둘 다 <code>true</code> 라 apply 가 거부됐습니다(오류 메시지가 그대로 말해 줍니다). ② <b>conversion</b> — <code>None</code> 은 <b><code>apiVersion</code> 만</b> 바꾸고 필드 변환은 하지 않습니다(<code>spec.conversion</code> 을 생략하면 이 값이 기본). 그래서 <code>v1alpha1</code> 의 <code>legacyPort</code> 는 <code>v1</code> 스키마에 없어 <b>pruning</b> 되고 <code>port</code> 는 빈 값이 됩니다. 필드 이름이 바뀌는 버전 전환에는 <code>strategy: Webhook</code> 과 <code>conversionReviewVersions</code>·<code>clientConfig</code> 가 필요합니다. ③ <b>버전 제거</b> — <code>status.storedVersions</code> 에 <code>v1alpha1</code> 이 남아 있으면 <code>spec.versions</code> 에서 뺄 수 없습니다(<code>status.storedVersions[0]: Invalid value: 'v1alpha1': must appear in spec.versions</code>). 모든 객체를 <code>v1</code> 으로 다시 써서 <code>storedVersions</code> 가 <code>['v1']</code> 이 된 뒤에 <code>served: false</code> → 목록 제거 순서로 갑니다. <code>served</code> 는 API 를 여는 스위치일 뿐이라 <code>storage</code> 와 같은 값일 필요가 없고(1번), 목록 순서와 무관합니다(2번).",
+      whyCode: `kubectl get crd widgets.example.com -o jsonpath='{range .spec.versions[*]}{.name}: served={.served} storage={.storage}{"\\n"}{end}'
+kubectl get crd widgets.example.com -o jsonpath='{.spec.conversion}'; echo
+kubectl get crd widgets.example.com -o jsonpath='{.status.storedVersions}'; echo
+# 새 storage 버전으로 다시 써야 storedVersions 에서 빠진다
+kubectl get widgets.v1.example.com -A -o json | kubectl replace -f -
+kubectl api-resources | grep widgets`
+    },
+    {
+      n: 3,
+      tag: "kube-controller-manager · 리더 선출",
+      q: "3대 컨트롤 플레인(static Pod) 클러스터다. Deployment 를 만들었는데 ReplicaSet 이 생기지 않고 파드도 없다. `kubectl apply`·`get` 은 정상이다. 가장 정확한 원인과 확인 지점은?",
+      code: `$ kubectl -n shop get deploy
+NAME   READY   UP-TO-DATE   AVAILABLE   AGE
+api    0/3     0            0           6m
+$ kubectl -n shop get rs
+No resources found in shop namespace.
+
+$ kubectl -n kube-system get lease kube-controller-manager -o jsonpath='{.spec.renewTime}{" "}{.spec.leaseDurationSeconds}'; echo
+2026-12-14T06:31:07.114Z 15
+
+$ kubectl -n kube-system logs kube-controller-manager-cp1 --tail=3
+E1214 07:02:41.882 ... leaderelection.go:330] error retrieving resource lock kube-system/kube-controller-manager
+E1214 07:02:44.901 ... leaderelection.go:278] failed to renew lease kube-system/kube-controller-manager
+E1214 07:02:44.901 ... controller.go:198] "leaderelection lost"
+
+$ kubectl -n kube-system get pods -l component=kube-controller-manager -o custom-columns=NAME:.metadata.name,RESTARTS:.status.containerStatuses[0].restartCount
+NAME                            RESTARTS
+kube-controller-manager-cp1     9
+kube-controller-manager-cp2     0
+kube-controller-manager-cp3     0`,
+      opts: [
+        { t: "컨트롤러 매니저가 **리더가 아니거나 리더 선출을 잃은** 상태다 — Deployment·ReplicaSet·EndpointSlice·노드 라이프사이클 컨트롤러가 모두 이 프로세스 안에 있고, HA 에서는 lease 를 잡은 한 대만 실제로 동작한다. `renewTime` 이 `leaseDurationSeconds`(15초)보다 오래됐고 로그에 `leaderelection lost` 가 있으므로, cp1 의 갱신 실패 원인(apiserver 연결·RBAC·CPU 기아)을 보고 cp2/cp3 가 lease 를 넘겨받는지 확인한다" },
+        { t: "**kube-scheduler** 가 죽은 것이다 — 스케줄러가 없으면 ReplicaSet 도 만들어지지 않으므로 `lease kube-scheduler` 와 스케줄러 로그를 본다" },
+        { t: "`replicas` 를 늘렸는데 **ResourceQuota** 가 막은 것이다 — `kubectl -n shop describe quota` 에서 `exceeded quota` 를 확인한다" },
+        { t: "리더 선출 Lease 는 **kube-apiserver** 가 갱신한다 — apiserver 가 살아 있으니 컨트롤러는 정상이고, 파드 쪽 `ImagePullBackOff` 를 확인한다" }
+      ],
+      answer: 0,
+      why: "<b>ReplicaSet 이 아예 없다</b>는 것이 결정적입니다. Deployment→ReplicaSet 생성은 <code>kube-controller-manager</code> 의 Deployment 컨트롤러가 하고, EndpointSlice·노드 라이프사이클·GC·Job/CronJob·PV 바인딩·HPA 도 같은 프로세스에 있습니다. HA 에서는 lease 를 잡은 <b>한 대만</b> 루프를 돌리고(<code>--leader-elect</code> 기본 <code>true</code>, lease <code>kube-system/kube-controller-manager</code>), 리더가 <code>--leader-elect-renew-deadline</code>(10초) 안에 갱신하지 못하면 <code>leaderelection lost</code> 로 <b>스스로 종료</b>합니다 — static Pod 이라 kubelet 이 다시 띄우고(<code>RESTARTS 9</code>), 그동안 후보가 lease 를 넘겨받습니다. <code>renewTime</code> 이 31분 전이고 <code>leaseDurationSeconds</code> 가 15초이니 <b>리더가 없는 상태</b>입니다. 스케줄러 문제라면 RS·파드가 <b>생기고</b> 파드가 <code>Pending</code>+<code>FailedScheduling</code> 이며(2번), 쿼터 문제라면 RS 가 생기고 <code>FailedCreate</code> 이벤트가 쌓입니다(3번). Lease 를 갱신하는 주체는 각 컴포넌트 자신입니다(4번 오답).",
+      whyCode: `kubectl -n kube-system get lease kube-controller-manager kube-scheduler -o custom-columns=NAME:.metadata.name,HOLDER:.spec.holderIdentity,RENEW:.spec.renewTime
+kubectl -n kube-system logs kube-controller-manager-cp2 --tail=5 | grep -iE 'leader|lease|became'
+kubectl get events -A --field-selector reason=FailedCreate --sort-by=.lastTimestamp | tail -3
+kubectl -n kube-system get pods -l component=kube-controller-manager -o wide`
+    },
+    {
+      n: 4,
+      tag: "노드 하트비트 · notReady taint",
+      q: "kubelet 이 죽은 `w3` 의 파드가 아직 `Running` 으로 보이고 교체 파드도 생기지 않았다. 아래 증거로 가장 정확한 설명은?",
+      code: `$ kubectl get nodes
+NAME   STATUS     ROLES    AGE   VERSION
+w3     NotReady   <none>   92d   v1.32.6
+
+$ kubectl get node w3 -o jsonpath='{.status.conditions[?(@.type=="Ready")].status}{" "}{.status.conditions[?(@.type=="Ready")].reason}'; echo
+Unknown NodeStatusUnknown
+
+$ kubectl -n kube-node-lease get lease w3 -o jsonpath='{.spec.renewTime}{" "}{.spec.leaseDurationSeconds}'; echo
+2026-12-14T06:58:11.902Z 40
+
+$ kubectl get node w3 -o jsonpath='{range .spec.taints[*]}{.key}={.effect} {end}'; echo
+node.kubernetes.io/not-ready=NoSchedule node.kubernetes.io/unreachable=NoExecute
+
+$ kubectl -n app get pods -o wide --field-selector spec.nodeName=w3
+NAME            READY   STATUS    RESTARTS   AGE   NODE
+api-7d9f-6c2b   1/1     Running   0          41h   w3
+
+$ kubectl -n app get pods --field-selector spec.nodeName=w3 -o jsonpath='{.items[0].spec.tolerations}'; echo
+[{"effect":"NoExecute","key":"node.kubernetes.io/not-ready","operator":"Exists","tolerationSeconds":300},{"effect":"NoExecute","key":"node.kubernetes.io/unreachable","operator":"Exists","tolerationSeconds":300}]`,
+      opts: [
+        { t: "`NodeLease` 는 **kube-proxy** 가 갱신한다 — kube-proxy 가 죽어 lease 가 멈췄으니 `kube-proxy` DaemonSet 을 재시작하면 하트비트가 돌아온다" },
+        { t: "`Ready=Unknown` 은 **kubelet 이 직접 쓰는 값**이라 kubelet 이 죽으면 갱신될 수 없다 — 노드 객체를 지우고 다시 조인해야 파드가 정리된다" },
+        { t: "하트비트는 `Node.status` 와 `kube-node-lease/<node>` 의 `Lease.renewTime` **두 갈래**로 오고, `--node-monitor-grace-period`(기본 50초, 1.32+ / 40초 이하 버전)가 지나면 컨트롤러가 `Ready=Unknown` 으로 바꾸고 `unreachable:NoExecute` taint 를 붙인다. 파드는 기본 `tolerationSeconds: 300` 이 지나야 API-initiated eviction 으로 **삭제**되므로 그 전까지 객체가 `Running` 으로 남는다 — 실제 프로세스는 이미 죽었을 수 있고, 노드가 파티션 상태면 삭제 지시도 닿지 않는다" },
+        { t: "`--node-monitor-grace-period` 를 크게 늘리면 장애 감지와 파드 교체가 **빨라진다** — 그래서 지금처럼 늦게 반응한다" }
+      ],
+      answer: 2,
+      why: "노드 하트비트는 <b>두 갈래</b>입니다. <code>Node.status</code> 는 kubelet 이 10초마다 계산하지만 <b>변화가 없으면 5분마다</b>만 보고하고, <code>kube-node-lease/&lt;node&gt;</code> 의 <code>Lease</code> 는 10초마다 <code>renewTime</code> 이 갱신되며 <code>nodeLeaseDurationSeconds</code>(기본 40초)로 유효합니다 — 그래서 <b>Lease 가 빠른 신호</b>이고, kubelet 이 멈추면 먼저 이게 식습니다. <code>kube-controller-manager</code> 의 노드 라이프사이클 컨트롤러가 <code>--node-monitor-grace-period</code>(1.32+ 기본 50초, 1.31 이하 40초)를 넘긴 노드를 <code>Ready=Unknown</code>(<code>NodeStatusUnknown</code> · <code>Kubelet stopped posting node status</code>)으로 바꾸고 <code>not-ready:NoSchedule</code>·<code>unreachable:NoExecute</code> taint 를 붙입니다. 하지만 파드 삭제는 <code>DefaultTolerationSeconds</code> 어드미션으로 붙은 <b><code>tolerationSeconds: 300</code></b> 뒤에야 일어나고, 그 전까지 파드 객체는 <code>Running</code> 그대로입니다. 노드가 파티션 상태면 삭제된 파드가 <b>실제로 계속 도는</b> 경우도 있습니다. <code>Ready=False</code>(kubelet 생존·준비 안 됨)와 <code>Unknown</code>(보고 끊김)은 다릅니다. DaemonSet·static Pod 은 이 toleration 이 <b>tolerationSeconds 없이</b> 붙어 축출되지 않습니다. grace-period 를 늘리면 <b>느려집니다</b>(4번 오답). Lease 를 갱신하는 것은 kubelet 입니다(1번 오답).",
+      whyCode: `kubectl -n kube-node-lease get lease w3 -o jsonpath='{.spec.renewTime}{" "}{.spec.leaseDurationSeconds}'; echo
+kubectl get node w3 -o jsonpath='{.status.conditions[?(@.type=="Ready")]}'; echo
+kubectl get events -A --field-selector reason=TaintManagerEviction --sort-by=.lastTimestamp | tail -3
+kubectl -n kube-system get pods -l component=kube-controller-manager -o jsonpath='{.items[0].spec.containers[0].command}'; echo
+kubectl get ds -A -o custom-columns=NAME:.metadata.name,DESIRED:.status.desiredNumberScheduled`
+    },
+    {
+      n: 5,
+      tag: "NodeAllocatable · PriorityClass",
+      q: "`Node Allocatable` 과 `PriorityClass` 어드미션에 대한 설명 중 **틀린 것**은?",
+      code: `$ kubectl describe node w1 | sed -n '/Capacity:/,/Allocatable:/p'
+Capacity:
+  cpu:                8
+  memory:             32Gi
+  ephemeral-storage:  200Gi
+Allocatable:
+  cpu:                7100m
+  memory:             27.5Gi
+  ephemeral-storage:  160Gi
+
+$ kubectl get --raw "/api/v1/nodes/w1/proxy/configz" | grep -o '"kubeReserved":{[^}]*}'
+"kubeReserved":{"cpu":"500m","ephemeral-storage":"10Gi","memory":"2Gi"}
+$ kubectl get node w1 -o jsonpath='{.status.allocatable}'; echo
+{"cpu":"7100m","ephemeral-storage":"160Gi","memory":"27.5Gi"}
+
+$ kubectl -n shop get deploy api -o jsonpath='{.spec.template.spec.priorityClassName}'; echo
+app-high
+$ kubectl get priorityclass
+NAME                      VALUE        GLOBAL-DEFAULT   AGE
+system-node-critical      2000001000   false            92d
+system-cluster-critical   2000000000   false            92d
+
+$ kubectl -n shop get rs
+NAME        DESIRED   CURRENT   READY   AGE
+api-7d9f    3         0         0       4m
+$ kubectl -n shop get events --field-selector reason=FailedCreate
+Warning  FailedCreate  replicaset/api-7d9f  Error creating: pods "api-7d9f-6c2b" is forbidden: no PriorityClass with name app-high was found`,
+      opts: [
+        { t: "`Allocatable` 은 `Capacity` 에서 `kubeReserved`·`systemReserved`·eviction 임계값을 뺀 값이고(메모리는 선할당 hugepage 도 뺀다), 스케줄러는 이 값으로 배치를 판단한다 — 그래서 파드가 쓸 수 있는 총량은 `Capacity` 보다 작다" },
+        { t: "`priorityClassName` 은 어드미션에서 값을 확정하지 않는 **단순 이름 참조**다 — 그래서 클래스를 지워도 **새로 만드는 파드까지** 그대로 뜨고, 파드의 `spec.priority` 는 비어 있다" },
+        { t: "`kubeReserved`·`systemReserved` 는 기본적으로 **예약만** 하고 cgroup 으로 강제하지 않는다 — `--enforce-node-allocatable` 에 `kube-reserved`·`system-reserved` 를 넣고 `kubeReservedCgroup`·`systemReservedCgroup` 을 지정해야 실제 상한이 걸린다(기본값은 `pods`)" },
+        { t: "`priorityClassName` 이 가리키는 클래스가 없으면 Pod 생성이 `no PriorityClass with name ... was found` 로 거부되고 Deployment 는 `FailedCreate` 이벤트만 남는다 — `globalDefault: true` 인 클래스가 없으면 `priorityClassName` 없는 파드의 우선순위는 0 이다" }
+      ],
+      answer: 1,
+      why: "2번이 틀렸습니다. <code>priorityClassName</code> 은 <b>이름</b>이지만, <b><code>Priority</code> 어드미션 컨트롤러</b>가 그 이름을 클래스 <code>value</code> 로 해석해 <b>파드의 <code>spec.priority</code> 에 실제 정수로 확정</b>합니다. 그래서 클래스가 없으면 <b>새 파드 생성이 거부</b>되고(<code>no PriorityClass with name app-high was found</code> → <code>FailedCreate</code>), 이미 뜬 파드는 파드 스펙에 확정된 값을 그대로 유지합니다 — “새 파드까지 그대로 뜬다”가 틀린 부분입니다. 1번은 맞습니다: <code>Allocatable = Capacity − kubeReserved − systemReserved − eviction 임계값</code>(메모리는 선할당 hugepage 도 차감)이고 예시 값이 그대로 맞습니다(8−0.5−0.4=7.1 / 32−2−2−0.5=27.5Gi / 200−10−10−20=160Gi). 3번도 맞습니다: 예약은 <b>계산</b>일 뿐이고, cgroup 상한은 <code>enforceNodeAllocatable</code> 에 <code>kube-reserved</code>·<code>system-reserved</code> 를 넣고 각 <code>*Cgroup</code> 을 지정해야 걸리며 kubelet 은 그 cgroup 을 만들어 주지 않습니다(기본값 <code>pods</code>). 4번도 맞습니다: 사용자 클래스 값 상한은 1,000,000,000 이고 그 위는 <code>system-</code> 접두사 내장 클래스(<code>system-cluster-critical</code> 2000000000 · <code>system-node-critical</code> 2000001000) 몫이며, <code>globalDefault</code> 는 하나만 가능하고 없으면 우선순위 0 입니다.",
+      whyCode: `kubectl get node w1 -o jsonpath='{.status.capacity}{"\\n"}{.status.allocatable}{"\\n"}'
+kubectl get --raw "/api/v1/nodes/w1/proxy/configz" | grep -o '"enforceNodeAllocatable":\\[[^]]*\\]'
+kubectl get priorityclass -o custom-columns=NAME:.metadata.name,VALUE:.value,GLOBAL:.globalDefault
+kubectl -n shop get pod -o custom-columns=NAME:.metadata.name,CLASS:.spec.priorityClassName,PRIO:.spec.priority
+kubectl -n shop get events --field-selector reason=FailedCreate`
+    }
+  ];
+
+  var LETTER = ["A", "B", "C", "D", "E"];
+  var queue = [];
+  var idx = 0;
+  var picks = {};
+
+  var el = {
+    quizCard: document.getElementById("quizCard"),
+    qCount: document.getElementById("qCount"),
+    qTag: document.getElementById("qTag"),
+    bar: document.getElementById("bar"),
+    qText: document.getElementById("qText"),
+    qCodeWrap: document.getElementById("qCodeWrap"),
+    opts: document.getElementById("opts"),
+    explainWrap: document.getElementById("explainWrap"),
+    footWrap: document.getElementById("footWrap"),
+    nextBtn: document.getElementById("nextBtn"),
+    result: document.getElementById("result"),
+    ring: document.getElementById("ring"),
+    scoreNum: document.getElementById("scoreNum"),
+    scoreOf: document.getElementById("scoreOf"),
+    resTitle: document.getElementById("resTitle"),
+    resSub: document.getElementById("resSub"),
+    tRight: document.getElementById("tRight"),
+    tWrong: document.getElementById("tWrong"),
+    tScore: document.getElementById("tScore"),
+    revList: document.getElementById("revList"),
+    retryWrong: document.getElementById("retryWrong"),
+    retryAll: document.getElementById("retryAll"),
+    toggleAll: document.getElementById("toggleAll")
+  };
+
+  var allShown = false;
+
+  function esc(s) {
+    return String(s).replace(/[&<>"']/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+    });
+  }
+
+  function md(s) {
+    var out = esc(s);
+    out = out.replace(/&lt;b&gt;/g, "<b>").replace(/&lt;\/b&gt;/g, "</b>");
+    out = out.replace(/&lt;code&gt;/g, "<code>").replace(/&lt;\/code&gt;/g, "</code>");
+    out = out.replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>");
+    return out.replace(/`([^`]+)`/g, function (m, code) {
+      return "<code>" + code + "</code>";
+    });
+  }
+
+  function byId(n) {
+    for (var i = 0; i < QS.length; i++) { if (QS[i].n === n) { return QS[i]; } }
+    return null;
+  }
+
+  function start(ids) {
+    queue = ids.slice();
+    idx = 0;
+    picks = {};
+    allShown = false;
+    if (el.toggleAll) { el.toggleAll.textContent = "전체 해설 보기"; }
+    el.result.hidden = true;
+    el.quizCard.hidden = false;
+    render();
+    el.quizCard.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
+  function render() {
+    var q = byId(queue[idx]);
+    var picked = picks[q.n];
+    var answered = typeof picked === "number";
+
+    el.qCount.textContent = (idx + 1) + " / " + queue.length;
+    el.qTag.textContent = q.tag + " · Q" + q.n;
+    el.bar.style.width = (((idx + 1) / queue.length) * 100) + "%";
+    el.qText.innerHTML = md(q.q);
+    el.qCodeWrap.innerHTML = q.code ? "<pre><code>" + esc(q.code) + "</code></pre>" : "";
+
+    var html = "";
+    for (var i = 0; i < q.opts.length; i++) {
+      html += "<button class=\"opt\" type=\"button\" data-i=\"" + i + "\">" +
+        "<span class=\"k\">" + LETTER[i] + "</span>" +
+        "<span class=\"txt\">" + md(q.opts[i].t) + "</span>" +
+        "<span class=\"mk\"></span></button>";
+    }
+    el.opts.innerHTML = html;
+    el.opts.className = "opts";
+
+    if (answered) {
+      paint(q, picked);
+    } else {
+      el.explainWrap.innerHTML = "";
+      el.footWrap.hidden = true;
+    }
+  }
+
+  function paint(q, picked) {
+    var nodes = el.opts.querySelectorAll(".opt");
+    for (var i = 0; i < nodes.length; i++) {
+      var b = nodes[i];
+      b.classList.remove("correct", "wrong", "dim");
+      var mk = b.querySelector(".mk");
+      if (i === q.answer) {
+        b.classList.add("correct");
+        if (mk) { mk.textContent = "✓"; }
+      } else if (i === picked) {
+        b.classList.add("wrong");
+        if (mk) { mk.textContent = "✕"; }
+      } else {
+        b.classList.add("dim");
+      }
+    }
+    el.opts.classList.add("locked");
+
+    var ok = picked === q.answer;
+    var ex = "<div class=\"explain\">" +
+      "<div class=\"verdict " + (ok ? "ok" : "no") + "\">" +
+      (ok ? "✓ 정답입니다" : "✕ 오답 — 정답은 " + LETTER[q.answer]) +
+      "</div>" +
+      "<p>" + md(q.why) + "</p>";
+    if (q.whyCode) {
+      ex += "<div class=\"lbl\">명령 흐름</div><pre><code>" + esc(q.whyCode) + "</code></pre>";
+    }
+    ex += "</div>";
+    el.explainWrap.innerHTML = ex;
+
+    el.footWrap.hidden = false;
+    el.nextBtn.textContent = (idx + 1 < queue.length) ? "다음 문제 →" : "결과 보기 →";
+  }
+
+  el.opts.addEventListener("click", function (ev) {
+    var btn = ev.target.closest(".opt");
+    if (!btn) { return; }
+    var q = byId(queue[idx]);
+    if (typeof picks[q.n] === "number") { return; }
+    var i = parseInt(btn.getAttribute("data-i"), 10);
+    picks[q.n] = i;
+    paint(q, i);
+    setTimeout(function () {
+      if (el.footWrap.hidden) { return; }
+      el.footWrap.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    }, 90);
+  });
+
+  el.nextBtn.addEventListener("click", function () {
+    if (idx + 1 < queue.length) {
+      idx += 1;
+      render();
+      el.quizCard.scrollIntoView({ behavior: "smooth", block: "start" });
+    } else {
+      showResult();
+    }
+  });
+
+  function showResult() {
+    var total = queue.length;
+    var right = 0;
+    for (var i = 0; i < queue.length; i++) {
+      var q = byId(queue[i]);
+      if (picks[q.n] === q.answer) { right += 1; }
+    }
+    var wrong = total - right;
+    var score = Math.round((right / total) * 100);
+
+    el.quizCard.hidden = true;
+    el.result.hidden = false;
+
+    el.scoreNum.textContent = score;
+    el.scoreOf.textContent = right + " / " + total;
+    var deg = (score / 100) * 360;
+    var color = score >= 80 ? "#39d3a2" : (score >= 60 ? "#ffc457" : "#ff6b6b");
+    el.scoreNum.style.color = color;
+    el.ring.style.background = "conic-gradient(" + color + " 0deg, " + color + " " + deg + "deg, #1c2735 " + deg + "deg)";
+
+    el.tRight.textContent = String(right);
+    el.tWrong.textContent = String(wrong);
+    el.tScore.textContent = score + "점";
+
+    if (score === 100) {
+      el.resTitle.textContent = "만점입니다 🎯";
+      el.resSub.textContent = "caBundle 은 집계 서버 인증서의 CA, storage 는 정확히 하나, storedVersions 는 다시 써서 비우고, 리더가 없으면 컨트롤러가 멈추고, 하트비트는 NodeLease 가 빠른 신호, Allocatable 은 빼기, 클래스가 없으면 파드는 어드미션에서 거부 — 이 일곱 줄이면 충분합니다.";
+    } else if (score >= 80) {
+      el.resTitle.textContent = "합격선 통과 (" + score + "점)";
+      el.resSub.textContent = "CKA 합격선 66%를 넘었습니다. 틀린 " + wrong + "문항의 판단 기준 한 줄(누가 끊겼나 / storage 하나 / 리더 lease / tolerationSeconds / 어드미션 해석)만 다시 확인하면 충분합니다.";
+    } else if (score >= 60) {
+      el.resTitle.textContent = "조금만 더 (" + score + "점)";
+      el.resSub.textContent = "합격선 근처입니다. 오답 " + wrong + "문항이 ‘애그리게이션(1)’ · ‘CRD 버전(2)’ · ‘리더 선출(3)’ · ‘노드 하트비트(4)’ · ‘Allocatable·PriorityClass(5)’ 중 어디서 갈렸는지 찾고 오답만 다시 풀어 보세요.";
+    } else {
+      el.resTitle.textContent = "다시 한 번 (" + score + "점)";
+      el.resSub.textContent = "이론 1(APIService 의 Available reason)과 3(리더 선출)을 먼저 펼쳐 보세요. ‘어느 프로세스가 이 객체를 처리하는가’로 보면 답이 좁혀집니다.";
+    }
+
+    var html = "";
+    for (var j = 0; j < queue.length; j++) {
+      var qq = byId(queue[j]);
+      var p = picks[qq.n];
+      var good = p === qq.answer;
+      html += "<div class=\"rev " + (good ? "ok" : "no") + "\">" +
+        "<div class=\"rev-top\">" +
+        "<span class=\"rev-no\">Q" + qq.n + "</span>" +
+        "<span class=\"" + (good ? "mark-ok" : "mark-no") + "\">" + (good ? "정답" : "오답") + "</span>" +
+        "</div>" +
+        "<p class=\"rev-q\">" + md(qq.q) + "</p>" +
+        "<p class=\"rev-ans\">내 답 <b>" + (typeof p === "number" ? LETTER[p] : "-") + "</b> · 정답 <b>" + LETTER[qq.answer] + "</b></p>" +
+        "<div class=\"rev-why\"" + (good ? " hidden" : "") + "><span class=\"lbl\">" + (good ? "해설" : "오답 풀이") + "</span>" + md(qq.why) + "</div>" +
+        "</div>";
+    }
+    el.revList.innerHTML = html;
+
+    el.retryWrong.style.display = wrong > 0 ? "" : "none";
+    el.retryWrong.textContent = "오답만 다시 풀기 (" + wrong + "문항)";
+    el.toggleAll.textContent = "전체 해설 보기";
+    el.toggleAll.style.display = "";
+    allShown = false;
+
+    el.result.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
+  el.toggleAll.addEventListener("click", function () {
+    allShown = !allShown;
+    var boxes = el.revList.querySelectorAll(".rev-why");
+    for (var i = 0; i < boxes.length; i++) {
+      boxes[i].hidden = !allShown;
+    }
+    el.toggleAll.textContent = allShown ? "전체 해설 접기" : "전체 해설 보기";
+  });
+
+  el.retryWrong.addEventListener("click", function () {
+    var ids = [];
+    for (var i = 0; i < queue.length; i++) {
+      var q = byId(queue[i]);
+      if (picks[q.n] !== q.answer) { ids.push(q.n); }
+    }
+    if (!ids.length) { return; }
+    start(ids);
+  });
+
+  el.retryAll.addEventListener("click", function () {
+    var ids = [];
+    for (var i = 0; i < QS.length; i++) { ids.push(QS[i].n); }
+    start(ids);
+  });
+
+  // 시작
+  var all = [];
+  for (var i = 0; i < QS.length; i++) { all.push(QS[i].n); }
+  start(all);
+})();
+</script>
+</body>
+</html>

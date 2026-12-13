@@ -153,37 +153,46 @@
         <p>매일 아침 10분 · 5문항</p>
       </div>
     </div>
-    <div class="streak">Day 25</div>
+    <div class="streak">Day 26</div>
   </header>
 
   <!-- 오늘의 퀴즈 -->
   <section class="today">
-    <div class="kicker"><span class="dot"></span>오늘의 퀴즈 · 2026-12-13 (일)</div>
-    <h2>Storage 심화<br>VolumeSnapshot · selected-node · fsGroup · RWOP/RWX · ephemeral · 확장</h2>
-    <p class="sub">CKA 출제 비중 10% — <b>“볼륨이 안 붙고, 안 커지는 이유”</b>를 파고드는 회차입니다. <code>VolumeSnapshotClass</code> 의 <code>deletionPolicy</code> 가 <b>스냅샷을 만들 때 content 로 복사</b>된다는 점과 <code>restoreSize</code>·<code>dataSource</code> 복원 제약, <code>WaitForFirstConsumer</code> 가 <code>volume.kubernetes.io/selected-node</code> 애노테이션에서 시작되는 사슬(그래서 <code>nodeName</code> 파드는 영원히 Pending), <code>fsGroup</code>·<code>fsGroupChangePolicy: OnRootMismatch</code> 의 재귀 chown 비용과 <code>CSIDriver.fsGroupPolicy</code>, <code>ReadWriteOncePod</code> vs <code>ReadWriteMany</code> 의 CSI 지원, <b>generic ephemeral</b>(PVC 를 만든다) vs <b>CSI inline</b>(<code>volumeLifecycleModes</code> 에 Ephemeral 필요), <code>allowVolumeExpansion</code> 뒤의 <b>두 단계 확장</b>과 <code>FileSystemResizePending</code>, 불변 StorageClass 필드, <code>local</code> PV 의 <code>nodeAffinity</code> 필수와 <code>StatefulSet</code> <code>persistentVolumeClaimRetentionPolicy</code>(기본 Retain)까지 5문항으로 정리했습니다.</p>
+    <div class="kicker"><span class="dot"></span>오늘의 퀴즈 · 2026-12-14 (월)</div>
+    <h2>Cluster Architecture 심화<br>APIService · CRD 버전 · 컨트롤러 리더 선출 · 노드 하트비트 · Allocatable · PriorityClass</h2>
+    <p class="sub">CKA 출제 비중 25% — <b>컨트롤 플레인이 조용히 멈추는 다섯 지점</b>을 다룹니다. <code>APIService</code> 애그리게이션에서 <code>caBundle</code> 이 집계 서버 인증서의 CA 가 아니면 <code>x509</code> → <code>Available=False(FailedDiscoveryCheck)</code> 로 <b>모든 사용자의 <code>kubectl top</code>·HPA</b> 가 함께 죽고, CRD 는 <code>storage: true</code> 가 정확히 하나여야 하며 <code>conversion: None</code> 은 apiVersion 만 바꿔 필드를 잃고 <code>status.storedVersions</code> 가 남아 있으면 버전을 제거할 수 없습니다. HA 에서 <code>kube-controller-manager</code> 는 <code>Lease</code> 를 잡은 한 대만 동작해 리더를 잃으면 ReplicaSet·EndpointSlice·노드 라이프사이클이 모두 멈추고, 노드 하트비트는 <code>Node.status</code> 와 <code>kube-node-lease</code> 의 <code>Lease</code> 두 갈래로 와서 <code>--node-monitor-grace-period</code> 뒤 <code>Ready=Unknown</code>·<code>unreachable:NoExecute</code> 가 되지만 파드는 기본 <code>tolerationSeconds: 300</code> 이 지나야 삭제됩니다. 마지막으로 <code>kube-reserved</code>·<code>system-reserved</code> 가 만드는 <code>Allocatable</code> 과 <code>PriorityClass</code> 어드미션(<code>FailedCreate</code>)까지 5문항으로 정리했습니다.</p>
     <div class="chips">
       <span class="chip">5문항</span>
-      <span class="chip">약 14분</span>
-      <span class="chip">이론 7카드</span>
+      <span class="chip">약 15분</span>
+      <span class="chip">이론 6카드</span>
       <span class="chip">오답만 다시 풀기 · 전체 해설</span>
     </div>
-    <a class="go" href="./2026-12-13.html">Day 25 퀴즈 시작 <span class="arrow">→</span></a>
+    <a class="go" href="./2026-12-14.html">Day 26 퀴즈 시작 <span class="arrow">→</span></a>
   </section>
 
   <!-- 회차 목록 -->
   <section class="sec">
     <div class="sec-head">
       <h3>회차별 학습</h3>
-      <span>25 / 30 회차 공개</span>
+      <span>26 / 30 회차 공개</span>
     </div>
     <div class="list">
-      <a class="row active" href="./2026-12-13.html">
+      <a class="row active" href="./2026-12-14.html">
+        <div class="day">26</div>
+        <div class="body">
+          <p class="title">Cluster Architecture 심화 — APIService 애그리게이션(caBundle·Available reason) · CRD served/storage·conversion·pruning·storedVersions · kube-controller-manager 리더 선출 · 노드 하트비트(NodeLease·grace period·notReady taint) · NodeAllocatable(kube-reserved/system-reserved) · PriorityClass 어드미션</p>
+          <div class="date">2026-12-14 · 5문항 · 25% 영역</div>
+        </div>
+        <span class="tag">오늘</span>
+      </a>
+
+      <a class="row done" href="./2026-12-13.html">
         <div class="day">25</div>
         <div class="body">
           <p class="title">Storage 심화 — VolumeSnapshotClass/Content(deletionPolicy 복사·restoreSize·dataSource 복원) · WaitForFirstConsumer/selected-node · fsGroup/OnRootMismatch · ReadWriteOncePod vs ReadWriteMany · generic ephemeral vs CSI inline · allowVolumeExpansion/FileSystemResizePending · local PV nodeAffinity · StatefulSet persistentVolumeClaimRetentionPolicy</p>
           <div class="date">2026-12-13 · 5문항 · 10% 영역</div>
         </div>
-        <span class="tag">오늘</span>
+        <span class="tag">지난 회차</span>
       </a>
 
       <a class="row done" href="./2026-12-12.html">
@@ -403,10 +412,10 @@
       </a>
 
       <div class="row locked">
-        <div class="day">26</div>
+        <div class="day">27</div>
         <div class="body">
           <p class="title">다음 회차 — 커리큘럼 순환에 따라 준비 중</p>
-          <div class="date">2026-12-14 · 준비 중</div>
+          <div class="date">2026-12-15 · 준비 중</div>
         </div>
         <span class="tag">예정</span>
       </div>
