@@ -307,7 +307,7 @@
           <tr><th>방식</th><th>명령 · 보이는 범위 / 제약</th></tr>
           <tr><td>임시 컨테이너</td><td><code>kubectl debug -it --target</code> — 살아 있는 파드에 <code>ephemeralContainers</code> 를 추가. <b>제거·수정 불가</b>(파드 재생성), 프로브·리소스·포트 없음</td></tr>
           <tr><td>사본 파드</td><td><code>kubectl debug --copy-to</code> — 스펙 복제 + <b>image·command 교체</b>. 원본은 불변 — CrashLoop 파드도 사본으로 관찰</td></tr>
-          <tr><td>노드 디버거</td><td><code>kubectl debug node/NODE</code> — 호스트 네임스페이스(hostPID·hostNet) + <code>/host</code> 마운트. 대상은 <b>노드</b>(kubelet·CNI·디스크)</td></tr>
+          <tr><td>노드 디버거</td><td><code>kubectl debug node/NODE</code> — 호스트 네임스페이스(hostPID·hostNet) + <code>/host</code> 에 루트 마운트(<code>general</code>·<code>sysadmin</code>). 대상은 <b>노드</b>(kubelet·CNI·디스크)</td></tr>
         </table>
 
         <p>프로파일은 <b>디버그 컨테이너의 securityContext 만</b> 바꿉니다. 파드 템플릿도, 원본 컨테이너의 securityContext 도 그대로입니다.</p>
@@ -823,6 +823,11 @@ $ findmnt -no SOURCE /var/lib/etcd; findmnt -no SOURCE /var/lib/containerd
 /dev/sda1
 /dev/sda1
 
+$ df -h /var/lib/containerd | tail -1
+/dev/sda1  100G  61G  39G  62% /var/lib/containerd
+$ kubectl get node cp1 -o jsonpath='{.status.conditions[?(@.type=="DiskPressure")].status}'; echo
+False
+
 $ kubectl get node cp1 -o jsonpath='{.status.conditions[?(@.type=="Ready")].reason}'; echo
 NodeStatusUnknown
 $ kubectl get events -A --field-selector reason=Unhealthy --sort-by=.lastTimestamp | tail -1
@@ -834,7 +839,7 @@ kube-system  2m  Warning  Unhealthy  pod/kube-apiserver-cp1  Liveness probe fail
         { t: "`etcd_disk_wal_fsync_duration_seconds` 의 평균이 약 0.44초(sum/count ≈ 1914/4381)로 **디스크 fsync 가 하트비트 100ms 를 넘겼다** — WAL fsync 지연으로 하트비트를 놓쳐 리더가 41번 바뀌었고, 쓰기가 타임아웃되어 apiserver `livez` 가 500 → 컨테이너 137 종료 → kubelet lease 갱신 실패로 노드가 `NotReady` 가 된다. `kubectl get` 이 빠른 것은 watch cache 로 읽기 때문이다. 원인은 etcd 가 쓰는 디스크의 I/O 포화(`%util 98.7`·`await 38ms`)이고 `/var/lib/containerd` 가 **같은 `/dev/sda1`** 을 써서 이미지 풀·로그 flush 가 fsync 를 밀어낸다 — etcd 디스크를 분리해야 한다" }
       ],
       answer: 3,
-      why: "증거가 <b>디스크 계층</b>을 가리킵니다. etcd 는 모든 쓰기를 WAL 에 fsync 하고 과반의 응답을 기다리므로, fsync 가 느려지면 가장 먼저 <b>100ms 하트비트</b>를 놓칩니다(<code>leader failed to send out heartbeat on time … leader is overloaded likely from slow disk</code>). 이어 election timeout(1000ms)을 넘기면 리더가 바뀌고(<code>etcd_server_leader_changes_seen_total 41</code>), <code>apply request took too long</code> 처럼 요청이 타임아웃됩니다. 그 결과 apiserver 의 <code>livez</code> 가 실패해 <b>exit 137</b> 로 재시작되고, kubelet 의 <code>NodeLease</code> 갱신도 실패해 노드가 <code>NodeStatusUnknown</code>·<code>NotReady</code> 가 됩니다. <code>kubectl get</code> 이 빠른 것은 apiserver 가 watch cache 로 응답하기 때문 — <b>읽기는 살아 있고 쓰기만 죽는</b> 이 비대칭이 etcd 지연의 서명입니다. 다른 후보는 증거로 배제됩니다: DB 크기가 118MB 로 quota(기본 2GiB)와 무관하고(2번 오답), <code>df</code> 가 아니라 <code>findmnt</code> 로 확인한 것은 <b>같은 디스크를 공유</b>한다는 사실(이미지 62% 수준, DiskPressure 없음, imagefs 임계 85%/15% 미달)이지 imagefs 고갈이 아닙니다(1번 오답). 네트워크 RTT 지표는 어디에도 없고 <code>%util 98.7</code>·<code>await 38ms</code> 가 로컬 디스크 포화를 직접 보여 줍니다(3번 오답). <code>defrag</code> 는 단편화·크기 문제의 해법이고, <b>지연</b>에는 etcd 디스크 분리(SSD, 전용 볼륨)와 I/O 경합 제거가 답입니다.",
+      why: "증거가 <b>디스크 계층</b>을 가리킵니다. etcd 는 모든 쓰기를 WAL 에 fsync 하고 과반의 응답을 기다리므로, fsync 가 느려지면 가장 먼저 <b>100ms 하트비트</b>를 놓칩니다(<code>leader failed to send out heartbeat on time … leader is overloaded likely from slow disk</code>). 이어 election timeout(1000ms)을 넘기면 리더가 바뀌고(<code>etcd_server_leader_changes_seen_total 41</code>), <code>apply request took too long</code> 처럼 요청이 타임아웃됩니다. 그 결과 apiserver 의 <code>livez</code> 가 실패해 <b>exit 137</b> 로 재시작되고, kubelet 의 <code>NodeLease</code> 갱신도 실패해 노드가 <code>NodeStatusUnknown</code>·<code>NotReady</code> 가 됩니다. <code>kubectl get</code> 이 빠른 것은 apiserver 가 watch cache 로 응답하기 때문 — <b>읽기는 살아 있고 쓰기만 죽는</b> 이 비대칭이 etcd 지연의 서명입니다. 다른 후보는 증거로 배제됩니다: DB 크기가 118MB 로 quota(기본 2GiB)와 무관하고(2번 오답), imagefs 는 62% 에 <code>DiskPressure False</code> 라 고갈도 아니고(1번 오답) — <code>findmnt</code> 로 확인한 것은 etcd 와 containerd 가 <b>같은 <code>/dev/sda1</code> 을 쓴다</b>는 사실입니다. 네트워크 RTT 지표는 어디에도 없고 <code>%util 98.7</code>·<code>await 38ms</code> 가 로컬 디스크 포화를 직접 보여 줍니다(3번 오답). <code>defrag</code> 는 단편화·크기 문제의 해법이고, <b>지연</b>에는 etcd 디스크 분리(SSD, 전용 볼륨)와 I/O 경합 제거가 답입니다.",
       whyCode: `kubectl -n kube-system exec etcd-cp1 -- etcdctl endpoint status --cluster -w table
 kubectl -n kube-system exec etcd-cp1 -- sh -c 'curl -sk https://localhost:2379/metrics --cert /etc/kubernetes/pki/etcd/server.crt --key /etc/kubernetes/pki/etcd/server.key --cacert /etc/kubernetes/pki/etcd/ca.crt | grep -E "^etcd_(disk_|server_leader_changes_seen_total)"'
 iostat -x 1 5
