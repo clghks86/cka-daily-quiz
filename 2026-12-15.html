@@ -1,0 +1,1172 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b0f14">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='88'%3E%E2%98%B8%EF%B8%8F%3C/text%3E%3C/svg%3E">
+<title>Day 27 · Troubleshooting 심화 — kubectl debug(profile·copy-to) · APF 429 · etcd fsync 지연 · containerd imagefs GC · 종료 경로 preStop·137 · Init:Error/podFailurePolicy · HPA unknown · conntrack</title>
+<style>
+  :root{
+    --bg:#0b0f14; --bg-soft:#111823; --card:#151d29; --card-2:#1b2532;
+    --line:#243040; --line-soft:#1d2735;
+    --text:#e8eef7; --muted:#8fa1b8;
+    --accent:#4f9dff; --accent-2:#39d3a2; --accent-ink:#06121f;
+    --red:#ff6b6b; --red-soft:rgba(255,107,107,.12);
+    --green:#39d3a2; --green-soft:rgba(57,211,162,.12);
+    --amber:#ffc457;
+    --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html{-webkit-text-size-adjust:100%;scroll-behavior:smooth}
+  [hidden]{display:none !important}
+  body{
+    margin:0;
+    background:radial-gradient(1000px 460px at 50% -200px, rgba(79,157,255,.18), transparent 60%), var(--bg);
+    color:var(--text);
+    font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Pretendard","Malgun Gothic",system-ui,sans-serif;
+    font-size:16px;line-height:1.65;letter-spacing:-.01em;
+    padding:0 16px calc(48px + env(safe-area-inset-bottom));
+  }
+  a{color:var(--accent);text-decoration:none}
+  .wrap{max-width:640px;margin:0 auto}
+
+  /* 상단바 */
+  .topbar{
+    position:sticky;top:0;z-index:20;
+    display:flex;align-items:center;justify-content:space-between;gap:10px;
+    margin:0 -16px 4px;padding:12px 16px;
+    background:rgba(11,15,20,.78);
+    -webkit-backdrop-filter:saturate(180%) blur(14px);backdrop-filter:saturate(180%) blur(14px);
+    border-bottom:1px solid rgba(36,48,64,.6);
+  }
+  .back{font-size:14.5px;font-weight:600;color:#c3d2e6;min-height:44px;display:flex;align-items:center;gap:4px;padding-right:8px}
+  .badge{
+    font-size:12px;font-weight:700;letter-spacing:.03em;
+    padding:6px 11px;border-radius:999px;
+    background:rgba(79,157,255,.13);color:#8ec2ff;border:1px solid rgba(79,157,255,.3);
+  }
+
+  /* 히어로 */
+  .hero{padding:20px 2px 4px}
+  .eyebrow{display:flex;align-items:center;gap:8px;margin:0;font-size:11.5px;font-weight:700;letter-spacing:.09em;text-transform:uppercase;color:var(--accent-2)}
+  .eyebrow .dot{width:6px;height:6px;border-radius:50%;background:var(--accent-2);box-shadow:0 0 0 3px rgba(57,211,162,.18)}
+  .hero h1{margin:10px 0 6px;font-size:26px;line-height:1.3;font-weight:780;letter-spacing:-.03em}
+  .hero h1 span{display:block;font-size:15px;font-weight:600;color:#b9c9dd;letter-spacing:-.01em;margin-top:8px;line-height:1.5}
+  .hero h1 span code{font-family:var(--mono);font-size:13.2px;background:rgba(120,160,220,.14);color:#a9d0ff;padding:1px 5px;border-radius:5px;overflow-wrap:anywhere;word-break:break-word}
+  .metaline{display:flex;flex-wrap:wrap;gap:7px;margin-top:14px}
+  .metaline span{font-size:12px;color:#c3d2e6;background:rgba(255,255,255,.055);border:1px solid var(--line);padding:5px 10px;border-radius:999px}
+  .cta-row{display:flex;gap:10px;margin-top:18px}
+  .btn{
+    display:inline-flex;align-items:center;justify-content:center;gap:7px;
+    min-height:54px;padding:0 18px;border-radius:14px;border:1px solid transparent;
+    font-size:15.5px;font-weight:750;font-family:inherit;letter-spacing:-.01em;
+    cursor:pointer;transition:transform .12s ease,filter .12s ease,background .15s ease;
+  }
+  .btn:active{transform:scale(.985)}
+  .btn.primary{flex:1;background:linear-gradient(180deg,#5aa7ff,#3d86e8);color:var(--accent-ink);box-shadow:0 8px 22px rgba(61,134,232,.32)}
+  .btn.ghost{background:rgba(255,255,255,.05);color:#c3d2e6;border-color:var(--line)}
+  .btn.ghost:active{background:rgba(255,255,255,.09)}
+
+  /* 섹션 공통 */
+  .sec{margin-top:34px}
+  .sec-head{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin-bottom:12px;padding:0 2px}
+  .sec-head h2{margin:0;font-size:17px;font-weight:750;letter-spacing:-.02em}
+  .sec-head .hint{font-size:12px;color:var(--muted)}
+
+  /* 접이식 이론 */
+  details.acc{
+    background:var(--card);border:1px solid var(--line-soft);border-radius:16px;
+    margin-bottom:10px;overflow:hidden;
+  }
+  details.acc[open]{background:var(--card-2);border-color:#2a3b53}
+  details.acc summary{
+    list-style:none;cursor:pointer;
+    display:flex;align-items:center;gap:12px;
+    min-height:60px;padding:14px 16px;
+    font-size:15px;font-weight:700;letter-spacing:-.01em;
+  }
+  details.acc summary::-webkit-details-marker{display:none}
+  details.acc summary .num{
+    flex:none;width:26px;height:26px;border-radius:8px;display:grid;place-items:center;
+    font-size:12.5px;font-weight:800;background:#1e2a3a;color:#9db2cc;border:1px solid var(--line);
+  }
+  details.acc[open] summary .num{background:linear-gradient(145deg,#2f7be8,#39d3a2);color:#06121f;border-color:transparent}
+  details.acc summary .t{flex:1;min-width:0}
+  details.acc summary .t code{overflow-wrap:anywhere;word-break:break-word}
+  details.acc summary .arrow{color:#5d7590;font-size:13px;transition:transform .2s ease}
+  details.acc[open] summary .arrow{transform:rotate(180deg)}
+  .acc-body{padding:2px 16px 18px;font-size:14.5px;color:#cfdcec}
+  .acc-body p{margin:10px 0}
+  .acc-body ul{margin:10px 0;padding-left:19px}
+  .acc-body ol{margin:10px 0;padding-left:20px}
+  .acc-body li{margin:6px 0}
+  .acc-body strong{color:#fff;font-weight:700}
+  .acc-body code{
+    font-family:var(--mono);font-size:12.8px;
+    background:rgba(120,160,220,.14);color:#a9d0ff;
+    padding:1.5px 6px;border-radius:6px;
+    overflow-wrap:anywhere;
+  }
+  .acc-body h4{margin:16px 0 6px;font-size:13px;font-weight:800;letter-spacing:.02em;color:var(--accent-2);text-transform:uppercase}
+
+  /* 코드 블록: 가로 스크롤 */
+  pre{
+    margin:10px 0;padding:13px 14px;
+    background:#0a0f16;border:1px solid #1e2a38;border-radius:12px;
+    overflow-x:auto;-webkit-overflow-scrolling:touch;
+    font-family:var(--mono);font-size:12.6px;line-height:1.7;color:#cfe4ff;
+    white-space:pre;
+  }
+  pre code{background:none;color:inherit;padding:0;font-size:inherit}
+  pre::-webkit-scrollbar{height:5px}
+  pre::-webkit-scrollbar-thumb{background:#2a3a4d;border-radius:99px}
+
+  /* 표 */
+  .tbl{width:100%;border-collapse:collapse;margin:12px 0;font-size:13.2px}
+  .tbl th,.tbl td{border:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top}
+  .tbl th{background:rgba(255,255,255,.045);font-weight:700;color:#dbe7f5;white-space:nowrap}
+  .tbl td{color:#c2d1e2}
+  .tbl td code,.tbl th code{font-family:var(--mono);font-size:12px;background:rgba(120,160,220,.14);color:#a9d0ff;padding:1px 5px;border-radius:5px;overflow-wrap:anywhere}
+  br.mb{display:none}
+  @media (max-width:480px){
+    .tbl{font-size:12.4px}
+    .tbl th{white-space:normal}
+    .tbl th,.tbl td{padding:7px 8px}
+    .tbl td,.tbl th{overflow-wrap:anywhere;word-break:keep-all}
+    br.mb{display:inline}
+    /* 짧은 키워드 열은 단어 중간에서 끊기지 않게 폭을 주고 글자를 줄인다 */
+    .tbl td code,.tbl th code{font-size:11.2px;letter-spacing:-.02em}
+    .tbl-key col.k{width:38%}
+    .tbl-rule col.k{width:53%}
+    .tbl-cmp col.c1{width:26%}
+    .tbl-cmp col.c2{width:37%}
+    .tbl-cmp col.c3{width:37%}
+    .tbl-mx col.c1{width:30%}
+    .tbl-mx col.c2{width:35%}
+    .tbl-mx col.c3{width:35%}
+  }
+
+  .callout{
+    margin:12px 0;padding:12px 14px;border-radius:12px;
+    background:rgba(255,196,87,.08);border:1px solid rgba(255,196,87,.28);
+    font-size:13.4px;color:#ffe3ac;
+  }
+  .callout b{color:#ffd27e}
+
+  /* 퀴즈 */
+  .quiz-card{
+    background:var(--card);border:1px solid var(--line);border-radius:20px;
+    padding:18px 16px 20px;box-shadow:0 14px 40px rgba(0,0,0,.35);
+  }
+  .qtop{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px}
+  .qcount{font-size:12.5px;font-weight:700;color:var(--muted);letter-spacing:.04em}
+  .qtag{font-size:11.5px;font-weight:700;color:#8ec2ff;background:rgba(79,157,255,.12);border:1px solid rgba(79,157,255,.28);padding:4px 9px;border-radius:8px}
+  .bar{height:5px;border-radius:99px;background:#1c2735;overflow:hidden;margin-bottom:18px}
+  .bar > i{display:block;height:100%;width:0;border-radius:99px;background:linear-gradient(90deg,#4f9dff,#39d3a2);transition:width .3s ease}
+  .qtext{margin:0 0 12px;font-size:17px;line-height:1.55;font-weight:700;letter-spacing:-.02em}
+  .qtext code{font-family:var(--mono);font-size:14px;background:rgba(120,160,220,.14);color:#a9d0ff;padding:1.5px 6px;border-radius:6px;overflow-wrap:anywhere}
+  .qcard pre{margin:0 0 14px}
+
+  .opts{display:flex;flex-direction:column;gap:9px;margin-top:4px}
+  .opt{
+    display:flex;align-items:flex-start;gap:11px;width:100%;
+    min-height:58px;padding:13px 14px;border-radius:13px;
+    background:#101825;border:1.5px solid #26313f;color:var(--text);
+    font-family:inherit;font-size:14.6px;line-height:1.5;text-align:left;letter-spacing:-.01em;
+    cursor:pointer;transition:background .14s ease,border-color .14s ease,transform .1s ease;
+  }
+  .opt:active{transform:scale(.994)}
+  .opt .k{
+    flex:none;width:24px;height:24px;border-radius:7px;display:grid;place-items:center;
+    font-family:var(--mono);font-size:12px;font-weight:800;
+    background:#1c2836;color:#93a9c2;border:1px solid #2b3949;margin-top:1px;
+  }
+  .opt .txt{flex:1;min-width:0;overflow-wrap:anywhere}
+  .opt .txt code{font-family:var(--mono);font-size:12.6px;background:rgba(120,160,220,.14);color:#a9d0ff;padding:1px 5px;border-radius:5px}
+  .opt .mk{flex:none;font-size:15px;font-weight:800;margin-top:1px;opacity:0}
+
+  .opt.correct{background:var(--green-soft);border-color:rgba(57,211,162,.55)}
+  .opt.correct .k{background:rgba(57,211,162,.2);color:#7dffcf;border-color:rgba(57,211,162,.45)}
+  .opt.correct .mk{opacity:1;color:#4ff0bb}
+  .opt.wrong{background:var(--red-soft);border-color:rgba(255,107,107,.55)}
+  .opt.wrong .k{background:rgba(255,107,107,.18);color:#ffa9a9;border-color:rgba(255,107,107,.42)}
+  .opt.wrong .mk{opacity:1;color:#ff8f8f}
+  .opt.dim{opacity:.52}
+  .opts.locked .opt{cursor:default}
+  .opts.locked .opt:active{transform:none}
+
+  .explain{
+    margin-top:14px;padding:14px;border-radius:13px;
+    background:#0e1622;border:1px solid #22303f;
+    animation:fade .22s ease;
+  }
+  @keyframes fade{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+  .verdict{display:flex;align-items:center;gap:8px;font-size:14px;font-weight:800;margin-bottom:8px}
+  .verdict.ok{color:#4ff0bb}
+  .verdict.no{color:#ff9b9b}
+  .explain p{margin:0 0 8px;font-size:13.9px;line-height:1.72;color:#c6d5e6}
+  .explain p:last-child{margin-bottom:0}
+  .explain pre{margin:10px 0 0}
+  .explain .lbl{font-size:11.5px;font-weight:800;letter-spacing:.07em;text-transform:uppercase;color:#7f93aa;margin:12px 0 4px}
+
+  .qfoot{margin-top:16px}
+  .quiz-card,.result{scroll-margin-top:76px}
+  .next{
+    width:100%;min-height:56px;border-radius:14px;border:none;
+    background:linear-gradient(180deg,#5aa7ff,#3d86e8);color:var(--accent-ink);
+    font-family:inherit;font-size:16px;font-weight:800;letter-spacing:-.01em;cursor:pointer;
+    box-shadow:0 8px 20px rgba(61,134,232,.3);
+    transition:transform .12s ease,filter .12s ease;
+  }
+  .next:active{transform:scale(.985);filter:brightness(.95)}
+
+  /* 결과 */
+  .result{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:22px 18px;box-shadow:0 14px 40px rgba(0,0,0,.35)}
+  .ring{
+    width:132px;height:132px;border-radius:50%;margin:4px auto 14px;
+    display:grid;place-items:center;position:relative;
+    background:conic-gradient(var(--accent-2) 0deg, var(--accent-2) 0deg, #1c2735 0deg);
+    transition:background .6s ease;
+  }
+  .ring::before{content:"";position:absolute;inset:9px;border-radius:50%;background:#121a25}
+  .ring .in{position:relative;text-align:center}
+  .ring .score{display:block;font-size:33px;font-weight:800;line-height:1;letter-spacing:-.03em}
+  .ring .of{display:block;font-size:11.5px;color:var(--muted);margin-top:4px;letter-spacing:.04em}
+  .res-title{margin:0 0 6px;text-align:center;font-size:19px;font-weight:780;letter-spacing:-.02em}
+  .res-sub{margin:0;text-align:center;font-size:13.5px;color:var(--muted);line-height:1.6}
+
+  .tally{display:flex;gap:9px;margin:18px 0 4px}
+  .tally div{flex:1;text-align:center;padding:11px 8px;border-radius:12px;background:#101825;border:1px solid var(--line-soft)}
+  .tally .n{display:block;font-size:19px;font-weight:800;line-height:1.2}
+  .tally .l{display:block;font-size:11.5px;color:var(--muted);margin-top:2px}
+  .tally .n.g{color:#4ff0bb}
+  .tally .n.r{color:#ff9b9b}
+
+  .rev-head{margin:22px 0 10px;font-size:13px;font-weight:800;letter-spacing:.05em;text-transform:uppercase;color:#7f93aa}
+  .rev{padding:13px 14px;border-radius:13px;background:#101825;border:1px solid var(--line-soft);margin-bottom:9px}
+  .rev.no{border-color:rgba(255,107,107,.34);background:rgba(255,107,107,.055)}
+  .rev-top{display:flex;align-items:center;gap:8px;margin-bottom:7px}
+  .rev-no{font-family:var(--mono);font-size:11.5px;font-weight:800;color:#93a9c2}
+  .mark-ok,.mark-no{font-size:11px;font-weight:800;padding:3px 8px;border-radius:7px;letter-spacing:.02em}
+  .mark-ok{color:#4ff0bb;background:rgba(57,211,162,.14);border:1px solid rgba(57,211,162,.3)}
+  .mark-no{color:#ff9b9b;background:rgba(255,107,107,.14);border:1px solid rgba(255,107,107,.32)}
+  .rev-q{margin:0 0 7px;font-size:13.6px;line-height:1.6;color:#d5e2f1;font-weight:600}
+  .rev-ans{margin:0;font-size:12.8px;color:#9fb2c8}
+  .rev-ans b{color:#e8eef7;font-weight:700}
+  .rev-why{margin:9px 0 0;padding-top:9px;border-top:1px dashed #24303f;font-size:13.2px;line-height:1.7;color:#bfd0e3}
+  .rev-why .lbl{display:block;font-size:11px;font-weight:800;letter-spacing:.07em;text-transform:uppercase;color:#7f93aa;margin-bottom:3px}
+  .rev-why code,.rev-q code,.rev-ans code,.explain code{overflow-wrap:anywhere;word-break:break-word;font-family:var(--mono);font-size:12.4px;background:rgba(120,160,220,.14);color:#a9d0ff;padding:1px 5px;border-radius:5px}
+
+  .actions{display:flex;flex-direction:column;gap:9px;margin-top:20px}
+  .actions .btn{width:100%;min-height:54px}
+  .btn.dark{background:#16202d;color:#c3d2e6;border:1px solid var(--line)}
+
+  footer{margin-top:36px;text-align:center;font-size:12px;color:#61758c;line-height:1.8}
+  footer a{color:#8fa1b8;text-decoration:underline;text-underline-offset:3px}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <div class="topbar">
+    <a class="back" href="./index.html">‹ 대시보드</a>
+    <span class="badge">Day 27 · 2026-12-15</span>
+  </div>
+
+  <section class="hero">
+    <p class="eyebrow"><span class="dot"></span>CKA 30% · Troubleshooting 심화</p>
+    <h1>증상에서 원인까지 — 어느 계층이 끊겼는지 먼저 가른다
+      <span><b>NodeNotReady·CrashLoopBackOff</b> 를 다룬 Day 07, <b>컨트롤 플레인</b>을 다룬 Day 22 다음은 <b>증거를 읽는 순서</b>입니다 — <code>kubectl debug</code> 의 <code>--profile</code>·<code>--copy-to</code>, APF <code>FlowSchema</code> 의 429, etcd <code>fsync</code> 지연, <code>containerd</code> imagefs·GC, 종료 경로의 <code>preStop</code>·137, <code>Init:Error</code>·<code>podFailurePolicy</code>, HPA <code>&lt;unknown&gt;</code>, <code>nf_conntrack</code> 포화까지 5문항입니다.</span>
+    </h1>
+    <div class="metaline">
+      <span>이론 15분</span>
+      <span>퀴즈 5문항</span>
+      <span>단일 HTML · 오프라인 가능</span>
+    </div>
+    <div class="cta-row">
+      <a class="btn primary" href="#quiz">퀴즈 바로 시작 →</a>
+      <a class="btn ghost" href="#theory">이론 먼저</a>
+    </div>
+  </section>
+
+  <!-- ===== 이론 ===== -->
+  <section class="sec" id="theory">
+    <div class="sec-head">
+      <h2>이론 요약</h2>
+      <span class="hint">접어 두고 필요할 때 펼치기</span>
+    </div>
+
+    <details class="acc" open>
+      <summary><span class="num">1</span><span class="t"><code>kubectl debug</code> 세 갈래 — <b>파드에 붙기 · 사본 띄우기 · 노드 보기</b></span><span class="arrow">▾</span></summary>
+      <div class="acc-body">
+        <p>distroless·scratch 이미지에는 셸이 없습니다. <code>kubectl exec</code> 이 <code>exec: "sh": executable file not found in $PATH</code> 로 죽는데도 파드는 정상 서비스 중이므로, 재배포 없이 들어가야 합니다. 방법이 셋이고 <b>무엇을 보려는지</b>가 방법을 정합니다.</p>
+
+        <table class="tbl tbl-cmp">
+          <colgroup><col style="width:29%"><col></colgroup>
+          <tr><th>방식</th><th>명령 · 보이는 범위 / 제약</th></tr>
+          <tr><td>임시 컨테이너</td><td><code>kubectl debug -it --target</code> — 살아 있는 파드에 <code>ephemeralContainers</code> 를 추가. <b>제거·수정 불가</b>(파드 재생성), 프로브·리소스·포트 없음</td></tr>
+          <tr><td>사본 파드</td><td><code>kubectl debug --copy-to</code> — 스펙 복제 + <b>image·command 교체</b>. 원본은 불변 — CrashLoop 파드도 사본으로 관찰</td></tr>
+          <tr><td>노드 디버거</td><td><code>kubectl debug node/NODE</code> — 호스트 네임스페이스(hostPID·hostNet) + <code>/host</code> 마운트. 대상은 <b>노드</b>(kubelet·CNI·디스크)</td></tr>
+        </table>
+
+        <p>프로파일은 <b>디버그 컨테이너의 securityContext 만</b> 바꿉니다. 파드 템플릿도, 원본 컨테이너의 securityContext 도 그대로입니다.</p>
+
+        <table class="tbl tbl-key">
+          <colgroup><col class="k"><col></colgroup>
+          <tr><th>--profile</th><th>더해지는 것 / 쓰는 곳</th></tr>
+          <tr><td><code>general</code></td><td><code>SYS_PTRACE</code>. 최신 kubectl 의 기본값 — <code>/proc/&lt;pid&gt;/root</code>·<code>environ</code>·<code>maps</code> 판독</td></tr>
+          <tr><td><code>legacy</code></td><td>아무것도 더하지 않음(1.22 이전 동작). 폐기 예정이라 새 스크립트에는 쓰지 않는다</td></tr>
+          <tr><td><code>baseline</code></td><td><code>general</code> 과 같되 host 네임스페이스·host 볼륨·<code>SYS_PTRACE</code> 를 뺀 PSA baseline 호환</td></tr>
+          <tr><td><code>restricted</code></td><td><code>baseline</code> + <code>runAsNonRoot</code>·<code>drop: ALL</code>·<code>allowPrivilegeEscalation: false</code>·seccomp</td></tr>
+          <tr><td><code>netadmin</code></td><td><code>NET_ADMIN</code> + <code>NET_RAW</code> — <code>iptables</code>/<code>nft</code>·<code>tcpdump</code>·<code>ss</code>·<code>ip</code></td></tr>
+          <tr><td><code>sysadmin</code></td><td><code>privileged: true</code> — 거의 모든 Capability. <code>/proc</code>·커널·디스크까지</td></tr>
+        </table>
+
+        <pre><code>$ kubectl debug -it -n app api-7d9f-6c2b --image=busybox:1.36 --target=api --profile=sysadmin -- sh
+Targeting container "api". If you don't see processes from this container it may be because the container runtime doesn't support this feature.
+Defaulting debug container name to debugger-6kg4x.
+
+$ kubectl -n app get pod api-7d9f-6c2b -o jsonpath='{.spec.ephemeralContainers[0].securityContext}'; echo
+{"privileged":true}
+
+$ kubectl -n app get pod api-7d9f-6c2b -o jsonpath='{.spec.ephemeralContainers[*].name}'; echo
+debugger-6kg4x
+
+# 원본 파드는 그대로 두고, 사본만 command 를 바꿔 띄운다
+$ kubectl debug -n app api-7d9f-6c2b --copy-to=api-dbg --image=alpine:3.20 -- sleep 1d
+Creating pod api-dbg ...
+
+# 노드
+$ kubectl debug node/w2 -it --image=busybox:1.36 -- chroot /host crictl ps -a | head</code></pre>
+
+        <div class="callout"><b>“프로파일을 바꿨는데 여전히 Permission denied”</b> — <code>--target</code> 은 그 컨테이너의 PID 네임스페이스를 공유해 <code>/proc/1</code> 이 대상의 PID 1 이 되게 할 뿐, <b>권한을 주지는 않습니다</b>. <code>/proc/1/environ</code>·<code>/proc/1/root</code> 는 <code>SYS_PTRACE</code>(<code>general</code>)나 <code>privileged</code>(<code>sysadmin</code>)가 있어야 읽히고, <code>netadmin</code> 은 <code>NET_ADMIN</code>·<code>NET_RAW</code> 만 더합니다. 반대로 <code>iptables</code> 는 <code>netadmin</code>·<code>sysadmin</code> 에서만 동작합니다 — root 여도 <code>NET_ADMIN</code> 이 없으면 <code>Permission denied (you must be root)</code> 라는 엉뚱한 문구가 나옵니다.</div>
+      </div>
+    </details>
+
+    <details class="acc">
+      <summary><span class="num">2</span><span class="t">APF — 429 는 <b><code>FlowSchema</code>·<code>PriorityLevelConfiguration</code> 이 이름을 말해 준다</b></span><span class="arrow">▾</span></summary>
+      <div class="acc-body">
+        <p>kube-apiserver 는 요청을 <b>FlowSchema</b> 로 분류하고, 그 스키마가 지정한 <b>PriorityLevelConfiguration</b> 의 동시성 예산(seat)으로 처리량을 나눕니다. 예산이 차면 <b>큐에 넣거나(<code>Queue</code>) 즉시 429 로 거부합니다(<code>Reject</code>)</b>. “서버가 바빠서 느리다”가 아니라 <b>누가 어느 레벨에서 막혔는지</b>가 객체 이름으로 남습니다.</p>
+
+        <table class="tbl tbl-key">
+          <colgroup><col class="k"><col></colgroup>
+          <tr><th>필드</th><th>판단 기준</th></tr>
+          <tr><td><code>matchingPrecedence</code></td><td><b>작을수록 먼저</b> 평가되고, <b>첫 매칭에서 끝난다</b>. 낮은 번호의 넓은 규칙 하나가 다른 스키마를 통째로 가릴 수 있다</td></tr>
+          <tr><td><code>distinguisherMethod</code></td><td><code>ByUser</code>·<code>ByNamespace</code> — 같은 스키마 안에서 흐름을 쪼개 공정 분배</td></tr>
+          <tr><td><code>type: Exempt</code></td><td>예산 없이 통과(시스템 컴포넌트). 여기로 잘못 넣은 워크로드는 아무 제한 없이 들어와 다른 레벨을 굶긴다</td></tr>
+          <tr><td><code>nominalConcurrencyShares</code></td><td>레벨 사이 <b>상대적 몫</b>. 합계 대비 비율로 좌석이 배분된다</td></tr>
+          <tr><td><code>lendablePercent</code></td><td>남는 좌석을 다른 레벨에 빌려주는 비율(기본 0 = 안 빌려줌)</td></tr>
+          <tr><td><code>limitResponse</code></td><td><code>Queue</code>(<code>queues</code>·<code>handSize</code>·<code>queueLengthLimit</code>) 또는 <code>Reject</code>(초과분 즉시 429)</td></tr>
+        </table>
+
+        <pre><code># 어느 스키마가 어느 레벨로 보내는가
+$ kubectl get flowschema -o custom-columns=NAME:.metadata.name,PL:.spec.priorityLevelConfiguration.name,PREC:.spec.matchingPrecedence
+NAME            PL               PREC
+exempt          exempt           1
+system          system           2
+ci-burst        workload-low     1100
+global-default  global-default   9900
+
+$ kubectl get prioritylevelconfiguration workload-low -o jsonpath='{.spec.type} shares={.spec.limited.nominalConcurrencyShares} {.spec.limited.limitResponse.type}'; echo
+Limited shares=10 Reject
+
+# 지금 이 순간의 레벨 상태 (CSV)
+$ kubectl get --raw /debug/api_priority_and_fairness/dump_priority_levels | grep workload-low
+workload-low,  0,  true,  false,  0,  0,  1204,  1873,  0,  0
+#                 ^ActiveQueues ^WaitingRequests ^ExecutingRequests ^Dispatched ^Rejected
+
+$ kubectl get --raw /debug/api_priority_and_fairness/dump_requests | head -3</code></pre>
+
+        <table class="tbl tbl-rule">
+          <colgroup><col class="k"><col></colgroup>
+          <tr><th>거부 사유(reason)</th><th>뜻</th></tr>
+          <tr><td><code>concurrency-limit</code></td><td>레벨이 <code>Reject</code> 라 좌석이 차면 바로 거부 — <b>큐가 없다</b></td></tr>
+          <tr><td><code>queue-full</code></td><td><code>Queue</code> 인데 <code>queueLengthLimit</code> 까지 찼다</td></tr>
+          <tr><td><code>time-out</code></td><td>큐에 들어갔지만 대기 한도를 넘겼다</td></tr>
+          <tr><td><code>cancelled</code></td><td>클라이언트가 먼저 끊었다(<code>purge</code> 가능 상태)</td></tr>
+        </table>
+
+        <pre><code># 응답 헤더에 매칭된 스키마·레벨의 UID 가 붙는다
+$ kubectl get pods -v=8 2>&1 | grep -i 'X-Kubernetes-PF'
+&lt; X-Kubernetes-PF-FlowSchema-UID: 4c1f...9e
+&lt; X-Kubernetes-PF-PriorityLevel-UID: 7a02...b1
+
+$ kubectl get flowschemas -o custom-columns=UID:.metadata.uid,NAME:.metadata.name | grep 4c1f
+4c1f...9e   ci-burst
+
+$ kubectl get --raw /metrics | grep 'apiserver_flowcontrol_rejected_requests_total{flow_schema="ci-burst"'
+apiserver_flowcontrol_rejected_requests_total{flow_schema="ci-burst",priority_level="workload-low",reason="concurrency-limit"} 1873</code></pre>
+
+        <div class="callout"><b>429 를 만나면 두 가지를 먼저 나눕니다</b> — ① <code>Waited for … due to client-side throttling, <b>not priority and fairness</b></code> 는 클라이언트 자체 제한(QPS)이고, ② 서버가 <code>TooManyRequests</code> 를 돌려주면 APF(또는 옛 전역 상한 <code>--max-requests-inflight</code>)입니다. ③ 그리고 <b>APF 는 결과일 수 있습니다</b> — 요청 자체가 느려져(etcd·웹훅 지연) 좌석을 오래 잡으면 정상 부하에서도 거부가 늘어납니다. 여러 레벨이 동시에 거부되면 APF 설정보다 <b>컨트롤 플레인 지연</b>(아래 3번)을 먼저 봅니다.</div>
+      </div>
+    </details>
+
+    <details class="acc">
+      <summary><span class="num">3</span><span class="t">etcd 디스크 지연 — <b>fsync 가 느리면 하트비트가 먼저 죽는다</b></span><span class="arrow">▾</span></summary>
+      <div class="acc-body">
+        <p>모든 쓰기는 Raft 로 합의되어 <b>과반이 WAL 에 fsync 한 뒤에야</b> 응답합니다. 그래서 etcd 는 디스크 지연에 극도로 민감하고, 증상은 etcd 안이 아니라 <b>apiserver·kubelet·노드 상태</b>로 먼저 나타납니다.</p>
+
+        <table class="tbl tbl-cmp">
+          <colgroup><col class="c1"><col class="c2"><col class="c3"></colgroup>
+          <tr><th>지표</th><th>정상</th><th>위험 신호</th></tr>
+          <tr><td><code>etcd_disk_wal_fsync_duration_seconds</code></td><td>p99 &lt; 10ms</td><td>100ms 넘으면 etcd 가 <code>apply request took too long</code> 을 찍고, 알림 규칙은 <b>p99 &gt; 0.5s 가 10분</b> 지속</td></tr>
+          <tr><td><code>etcd_disk_backend_commit_duration_seconds</code></td><td>p99 &lt; 25ms</td><td>25ms 이상 지속 — 읽기·압축도 느려진다</td></tr>
+          <tr><td><code>etcd_server_leader_changes_seen_total</code></td><td>안정 클러스터에서 0</td><td>증가 = 하트비트(100ms)를 놓쳐 election timeout(1000ms) 초과</td></tr>
+          <tr><td><code>etcd_mvcc_db_total_size_in_bytes</code></td><td><code>--quota-backend-bytes</code>(기본 2GiB) 대비 여유</td><td>근접하면 NOSPACE 알람 → <b>모든 쓰기 실패</b>(<code>database space exceeded</code>) — 지연과 다른 병</td></tr>
+          <tr><td><code>etcd_request_duration_seconds</code>(apiserver)</td><td>쓰기 p99 &lt; 100ms</td><td>apiserver 가 본 etcd 왕복 지연</td></tr>
+        </table>
+
+        <pre><code>$ kubectl -n kube-system logs etcd-cp1 --tail=2
+{"level":"warn","msg":"leader failed to send out heartbeat on time; took too long, leader is overloaded likely from slow disk","heartbeat":"100ms","took":"812.480788ms"}
+{"level":"warn","msg":"apply request took too long","took":"1.428s","expected-duration":"100ms"}
+
+$ kubectl -n kube-system exec etcd-cp1 -- sh -c 'curl -sk https://localhost:2379/metrics \
+  --cert /etc/kubernetes/pki/etcd/server.crt --key /etc/kubernetes/pki/etcd/server.key \
+  --cacert /etc/kubernetes/pki/etcd/ca.crt \
+  | grep -E "^etcd_(disk_wal_fsync_duration_seconds_(sum|count)|server_leader_changes_seen_total)"'
+etcd_disk_wal_fsync_duration_seconds_sum 1.9138e+03
+etcd_disk_wal_fsync_duration_seconds_count 4381        # 평균 ≈ 437ms
+etcd_server_leader_changes_seen_total 41
+
+$ kubectl -n kube-system exec etcd-cp1 -- etcdctl endpoint status -w table
++-------------------------+---------+---------+---------+-----------+------------+
+|        ENDPOINT         | VERSION | DB SIZE | IS LEADER | RAFT TERM | RAFT INDEX |
++-------------------------+---------+---------+---------+-----------+------------+
+| https://10.0.1.11:2379  | 3.5.16  |  118 MB | true      |         9 |     184203 |
++-------------------------+---------+---------+---------+-----------+------------+
+
+$ iostat -x 1 2 | tail -2
+Device   r/s    w/s    await   %util
+sda     41.2  812.4   38.4    98.7
+
+$ findmnt -no SOURCE /var/lib/etcd; findmnt -no SOURCE /var/lib/containerd
+/dev/sda1
+/dev/sda1</code></pre>
+
+        <p>증상 사슬은 한 줄로 이어집니다.</p>
+        <ol>
+          <li>디스크 포화 → <b>WAL fsync 400ms대</b></li>
+          <li>리더 하트비트(100ms) 누락 → election timeout(1000ms) → <b>리더 선출 반복</b>(<code>etcd_server_leader_changes_seen_total</code>↑)</li>
+          <li>쓰기 요청 <code>etcdserver: request timed out</code> · <code>context deadline exceeded</code></li>
+          <li>apiserver <code>livez</code> 실패(<code>Liveness probe failed: statuscode: 500</code>) → kubelet 이 <b>exit 137</b> 로 종료·재시작 → 그동안 <code>connection refused</code></li>
+          <li>kubelet 의 <code>NodeLease</code> 갱신 실패 → <b>노드 NotReady</b></li>
+        </ol>
+
+        <div class="callout"><b>읽기는 멀쩡해 보인다</b> — <code>kubectl get</code> 은 apiserver 의 watch cache 로 응답하므로 빠르고, <code>kubectl apply</code> 만 몇 초씩 멈춥니다. 이 비대칭이 “apiserver 버그”로 오진되는 지점입니다. 해법은 <b>etcd 디스크 분리</b>(이미지 풀·로그·워크로드와 같은 디스크를 쓰지 않기)이고, <code>defrag</code> 는 <b>DB 크기</b> 문제의 해법이지 지연의 해법이 아닙니다. control-plane 의 <code>NoSchedule</code> taint 를 지운 클러스터에서 특히 잘 생깁니다.</div>
+      </div>
+    </details>
+
+    <details class="acc">
+      <summary><span class="num">4</span><span class="t">런타임 계층 — <code>containerd</code>·<code>crictl</code> 과 <b><code>/var/lib/containerd</code> imagefs</b></span><span class="arrow">▾</span></summary>
+      <div class="acc-body">
+        <p>kubelet 은 컨테이너를 직접 만들지 않고 <b>CRI</b> 로 런타임에 맡깁니다(kubelet → CRI → containerd → runc/shim). 그래서 kubelet 이 <code>Running</code> 이라고 하는 것과 런타임이 실제로 가진 것이 <b>다를 수 있고</b>, 그 차이를 보는 도구가 <code>crictl</code> 입니다.</p>
+
+        <pre><code>$ cat /etc/crictl.yaml
+runtime-endpoint: unix:///run/containerd/containerd.sock
+image-endpoint: unix:///run/containerd/containerd.sock
+timeout: 10
+
+$ crictl ps -a | head -3        # kubelet 이 안 보여 주는 멈춘 컨테이너까지
+$ crictl inspect 7f2c9a | jq '.status.state, .status.exitCode'
+$ crictl pods --name api-7d9f-6c2b
+$ crictl logs 7f2c9a            # kubelet logs 와 같은 파일의 런타임 쪽 뷰
+$ crictl images | sort -k4 -h | tail -3
+$ crictl rmi --prune            # 어떤 컨테이너도 쓰지 않는 이미지만 삭제
+$ du -sh /var/lib/containerd/io.containerd.snapshotter.v1.overlayfs</code></pre>
+
+        <table class="tbl tbl-key">
+          <colgroup><col class="k"><col></colgroup>
+          <tr><th>경로 / 기본값</th><th>의미</th></tr>
+          <tr><td><code>/var/lib/containerd</code></td><td>containerd 의 <code>root</code> — 이미지·스냅샷·컨테이너 상태. kubelet 이 보는 <b>imagefs</b></td></tr>
+          <tr><td><code>/run/containerd</code></td><td>런타임 <code>state</code> — 소켓·shim. 재부팅하면 사라지는 값</td></tr>
+          <tr><td><code>/var/lib/kubelet</code></td><td><b>nodefs</b> — 로그(<code>/var/log/pods</code>)·emptyDir·kubelet 상태</td></tr>
+          <tr><td><code>imageGCHighThresholdPercent</code></td><td>85 — imagefs 사용률이 여기에 닿으면 <b>사용 중이 아닌 이미지</b>를 LRU 로 삭제 시작</td></tr>
+          <tr><td><code>imageGCLowThresholdPercent</code></td><td>80 — 여기까지 내려가면 멈춘다. <code>imageMinimumGCAge</code> 2m, <code>imageMaximumGCAge</code> 0s(꺼짐)</td></tr>
+          <tr><td><code>evictionHard</code> 기본</td><td><code>nodefs.available&lt;10%</code> · <code>imagefs.available&lt;15%</code> · inode 5% — 넘으면 <b>grace 없이</b> 축출 + <code>DiskPressure</code></td></tr>
+        </table>
+
+        <pre><code>$ kubectl get node w2 -o jsonpath='{.status.conditions[?(@.type=="DiskPressure")].status}'; echo
+False
+$ kubectl -n kube-system get pods -o wide --field-selector spec.nodeName=w2 | awk '{print $1, $3}' | head
+# 정상이라면 여기에 Evicted 가 없어야 한다
+$ kubectl get events -A --field-selector reason=Evicted --sort-by=.lastTimestamp | tail -2</code></pre>
+
+        <div class="callout"><b>이미지 GC 로 안 줄어드는 것</b> — 이미지 85%는 <b>imagefs</b>(<code>/var/lib/containerd</code>)이고, 로그 폭주·<code>emptyDir</code>·죽은 파드의 볼륨은 <b>nodefs</b>(<code>/var/lib/kubelet</code>·<code>/var/log</code>)입니다. <code>crictl rmi --prune</code> 은 후자를 1바이트도 줄이지 않습니다. 먼저 <code>df -h</code>·<code>df -i</code> 로 <b>어느 파일시스템</b>이 찼는지 가르고, 그다음 <code>du -sh</code> 로 <code>/var/log/pods</code> 와 <code>/var/lib/containerd</code> 중 큰 쪽을 고칩니다.</div>
+      </div>
+    </details>
+
+    <details class="acc">
+      <summary><span class="num">5</span><span class="t">종료 경로 — <b><code>preStop</code> 도 grace 안에서 돌고, 137 은 SIGKILL</b></span><span class="arrow">▾</span></summary>
+      <div class="acc-body">
+        <p><code>kubectl delete</code>(기본 30초)나 롤링 업데이트가 시작되면 <code>deletionTimestamp</code> 와 <code>deletionGracePeriodSeconds</code> 가 기록되고, <b>그 시각부터 카운트다운이 시작</b>됩니다. <code>preStop</code> 은 그 타이머 <b>안에서</b> 실행됩니다.</p>
+
+        <ol>
+          <li><code>deletionTimestamp</code> 기록, 파드가 <code>Terminating</code> — <b>grace 타이머 시작</b></li>
+          <li>동시에 EndpointSlice 에서 빠지기 시작(종료 중 엔드포인트는 <code>ready:false</code>, <code>serving</code> 조건으로 실제 상태 노출)</li>
+          <li>kubelet 이 <code>preStop</code> 실행 — <b>여기서 쓴 시간도 30초에 포함</b>. grace 가 0이면 실행하지 않는다. preStop 이 grace 를 넘기면 <b>2초짜리 연장</b>만 준다</li>
+          <li><code>STOPPING</code> 신호 — 기본 <code>SIGTERM</code>(15). 이미지 <code>STOPSIGNAL</code> 이 있으면 그 신호</li>
+          <li>grace 만료 시 <b><code>SIGKILL</code></b>(9) → 파드 <code>Failed</code>/<code>Succeeded</code> → API 객체 삭제</li>
+        </ol>
+
+        <table class="tbl tbl-cmp">
+          <colgroup><col class="c1"><col class="c2"><col class="c3"></colgroup>
+          <tr><th>종료 코드</th><th>계산</th><th>뜻</th></tr>
+          <tr><td><code>143</code></td><td>128+15</td><td>SIGTERM 으로 끝남 — <b>정상 종료 경로</b>(앱이 직접 <code>exit 0</code> 하면 0)</td></tr>
+          <tr><td><code>137</code></td><td>128+9</td><td>SIGKILL — <b><code>Reason: OOMKilled</code></b> 면 메모리, <b><code>Reason: Error</code></b> 면 grace 만료·강제 삭제</td></tr>
+          <tr><td><code>1</code>·기타</td><td>앱 종료</td><td>앱이 스스로 뱉은 코드 — 로그를 본다</td></tr>
+        </table>
+
+        <pre><code>$ kubectl -n app get pod api-6b7c9d-2kx7 -o jsonpath='{.metadata.deletionGracePeriodSeconds} {.spec.terminationGracePeriodSeconds} {.spec.containers[0].lifecycle.preStop}'; echo
+30 30 {"exec":{"command":["sh","-c","sleep 20; /bin/app drain"]}}
+
+$ kubectl -n app describe pod api-6b7c9d-2kx7 | sed -n '/Last State/,+4p'
+    Last State:     Terminated
+      Reason:       Error
+      Exit Code:    137
+      Started:      Mon, 15 Dec 2026 06:02:11 +0900
+      Finished:     Mon, 15 Dec 2026 07:04:38 +0900
+
+# 이벤트는 오래된 것부터 시간순. 마지막 Warning 이 최신 원인이다
+$ kubectl -n app events --for pod/api-6b7c9d-2kx7
+LAST SEEN   TYPE      REASON    OBJECT                    MESSAGE
+1h          Normal    Scheduled pod/api-6b7c9d-2kx7       Successfully assigned app/api-6b7c9d-2kx7 to w2
+1h          Normal    Pulled    pod/api-6b7c9d-2kx7       Container image "reg/app:1.4" already present on machine
+1h          Normal    Created   pod/api-6b7c9d-2kx7       Created container api
+1h          Normal    Started   pod/api-6b7c9d-2kx7       Started container api
+2m          Normal    Killing   pod/api-6b7c9d-2kx7       Stopping container api</code></pre>
+
+        <table class="tbl tbl-key">
+          <colgroup><col class="k"><col></colgroup>
+          <tr><th>이벤트 판독</th><th>요령</th></tr>
+          <tr><td><code>kubectl events --for</code></td><td><b>오래된 것 → 최신</b>으로 정렬된다(정렬 키: <code>series.lastObservedTime</code> → <code>lastTimestamp</code> → <code>eventTime</code>). <code>--watch</code> 로 실시간, <code>--types=Warning</code> 으로 문제만</td></tr>
+          <tr><td><code>kubectl get events</code></td><td>정렬이 <b>없다</b>. <code>--sort-by=.metadata.creationTimestamp</code>(<code>.lastTimestamp</code> 는 비어 있을 수 있다)를 붙이고, <code>--field-selector involvedObject.name=… ,involvedObject.kind=Pod</code> 로 좁힌다</td></tr>
+          <tr><td>집계 표시</td><td><code>(x7 over 3m)</code> 은 같은 이벤트가 7번 반복됐다는 뜻(<code>series.count</code>) — <b>1시간</b> 뒤 사라진다</td></tr>
+          <tr><td>읽는 순서</td><td><code>Scheduled</code> → <code>Pulled/Created/Started</code> → (<code>Unhealthy</code>·<code>BackOff</code>·<code>FailedMount</code>·<code>FailedScheduling</code>) → <code>Killing</code>. <b>가장 마지막 Warning</b>이 그 파드가 죽은 직접 원인</td></tr>
+        </table>
+
+        <div class="callout"><b>“preStop 에 20초 sleep 을 넣었으니 배출될 시간은 충분하다”</b> — 30초 중 20초를 preStop 이 쓰면 앱이 스스로 끝낼 시간은 10초도 안 남습니다. 게다가 <b>EndpointSlice 반영과 kube-proxy 갱신</b>은 병렬이라, 종료가 시작된 뒤에도 몇 초는 트래픽이 도착합니다. <code>terminationGracePeriodSeconds</code> 는 <b>preStop + 실제 종료 시간 + 여유</b>로 잡고(예: 45~60), <code>preStop</code> 은 “배출 시작” 신호만 보내는 쪽이 안전합니다. <code>--grace-period=0 --force</code> 는 <b>다른 문제</b>를 만듭니다 — 마지막 상태를 못 받고 파드가 노드에 남아 <code>Terminating</code> 이 안 끝날 수 있습니다.</div>
+      </div>
+    </details>
+
+    <details class="acc">
+      <summary><span class="num">6</span><span class="t">Job 실패 판독 — <b><code>Init:Error</code> 와 <code>podFailurePolicy</code> 의 액션</b></span><span class="arrow">▾</span></summary>
+      <div class="acc-body">
+        <p><code>Init:Error</code>·<code>Init:CrashLoopBackOff</code> 는 <b>초기화 컨테이너</b>가 실패했다는 뜻입니다. 본 컨테이너 로그를 보면 비어 있고, <code>-c &lt;init 이름&gt;</code>(재시작된 것은 <code>--previous</code>)로 봐야 합니다.</p>
+
+        <table class="tbl tbl-cmp">
+          <colgroup><col class="c1"><col class="c2"><col class="c3"></colgroup>
+          <tr><th>상태</th><th>무엇이 일어났나</th><th>어디를 보나</th></tr>
+          <tr><td><code>Init:0/2</code></td><td>초기화 진행 중</td><td><code>describe</code> 의 <code>Init Containers</code> 절</td></tr>
+          <tr><td><code>Init:Error</code></td><td>init 컨테이너가 0이 아닌 코드로 끝났다</td><td><code>kubectl logs POD -c init-a</code></td></tr>
+          <tr><td><code>Init:CrashLoopBackOff</code></td><td>같은 파드 안에서 kubelet 이 재시작을 반복</td><td><code>logs -c init-a --previous</code>·<code>describe</code> 의 <code>Restart Count</code></td></tr>
+          <tr><td><code>PodInitializing</code> 에서 멈춤</td><td>init 이 끝나지 않았다(무한 대기·이미지 풀 지연)</td><td>이벤트(<code>Pulling</code>·<code>FailedMount</code>)</td></tr>
+        </table>
+
+        <pre><code>apiVersion: batch/v1
+kind: Job
+metadata: {name: import, namespace: batch}
+spec:
+  backoffLimit: 3
+  podFailurePolicy:
+    rules:
+    - action: FailJob              # 즉시 실패 + 실행 중 파드 종료
+      onExitCodes:
+        operator: In
+        values: [42]               # 데이터 오류는 재시도 무의미
+    - action: Ignore               # backoffLimit 에 세지 않고 Job 실패로도 안 봄
+      onPodConditions:
+      - type: DisruptionTarget     # 축출·선점으로 죽은 파드
+        status: "True"
+  template:
+    spec:
+      restartPolicy: Never         # 새 파드를 만들어 재시도(Job 에서 OnFailure 는 같은 파드 재시작)
+      containers:
+      - name: importer
+        image: reg/import:2.1</code></pre>
+
+        <table class="tbl tbl-key">
+          <colgroup><col class="k"><col></colgroup>
+          <tr><th>action</th><th>의미</th></tr>
+          <tr><td><code>FailJob</code></td><td>Job 을 즉시 실패로. 실행 중 파드는 종료된다</td></tr>
+          <tr><td><code>Ignore</code></td><td><b><code>backoffLimit</code> 에 세지 않고</b>, Job 실패로도 보지 않는다(그 파드는 없는 셈)</td></tr>
+          <tr><td><code>Count</code></td><td>기본 동작과 같게 <code>backoffLimit</code> 에 센다</td></tr>
+          <tr><td><code>FailIndex</code></td><td>(Indexed Job) 그 인덱스만 실패 처리</td></tr>
+        </table>
+
+        <pre><code>$ kubectl -n batch get pod
+NAME         READY   STATUS    RESTARTS   AGE
+import-29xk7 0/1     Init:Error 0          4m
+
+$ kubectl -n batch get job import -o jsonpath='{.status.conditions[*].reason} {.status.failed}'; echo
+BackoffLimitExceeded 4
+$ kubectl -n batch get events --for job/import --types=Warning | tail -3</code></pre>
+
+        <div class="callout"><b>“Ignore 를 넣었는데 왜 <code>BackoffLimitExceeded</code> 인가”</b> — 규칙에 <b>매칭된 실패만</b> 액션이 적용됩니다. <code>Ignore</code> 는 그 실패를 <code>backoffLimit</code> 에서 빼고 Job 실패로도 보지 않지만, <b>규칙에 걸리지 않은</b> 다른 실패는 그대로 세어집니다. <code>onExitCodes</code> 의 <code>operator: In</code> 은 <code>values</code> 에 든 코드만, <code>onPodConditions</code> 는 지정한 조건(<code>DisruptionTarget</code>)이 <code>True</code> 인 파드만 매칭합니다. Job 이 <code>FailureTarget</code> → <code>Failed</code> 로 갈 때의 <code>reason</code> 이 <code>PodFailurePolicy</code> 인지 <code>BackoffLimitExceeded</code> 인지가 원인을 가릅니다.</div>
+      </div>
+    </details>
+
+    <details class="acc">
+      <summary><span class="num">7</span><span class="t">HPA <code>&lt;unknown&gt;</code> · <b><code>nf_conntrack</code> 테이블 포화</b></span><span class="arrow">▾</span></summary>
+      <div class="acc-body">
+        <p>HPA 는 <b>지표가 없으면 스케일하지 않고 <code>&lt;unknown&gt;</code> 을 보여 줍니다</b> — “부하가 없어서”가 아니라 “읽지 못해서”입니다.</p>
+
+        <table class="tbl tbl-key">
+          <colgroup><col class="k"><col></colgroup>
+          <tr><th>원인</th><th>확인</th></tr>
+          <tr><td>resource metrics API 가 죽음</td><td><code>kubectl top pods</code> 도 <code>&lt;unknown&gt;</code> · <code>kubectl get apiservice v1beta1.metrics.k8s.io</code> 가 <code>Available=False</code></td></tr>
+          <tr><td><code>requests</code> 누락</td><td><code>describe hpa</code> 이벤트 <code>FailedGetResourceMetric: … missing request for cpu</code></td></tr>
+          <tr><td>ready 파드 0</td><td><code>did not receive metrics for any ready pods</code> — Pending·NotReady·종료 중 파드는 계산에서 빠진다</td></tr>
+          <tr><td>custom/external 지표</td><td>어댑터(<code>custom.metrics.k8s.io</code>) 죽음 — APIService 와 어댑터 로그</td></tr>
+        </table>
+
+        <pre><code>$ kubectl -n shop get hpa
+NAME   REFERENCE       TARGETS        MINPODS MAXPODS REPLICAS AGE
+api    Deployment/api  &lt;unknown&gt;/70%  2       10      4        22m
+
+$ kubectl -n shop describe hpa api | sed -n '/Conditions:/,+6p;/Events:/,+3p'
+  Conditions:
+    AbleToScale     True
+    ScalingActive   False   FailedGetResourceMetric
+  Events:
+    Warning  FailedGetResourceMetric  failed to get cpu utilization: missing request for cpu</code></pre>
+
+        <p>노드 네트워크 쪽 단골은 <b>conntrack 테이블 포화</b>입니다. iptables 모드 kube-proxy 는 Service VIP→Pod DNAT 를 conntrack 에 의존하고, IPVS 모드도 마찬가지로 conntrack 을 씁니다.</p>
+
+        <pre><code>$ dmesg -T | grep -i conntrack | tail -1
+[Mon Dec 15 07:31:02 2026] nf_conntrack: nf_conntrack: table full, dropping packet
+
+$ cat /proc/sys/net/netfilter/nf_conntrack_count /proc/sys/net/netfilter/nf_conntrack_max
+262144
+262144
+
+# 조치: 상한 올리기 + 오래 붙잡는 TCP 타임아웃 줄이기(기본 432000초 = 5일)
+$ sysctl -w net.netfilter.nf_conntrack_max=1048576
+$ sysctl -w net.netfilter.nf_conntrack_tcp_timeout_established=86400</code></pre>
+
+        <div class="callout"><b>conntrack 포화의 서명</b> — <b>ClusterIP 로는 간헐 타임아웃·connection reset</b> 인데 <b>파드 IP 로 직접</b> 통신하면 정상입니다. NAT 를 거치는 연결만 실패하기 때문입니다(노드에서 나가는 egress 도 NAT). <code>nf_conntrack_count</code> 가 <code>max</code> 에 붙어 있고 dmesg 에 <code>dropping packet</code> 이 있으면 확정입니다. 커넥션 풀을 크게 쓰는 애플리케이션·프록시가 있는 노드에서 먼저 터집니다.</div>
+      </div>
+    </details>
+  </section>
+
+  <!-- ===== 퀴즈 ===== -->
+  <section class="sec" id="quiz">
+    <div class="sec-head">
+      <h2>인터랙티브 퀴즈</h2>
+      <span class="hint">한 문항씩 · 고르면 바로 해설</span>
+    </div>
+
+    <div class="quiz-card" id="quizCard">
+      <div class="qtop">
+        <span class="qcount" id="qCount">1 / 5</span>
+        <span class="qtag" id="qTag">Cluster Architecture</span>
+      </div>
+      <div class="bar"><i id="bar"></i></div>
+
+      <h3 class="qtext" id="qText"></h3>
+      <div id="qCodeWrap"></div>
+      <div class="opts" id="opts"></div>
+
+      <div id="explainWrap"></div>
+
+      <div class="qfoot" id="footWrap" hidden>
+        <button class="next" id="nextBtn" type="button">다음 문제 →</button>
+      </div>
+    </div>
+
+    <div class="result" id="result" hidden>
+      <div class="ring" id="ring">
+        <div class="in">
+          <span class="score" id="scoreNum">0</span>
+          <span class="of" id="scoreOf">0 / 5</span>
+        </div>
+      </div>
+      <h3 class="res-title" id="resTitle">결과</h3>
+      <p class="res-sub" id="resSub"></p>
+
+      <div class="tally">
+        <div><span class="n g" id="tRight">0</span><span class="l">정답</span></div>
+        <div><span class="n r" id="tWrong">0</span><span class="l">오답</span></div>
+        <div><span class="n" id="tScore">0점</span><span class="l">환산 점수</span></div>
+      </div>
+
+      <div class="rev-head">문제별 정오표</div>
+      <div id="revList"></div>
+
+      <div class="actions">
+        <button class="btn dark" id="toggleAll" type="button">전체 해설 보기</button>
+        <button class="btn primary" id="retryWrong" type="button">오답만 다시 풀기</button>
+        <button class="btn dark" id="retryAll" type="button">전체 다시 풀기</button>
+        <a class="btn ghost" href="./index.html" style="width:100%;min-height:54px">대시보드로</a>
+      </div>
+    </div>
+  </section>
+
+  <footer>
+    Day 27 · Troubleshooting 심화 — kubectl debug(임시 컨테이너·<code>--copy-to</code>·node 디버거, profile general/netadmin/sysadmin) · APF(<code>FlowSchema</code> matchingPrecedence · PriorityLevel shares/lendablePercent · Queue vs Reject 429) · etcd 디스크 지연(<code>wal_fsync</code>·<code>backend_commit</code>·leader changes·quota 2GiB) · containerd/<code>crictl</code>·<code>/var/lib/containerd</code> imagefs·image GC 85/80·DiskPressure · 종료 경로(preStop → TERM → grace → SIGKILL 137, 143, <code>events --for</code> 판독) · <code>Init:Error</code>·<code>podFailurePolicy</code>(FailJob/Ignore/Count) · HPA <code>&lt;unknown&gt;</code> · <code>nf_conntrack</code> 포화<br>
+    프로파일은 securityContext 만 / 429 는 그 흐름의 이름을 읽는다 / fsync 가 100ms 를 넘으면 하트비트가 먼저 죽는다 / grace 는 preStop 전에 시작 / Ignore 는 backoffLimit 에 안 센다 / unknown 은 지표가 없다는 뜻<br>
+    CKA Daily Study · <a href="./index.html">전체 회차 보기</a>
+  </footer>
+</div>
+
+<script>
+(function () {
+  "use strict";
+
+  var QS = [
+    {
+      n: 1,
+      tag: "kubectl debug · --profile/--copy-to",
+      q: "distroless 이미지 파드에서 `exec` 이 막힌다. 아래 증거로 가장 정확한 설명과 다음 조치는?",
+      code: `$ kubectl exec -it -n app api-7d9f-6c2b -- sh
+error: exec failed: unable to start container process: exec: "sh": executable file not found in $PATH
+
+$ kubectl debug -it -n app api-7d9f-6c2b --image=busybox:1.36 --target=api \\
+    --profile=netadmin -- sh -c 'tr "\\0" "\\n" </proc/1/environ'
+Targeting container "api". If you don't see processes from this container it may be because the container runtime doesn't support this feature.
+Defaulting debug container name to debugger-6kg4x.
+sh: can't open '/proc/1/environ': Permission denied
+
+$ kubectl -n app get pod api-7d9f-6c2b -o jsonpath='{.spec.ephemeralContainers[0].securityContext}'; echo
+{"capabilities":{"add":["NET_ADMIN","NET_RAW"]}}
+
+$ kubectl -n app get pod api-7d9f-6c2b -o jsonpath='{.spec.containers[0].securityContext}'; echo
+{"allowPrivilegeEscalation":false,"capabilities":{"drop":["ALL"]},"readOnlyRootFilesystem":true,"runAsNonRoot":true}
+
+$ kubectl -n app get pods
+NAME                   READY   STATUS    RESTARTS   AGE
+api-7d9f-6c2b          1/1     Running   0          41h`,
+      opts: [
+        { t: "`--profile=netadmin` 은 `NET_ADMIN`·`NET_RAW` 만 더하므로 `/proc/1/environ` 같은 **프로세스 관찰**은 못 한다 — 그 목적에는 `--profile=general`(`SYS_PTRACE`)이나 `--profile=sysadmin`(`privileged`)을 쓴다. 프로파일은 **디버그 컨테이너의 securityContext 만** 바꾸고 원본 파드·Deployment 는 건드리지 않으므로 롤아웃도 필요 없다. image·command 를 바꿔야 하는 조사(CrashLoop 파드)라면 `--copy-to` 로 사본 파드를 띄운다" },
+        { t: "`--profile` 은 파드 템플릿에 들어가는 값이라 이미 떠 있는 파드에는 적용되지 않는다 — Deployment 템플릿에 `securityContext.privileged: true` 를 넣고 롤아웃한 뒤 다시 `exec` 한다" },
+        { t: "`/proc/1` 이 보인 것으로 보아 `--target` 은 정상 동작했고, `Permission denied` 는 busybox 에 `tr` 이 없어서다 — `--image=nicolaka/netshoot` 로 바꾸면 바로 열린다" },
+        { t: "distroless 에는 셸이 없으니 **파드 단위** 디버깅은 불가능하다 — 노드에서 `kubectl debug node/<node>` 로만 들어가 `/host` 를 뒤져야 한다" }
+      ],
+      answer: 0,
+      why: "`--profile` 은 <b>kubectl 이 디버그 컨테이너의 <code>securityContext</code> 에 넣는 값</b>입니다 — <code>general</code> 은 <code>SYS_PTRACE</code>, <code>netadmin</code> 은 <code>NET_ADMIN</code>·<code>NET_RAW</code>, <code>sysadmin</code> 은 <code>privileged: true</code>. 증거의 <code>spec.ephemeralContainers[0].securityContext</code> 가 <code>NET_ADMIN</code>·<code>NET_RAW</code> 뿐이니 <code>/proc/1/environ</code> 은 권한으로 막힌 것이고, <code>targetContainerName</code>(<code>--target</code>)이 있어 PID 네임스페이스를 공유한 것까지가 정상입니다. 원본 컨테이너의 <code>securityContext</code> 는 <code>runAsNonRoot</code>·<code>drop: ALL</code> 그대로 — 프로파일이 그것을 바꾸지 않는다는 증거입니다. 따라서 파드 단위 조사는 <code>general</code>(<code>/proc</code>·strace) 또는 <code>sysadmin</code>(커널·디스크까지), 네트워크 조작은 <code>netadmin</code> 입니다. <code>READY 1/1 Running</code> 이므로 파드는 건강하고, 셸이 없어도 임시 컨테이너는 <b>자기 이미지</b>로 뜨기 때문에 <code>--copy-to</code> 는 command·이미지를 바꿔야 할 때(예: CrashLoop 파드를 <code>sleep</code> 으로 띄워 마운트·환경을 확인) 씁니다. 임시 컨테이너는 <b>추가만 되고 삭제·수정이 안 되며</b>, 프로브·리소스·포트를 가질 수 없습니다.",
+      whyCode: `kubectl debug -it -n app api-7d9f-6c2b --image=busybox:1.36 --target=api --profile=sysadmin -- sh
+kubectl debug -it -n app api-7d9f-6c2b --image=alpine:3.20 --target=api --profile=general -- cat /proc/1/root/etc/os-release
+kubectl debug -n app api-7d9f-6c2b --copy-to=api-dbg --image=alpine:3.20 -- sleep 1d
+kubectl -n app get pod api-7d9f-6c2b -o jsonpath='{range .spec.ephemeralContainers[*]}{.name}{" "}{.image}{" "}{.securityContext}{"\\n"}{end}'
+kubectl -n app delete pod api-7d9f-6c2b   # 임시 컨테이너는 이것 말고는 없앨 방법이 없다`
+    },
+    {
+      n: 2,
+      tag: "APF · FlowSchema 429",
+      q: "CI 러너가 `TooManyRequests` 로 계속 실패한다. 같은 시각 `kubectl get pods` 는 정상이고 모든 노드는 `Ready` 다. 아래 증거로 가장 정확한 원인과 조치는?",
+      code: `$ kubectl -n ci apply -f runner.yaml
+Error from server (TooManyRequests): Too many requests, please try again later.
+
+$ kubectl -n ci logs deploy/ci-runner --tail=2
+E1215 07:12:03 reflector.go:158] "Failed to watch" err="TooManyRequests: Too many requests, please try again later."
+W1215 07:12:03 request.go:1202] Waited for 1.02s due to client-side throttling, not priority and fairness, request: GET:https://10.0.0.1:6443/api/v1/namespaces/ci/pods?limit=500
+
+$ kubectl get flowschema -o custom-columns=NAME:.metadata.name,PL:.spec.priorityLevelConfiguration.name,PREC:.spec.matchingPrecedence
+NAME            PL               PREC
+exempt          exempt           1
+system          system           2
+ci-burst        workload-low     1100
+global-default  global-default   9900
+
+$ kubectl get prioritylevelconfiguration workload-low -o jsonpath='{.spec.type} shares={.spec.limited.nominalConcurrencyShares} {.spec.limited.limitResponse.type}'; echo
+Limited shares=10 Reject
+
+$ kubectl get --raw /debug/api_priority_and_fairness/dump_priority_levels | grep workload-low
+workload-low,  0,  true,  false,  0,  0,  1204,  1873,  0,  0
+
+$ kubectl -n ci get deploy ci-runner -o jsonpath='{.spec.template.spec.serviceAccountName}'; echo
+runner
+$ kubectl get flowschema ci-burst -o jsonpath='{.spec.rules[*].subjects[*].name}'; echo
+system:serviceaccount:ci:runner`,
+      opts: [
+        { t: "클라이언트 스로틀링이다 — 로그에 `Waited for … due to client-side throttling` 이 있으니 컨트롤러의 `--kube-api-qps`·`--kube-api-burst` 를 올리면 사라진다" },
+        { t: "apiserver 의 전역 상한(`--max-requests-inflight`·`--max-mutating-requests-inflight`)을 넘어 429 가 난 것이니 두 플래그를 크게 올리고 apiserver 를 재시작한다" },
+        { t: "`ci-burst` FlowSchema 가 CI 서비스어카운트를 `workload-low` 로 보내는데, 그 레벨은 `shares=10` + `limitResponse.type: Reject` 라 **좌석이 차면 큐에 넣지 않고 즉시 429**(reason `concurrency-limit`)로 거부한다 — `WaitingRequests 0`·`RejectedRequests 1873` 이 그 증거다. `kubectl get` 이 정상인 것은 관리자 요청이 `system`/`global-default` 로 매칭되기 때문이고, 조치는 요청량(감시 공유·LIST 재사용·QPS)을 줄이거나 그 레벨을 `Queue` 로 바꾸고 shares·`lendablePercent` 를 조정하는 것이다" },
+        { t: "etcd 가 느려져 429 가 나는 것이니 `etcdctl defrag` 를 돌리고 apiserver 를 재시작한다" }
+      ],
+      answer: 2,
+      why: "서버가 돌려준 <code>TooManyRequests</code> 는 <b>APF 가 그 요청을 거부한 결과</b>입니다. 흐름은 ① FlowSchema 가 요청을 분류하고(<code>matchingPrecedence</code> 작은 것부터, 첫 매칭에서 종료) ② 그 스키마가 지정한 PriorityLevelConfiguration 의 좌석 예산으로 처리하는데 ③ <code>limitResponse.type: Reject</code> 이면 예산 초과분을 <b>큐에 넣지 않고 즉시 429</b> 로 돌려보냅니다. 증거가 이를 그대로 말해 줍니다 — <code>workload-low</code> 는 <code>shares=10 Reject</code>, <code>dump_priority_levels</code> 에서 <code>ActiveQueues 0</code>·<code>WaitingRequests 0</code>·<code>ExecutingRequests 0</code> 인데 <code>Dispatched 1204</code>·<code>Rejected 1873</code>. 즉 줄을 서는 곳이 없고 그냥 거부됩니다(reason <code>concurrency-limit</code>). 관리자의 <code>kubectl get</code> 이 멀쩡한 이유는 그 요청이 <code>system</code> 레벨로 매칭되기 때문이고(사용자·그룹이 다르다), 클라이언트 스로틀 경고는 <b>클라이언트가 스스로 쉬는 것</b>이라 서버 429 의 원인이 아닙니다(1번 오답). 전역 <code>--max-requests-inflight</code> 는 APF 가 켜진 클러스터에서 이 경로가 아니고, 거부된 흐름의 이름이 남지 않습니다(2번). etcd 지연이면 거부가 <b>여러 레벨에 동시에</b> 번지고 쓰기 지연·타임아웃이 함께 보입니다 — 여기서는 <code>ci-burst</code> 한 흐름만 거부됐고 노드·읽기는 정상입니다(4번 오답). 감시만 하는 컨트롤러라면 <code>--watch</code> 재사용·LIST 주기 조정이 근본 해법입니다.",
+      whyCode: `kubectl get flowschema -o custom-columns=NAME:.metadata.name,PL:.spec.priorityLevelConfiguration.name,PREC:.spec.matchingPrecedence,DIST:.spec.distinguisherMethod.type
+kubectl get prioritylevelconfiguration -o custom-columns=NAME:.metadata.name,TYPE:.spec.type,SHARES:.spec.limited.nominalConcurrencyShares,LEND:.spec.limited.lendablePercent,LR:.spec.limited.limitResponse.type
+kubectl get --raw /debug/api_priority_and_fairness/dump_priority_levels
+kubectl get --raw /debug/api_priority_and_fairness/dump_requests
+kubectl get --raw /metrics | grep 'apiserver_flowcontrol_rejected_requests_total' | grep -v ' 0$'`
+    },
+    {
+      n: 3,
+      tag: "etcd fsync · 계층 구분",
+      q: "컨트롤 플레인 `cp1` 이 하루에도 몇 번 `NotReady` 로 떨어졌다 돌아온다. `kubectl apply` 는 몇 초씩 멈추는데 `kubectl get` 은 빠르다. 아래 증거로 가장 정확한 원인은?",
+      code: `$ kubectl -n kube-system logs etcd-cp1 --tail=2
+{"level":"warn","ts":"2026-12-15T06:41:12.771Z","caller":"etcdserver/raft.go:418","msg":"leader failed to send out heartbeat on time; took too long, leader is overloaded likely from slow disk","heartbeat":"100ms","took":"812.480788ms"}
+{"level":"warn","ts":"2026-12-15T06:41:13.410Z","caller":"etcdserver/apply.go:129","msg":"apply request took too long","took":"1.428s","expected-duration":"100ms"}
+
+$ kubectl -n kube-system exec etcd-cp1 -- sh -c 'curl -sk https://localhost:2379/metrics \\
+  --cert /etc/kubernetes/pki/etcd/server.crt --key /etc/kubernetes/pki/etcd/server.key \\
+  --cacert /etc/kubernetes/pki/etcd/ca.crt \\
+  | grep -E "^etcd_(disk_wal_fsync_duration_seconds_(sum|count)|server_leader_changes_seen_total)"'
+etcd_disk_wal_fsync_duration_seconds_sum 1.9138e+03
+etcd_disk_wal_fsync_duration_seconds_count 4381
+etcd_server_leader_changes_seen_total 41
+
+$ kubectl -n kube-system exec etcd-cp1 -- etcdctl endpoint status -w table
++------------------------+---------+---------+---------+-----------+------------+
+|        ENDPOINT        | VERSION | DB SIZE | IS LEADER | RAFT TERM | RAFT INDEX |
++------------------------+---------+---------+---------+-----------+------------+
+| https://10.0.1.11:2379 | 3.5.16  |  118 MB | true      |         9 |     184203 |
++------------------------+---------+---------+---------+-----------+------------+
+
+$ iostat -x 1 2 | tail -2
+Device   r/s    w/s    await   %util
+sda     41.2  812.4   38.4    98.7
+
+$ findmnt -no SOURCE /var/lib/etcd; findmnt -no SOURCE /var/lib/containerd
+/dev/sda1
+/dev/sda1
+
+$ kubectl get node cp1 -o jsonpath='{.status.conditions[?(@.type=="Ready")].reason}'; echo
+NodeStatusUnknown
+$ kubectl get events -A --field-selector reason=Unhealthy --sort-by=.lastTimestamp | tail -1
+kube-system  2m  Warning  Unhealthy  pod/kube-apiserver-cp1  Liveness probe failed: HTTP probe failed with statuscode: 500`,
+      opts: [
+        { t: "`/var/lib/containerd` 에 이미지가 쌓여 imagefs 압박이 온 것이다 — `df` 로 확인하고 `crictl rmi --prune` 으로 이미지를 지운 뒤 kubelet 을 재시작한다" },
+        { t: "etcd DB 가 quota 에 가까워 NOSPACE 알람이 난 것이다 — `etcdctl defrag` 와 `compact` 를 돌리면 지연이 사라진다" },
+        { t: "apiserver 와 etcd 사이 네트워크 지연이다 — `etcd_network_peer_round_trip_time_seconds` 를 보고 방화벽·MTU 를 조정한다" },
+        { t: "`etcd_disk_wal_fsync_duration_seconds` 의 평균이 약 0.44초(sum/count ≈ 1914/4381)로 **디스크 fsync 가 하트비트 100ms 를 넘겼다** — WAL fsync 지연으로 하트비트를 놓쳐 리더가 41번 바뀌었고, 쓰기가 타임아웃되어 apiserver `livez` 가 500 → 컨테이너 137 종료 → kubelet lease 갱신 실패로 노드가 `NotReady` 가 된다. `kubectl get` 이 빠른 것은 watch cache 로 읽기 때문이다. 원인은 etcd 가 쓰는 디스크의 I/O 포화(`%util 98.7`·`await 38ms`)이고 `/var/lib/containerd` 가 **같은 `/dev/sda1`** 을 써서 이미지 풀·로그 flush 가 fsync 를 밀어낸다 — etcd 디스크를 분리해야 한다" }
+      ],
+      answer: 3,
+      why: "증거가 <b>디스크 계층</b>을 가리킵니다. etcd 는 모든 쓰기를 WAL 에 fsync 하고 과반의 응답을 기다리므로, fsync 가 느려지면 가장 먼저 <b>100ms 하트비트</b>를 놓칩니다(<code>leader failed to send out heartbeat on time … leader is overloaded likely from slow disk</code>). 이어 election timeout(1000ms)을 넘기면 리더가 바뀌고(<code>etcd_server_leader_changes_seen_total 41</code>), <code>apply request took too long</code> 처럼 요청이 타임아웃됩니다. 그 결과 apiserver 의 <code>livez</code> 가 실패해 <b>exit 137</b> 로 재시작되고, kubelet 의 <code>NodeLease</code> 갱신도 실패해 노드가 <code>NodeStatusUnknown</code>·<code>NotReady</code> 가 됩니다. <code>kubectl get</code> 이 빠른 것은 apiserver 가 watch cache 로 응답하기 때문 — <b>읽기는 살아 있고 쓰기만 죽는</b> 이 비대칭이 etcd 지연의 서명입니다. 다른 후보는 증거로 배제됩니다: DB 크기가 118MB 로 quota(기본 2GiB)와 무관하고(2번 오답), <code>df</code> 가 아니라 <code>findmnt</code> 로 확인한 것은 <b>같은 디스크를 공유</b>한다는 사실(이미지 62% 수준, DiskPressure 없음, imagefs 임계 85%/15% 미달)이지 imagefs 고갈이 아닙니다(1번 오답). 네트워크 RTT 지표는 어디에도 없고 <code>%util 98.7</code>·<code>await 38ms</code> 가 로컬 디스크 포화를 직접 보여 줍니다(3번 오답). <code>defrag</code> 는 단편화·크기 문제의 해법이고, <b>지연</b>에는 etcd 디스크 분리(SSD, 전용 볼륨)와 I/O 경합 제거가 답입니다.",
+      whyCode: `kubectl -n kube-system exec etcd-cp1 -- etcdctl endpoint status --cluster -w table
+kubectl -n kube-system exec etcd-cp1 -- sh -c 'curl -sk https://localhost:2379/metrics --cert /etc/kubernetes/pki/etcd/server.crt --key /etc/kubernetes/pki/etcd/server.key --cacert /etc/kubernetes/pki/etcd/ca.crt | grep -E "^etcd_(disk_|server_leader_changes_seen_total)"'
+iostat -x 1 5
+findmnt -no SOURCE /var/lib/etcd; findmnt -no SOURCE /var/lib/containerd
+kubectl -n kube-system get pod -l component=kube-apiserver -o custom-columns=NAME:.metadata.name,RESTARTS:.status.containerStatuses[0].restartCount`
+    },
+    {
+      n: 4,
+      tag: "종료 경로 · preStop · 137",
+      q: "롤링 업데이트마다 파드 종료가 35초씩 걸리고 클라이언트가 502 를 본다. 종료된 컨테이너의 `Exit Code 137` 을 보고 메모리 문제로 판단해도 되는지, 아래 증거로 가장 정확한 설명과 조치는?",
+      code: `$ kubectl -n app get pod api-6b7c9d-2kx7 -o jsonpath='{.metadata.deletionGracePeriodSeconds} {.spec.terminationGracePeriodSeconds} {.spec.containers[0].lifecycle.preStop}'; echo
+30 30 {"exec":{"command":["sh","-c","sleep 20; /bin/app drain"]}}
+
+$ kubectl -n app describe pod api-6b7c9d-2kx7 | sed -n '/Last State/,+4p'
+    Last State:     Terminated
+      Reason:       Error
+      Exit Code:    137
+      Started:      Mon, 15 Dec 2026 06:02:11 +0900
+      Finished:     Mon, 15 Dec 2026 07:04:38 +0900
+
+$ kubectl -n app events --for pod/api-6b7c9d-2kx7
+LAST SEEN   TYPE      REASON    OBJECT                    MESSAGE
+1h          Normal    Scheduled pod/api-6b7c9d-2kx7       Successfully assigned app/api-6b7c9d-2kx7 to w2
+1h          Normal    Pulled    pod/api-6b7c9d-2kx7       Container image "reg/app:1.4" already present on machine
+1h          Normal    Created   pod/api-6b7c9d-2kx7       Created container api
+1h          Normal    Started   pod/api-6b7c9d-2kx7       Started container api
+2m          Normal    Killing   pod/api-6b7c9d-2kx7       Stopping container api
+
+$ kubectl -n app get events --field-selector reason=Evicted --sort-by=.lastTimestamp | tail -2
+No resources found in app namespace.`,
+      opts: [
+        { t: "`137` 은 `128+9`(SIGKILL)이고 클러스터가 SIGKILL 을 보내는 경우는 메모리 한계뿐이다 — `resources.limits.memory` 를 올리고 `OOMKilled` 가 사라지는지 본다" },
+        { t: "`137` 은 SIGKILL(128+9)이지만 `Reason: Error`·`OOMKilled` 아님·`Evicted` 이벤트 없음이라 메모리도 축출도 아니다 — `preStop` 이 `sleep 20` + `drain` 을 하는데 **grace 카운트다운은 preStop 전에 이미 시작**하므로 30초 중 20초 남짓을 preStop 이 쓰고, 앱이 연결을 배출하기 전에 SIGKILL 된다. `terminationGracePeriodSeconds` 를 preStop + 종료 시간보다 크게(예: 45~60) 잡고, `preStop` 은 짧은 배출 신호만 남긴다. 502 는 `Killing` 과 동시에 EndpointSlice·kube-proxy 갱신이 끝나기 전에 죽는 시간차에서 나므로 `ready:false` 반영 시간도 함께 본다" },
+        { t: "노드 압박 축출로 죽은 것이다 — `Evicted` 이벤트와 `kubelet` 의 `evictionHard` 임계값을 확인한다" },
+        { t: "`--grace-period=0 --force` 로 지운 탓이니 그 옵션 없이 지우면 정상 종료된다" }
+      ],
+      answer: 1,
+      why: "<code>137 = 128 + 9</code> 는 <b>SIGKILL</b> 이지만, SIGKILL 을 보내는 주체가 둘입니다 — 커널 OOM(그때는 <code>Reason: OOMKilled</code>)과 <b>grace 만료 후 kubelet</b>(<code>Reason: Error</code>). 여기서는 <code>Reason: Error</code>, <code>Evicted</code> 이벤트 없음, <code>deletionGracePeriodSeconds 30</code>(=정상 graceful 삭제)이라 메모리·축출·강제 삭제가 아닙니다. 진짜 원인은 순서입니다: <code>deletionTimestamp</code> 가 찍히는 순간 <b>30초 타이머가 시작</b>되고, kubelet 이 그 <b>안에서</b> <code>preStop</code> 을 실행합니다. <code>preStop</code> 이 <code>sleep 20; /bin/app drain</code> 이므로 앱의 종료 처리에 10초도 안 남고, <code>terminationGracePeriodSeconds</code> 가 끝나면 남은 프로세스에 SIGKILL → <code>137</code>. <code>preStop</code> 이 grace 를 넘기면 kubelet 이 주는 것은 <b>2초짜리 일회 연장</b>뿐입니다. 조치는 ① grace 를 <b>preStop + 실제 종료 시간 + 여유</b>로 올리고 ② <code>preStop</code> 은 배출 시작만 알리며 ③ 동시에 <code>Killing</code> 시점의 EndpointSlice(<code>ready:false</code>, <code>serving</code> 조건)와 kube-proxy 반영 지연을 확인하는 것입니다 — 502 는 종료 시작 직후 몇 초 동안 트래픽이 계속 닿아서 나옵니다. 이벤트는 <code>--for</code> 로 보면 <b>오래된 것부터</b> 정렬되어(<code>series.lastObservedTime</code> → <code>lastTimestamp</code> → <code>eventTime</code>) 맨 아래 <code>Killing</code> 이 마지막 사건이고, <code>kubectl get events</code> 는 정렬이 없으니 <code>--sort-by</code> 가 필요합니다. 이벤트는 1시간 뒤 사라지므로 다음 업데이트 전에 <code>--watch</code> 로 받아 두는 편이 좋습니다.",
+      whyCode: `kubectl -n app get pod api-6b7c9d-2kx7 -o jsonpath='{.metadata.deletionGracePeriodSeconds} {.spec.terminationGracePeriodSeconds}{"\\n"}'
+kubectl -n app events --for pod/api-6b7c9d-2kx7 --types=Warning --watch
+kubectl -n app get endpointslice -l kubernetes.io/service-name=api -o custom-columns=EP:.endpoints[*].addresses,READY:.endpoints[*].conditions.ready,SERVING:.endpoints[*].conditions.serving
+kubectl -n app logs api-6b7c9d-2kx7 --previous --tail=20 | grep -iE 'signal|drain|shutdown|term'
+kubectl -n app get pod api-6b7c9d-2kx7 -o jsonpath='{.status.containerStatuses[0].state.terminated.reason}'`
+    },
+    {
+      n: 5,
+      tag: "podFailurePolicy · HPA · conntrack",
+      q: "Job·HPA·노드 네트워크 진단에 대한 설명 중 **틀린 것**은?",
+      code: `$ kubectl -n batch get pod
+NAME          READY   STATUS                 RESTARTS   AGE
+import-29xk7  0/1     Init:Error             0          4m
+import-7p2mq  0/1     Init:CrashLoopBackOff  3          9m
+
+$ kubectl -n batch get job import -o jsonpath='{.spec.backoffLimit} {.spec.podFailurePolicy.rules[*].action} {.status.conditions[*].reason}'; echo
+3 FailJob Ignore BackoffLimitExceeded
+
+$ kubectl -n shop get hpa
+NAME   REFERENCE       TARGETS        MINPODS   MAXPODS   REPLICAS   AGE
+api    Deployment/api  <unknown>/70%  2         10        4          22m
+$ kubectl -n shop describe hpa api | sed -n '/Events:/,+2p'
+Events:
+  Warning  FailedGetResourceMetric  failed to get cpu utilization: missing request for cpu
+
+$ dmesg -T | grep -i conntrack | tail -1
+[Mon Dec 15 07:31:02 2026] nf_conntrack: nf_conntrack: table full, dropping packet
+$ cat /proc/sys/net/netfilter/nf_conntrack_count /proc/sys/net/netfilter/nf_conntrack_max
+262144
+262144`,
+      opts: [
+        { t: "`podFailurePolicy` 에서 `Ignore` 로 지정한 실패는 **여전히 `backoffLimit` 에 포함**되고 Job 실패로도 세어지므로, `Ignore` 를 넣어도 Job 은 결국 `BackoffLimitExceeded` 로 실패한다 — 실무에서는 `Ignore` 대신 `Count` 를 쓴다" },
+        { t: "`Init:Error`·`Init:CrashLoopBackOff` 는 초기화 컨테이너에서 실패했다는 뜻이고, `kubectl logs <pod> -c <init>`(재시작된 것은 `--previous`)·`describe` 의 `Init Containers` 절로 본다 — `restartPolicy: Never` 인 Job 은 같은 파드를 다시 띄우지 않고 새 파드를 만들어 `backoffLimit` 안에서 재시도한다" },
+        { t: "`kubectl get hpa` 의 `<unknown>` 은 HPA 가 지표를 **못 받았다**는 뜻이다 — resource metrics APIService(`v1beta1.metrics.k8s.io`)가 `Available=False` 이거나, 대상 파드에 `resources.requests.cpu` 가 없거나(`missing request for cpu`), `ready` 파드가 하나도 없을 때 나온다" },
+        { t: "`nf_conntrack` 테이블 포화는 `nf_conntrack_count == nf_conntrack_max`·dmesg `table full, dropping packet` 으로 확인되고, **ClusterIP 로는 간헐 타임아웃인데 파드 IP 직접 통신은 정상**으로 보이는 증상이 전형적이다 — IPVS 모드도 conntrack 을 쓰므로 모드 전환만으로는 해결되지 않는다" }
+      ],
+      answer: 0,
+      why: "1번이 틀렸습니다. <code>podFailurePolicy</code> 의 <code>Ignore</code> 는 그 파드의 실패를 <b><code>backoffLimit</code> 에 세지 않고</b>, Job 을 실패로도 만들지 않습니다(없던 일로 친다). <code>Count</code> 가 기본 동작처럼 <b>센다</b>는 뜻이고, <code>FailJob</code> 은 즉시 실패, <code>FailIndex</code> 는 Indexed Job 의 그 인덱스만 실패입니다. 다만 <b>규칙에 매칭된 실패에만</b> 액션이 적용되므로, 증거처럼 규칙(<code>FailJob</code>·<code>Ignore</code>) 밖의 실패가 3번 쌓이면 <code>BackoffLimitExceeded</code> 가 됩니다 — Job 이 <code>FailureTarget</code> → <code>Failed</code> 로 갈 때의 <code>reason</code> 이 <code>PodFailurePolicy</code> 인지 <code>BackoffLimitExceeded</code> 인지가 어느 규칙이 걸렸는지를 알려 줍니다. 2번은 맞습니다: 초기화 컨테이너 로그는 본 컨테이너 로그와 분리되어 있고(<code>-c</code>·<code>--previous</code>), <code>restartPolicy: OnFailure</code> 면 같은 파드에서 kubelet 이 재시작해 <code>Init:CrashLoopBackOff</code> 로 보이며, <code>Never</code> 면 새 파드가 만들어집니다. 3번도 맞습니다: HPA 는 resource metrics API 의 <code>requests</code> 기반 사용률을 읽으므로 지표가 없으면 <code>&lt;unknown&gt;</code> 이고, <code>missing request for cpu</code> 는 가장 흔한 원인입니다(ready 파드가 없어도 동일). 4번도 맞습니다: iptables 모드 kube-proxy 는 Service VIP→Pod DNAT 에 conntrack 을 쓰고 IPVS 도 conntrack 을 쓰므로, 테이블이 차면 <b>NAT 되는 연결만</b> 실패해 ClusterIP 는 간헐 타임아웃이고 파드 IP 직접 통신은 정상으로 보입니다.",
+      whyCode: `kubectl -n batch logs import-29xk7 -c fetch --previous
+kubectl -n batch describe pod import-29xk7 | sed -n '/Init Containers/,+12p'
+kubectl -n batch get job import -o jsonpath='{.status.conditions[*].type}{" "}{.status.conditions[*].reason}{" "}{.status.failed}{"\\n"}'
+kubectl get apiservice v1beta1.metrics.k8s.io -o jsonpath='{.status.conditions[0].status} {.status.conditions[0].reason}{"\\n"}'
+kubectl -n shop get deploy api -o jsonpath='{.spec.template.spec.containers[0].resources}{"\\n"}'
+conntrack -S 2>/dev/null | head -3; sysctl net.netfilter.nf_conntrack_count net.netfilter.nf_conntrack_max`
+    }
+  ];
+
+  var LETTER = ["A", "B", "C", "D", "E"];
+  var queue = [];
+  var idx = 0;
+  var picks = {};
+
+  var el = {
+    quizCard: document.getElementById("quizCard"),
+    qCount: document.getElementById("qCount"),
+    qTag: document.getElementById("qTag"),
+    bar: document.getElementById("bar"),
+    qText: document.getElementById("qText"),
+    qCodeWrap: document.getElementById("qCodeWrap"),
+    opts: document.getElementById("opts"),
+    explainWrap: document.getElementById("explainWrap"),
+    footWrap: document.getElementById("footWrap"),
+    nextBtn: document.getElementById("nextBtn"),
+    result: document.getElementById("result"),
+    ring: document.getElementById("ring"),
+    scoreNum: document.getElementById("scoreNum"),
+    scoreOf: document.getElementById("scoreOf"),
+    resTitle: document.getElementById("resTitle"),
+    resSub: document.getElementById("resSub"),
+    tRight: document.getElementById("tRight"),
+    tWrong: document.getElementById("tWrong"),
+    tScore: document.getElementById("tScore"),
+    revList: document.getElementById("revList"),
+    retryWrong: document.getElementById("retryWrong"),
+    retryAll: document.getElementById("retryAll"),
+    toggleAll: document.getElementById("toggleAll")
+  };
+
+  var allShown = false;
+
+  function esc(s) {
+    return String(s).replace(/[&<>"']/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+    });
+  }
+
+  function md(s) {
+    var out = esc(s);
+    out = out.replace(/&lt;b&gt;/g, "<b>").replace(/&lt;\/b&gt;/g, "</b>");
+    out = out.replace(/&lt;code&gt;/g, "<code>").replace(/&lt;\/code&gt;/g, "</code>");
+    out = out.replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>");
+    return out.replace(/`([^`]+)`/g, function (m, code) {
+      return "<code>" + code + "</code>";
+    });
+  }
+
+  function byId(n) {
+    for (var i = 0; i < QS.length; i++) { if (QS[i].n === n) { return QS[i]; } }
+    return null;
+  }
+
+  function start(ids) {
+    queue = ids.slice();
+    idx = 0;
+    picks = {};
+    allShown = false;
+    if (el.toggleAll) { el.toggleAll.textContent = "전체 해설 보기"; }
+    el.result.hidden = true;
+    el.quizCard.hidden = false;
+    render();
+    el.quizCard.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
+  function render() {
+    var q = byId(queue[idx]);
+    var picked = picks[q.n];
+    var answered = typeof picked === "number";
+
+    el.qCount.textContent = (idx + 1) + " / " + queue.length;
+    el.qTag.textContent = q.tag + " · Q" + q.n;
+    el.bar.style.width = (((idx + 1) / queue.length) * 100) + "%";
+    el.qText.innerHTML = md(q.q);
+    el.qCodeWrap.innerHTML = q.code ? "<pre><code>" + esc(q.code) + "</code></pre>" : "";
+
+    var html = "";
+    for (var i = 0; i < q.opts.length; i++) {
+      html += "<button class=\"opt\" type=\"button\" data-i=\"" + i + "\">" +
+        "<span class=\"k\">" + LETTER[i] + "</span>" +
+        "<span class=\"txt\">" + md(q.opts[i].t) + "</span>" +
+        "<span class=\"mk\"></span></button>";
+    }
+    el.opts.innerHTML = html;
+    el.opts.className = "opts";
+
+    if (answered) {
+      paint(q, picked);
+    } else {
+      el.explainWrap.innerHTML = "";
+      el.footWrap.hidden = true;
+    }
+  }
+
+  function paint(q, picked) {
+    var nodes = el.opts.querySelectorAll(".opt");
+    for (var i = 0; i < nodes.length; i++) {
+      var b = nodes[i];
+      b.classList.remove("correct", "wrong", "dim");
+      var mk = b.querySelector(".mk");
+      if (i === q.answer) {
+        b.classList.add("correct");
+        if (mk) { mk.textContent = "✓"; }
+      } else if (i === picked) {
+        b.classList.add("wrong");
+        if (mk) { mk.textContent = "✕"; }
+      } else {
+        b.classList.add("dim");
+      }
+    }
+    el.opts.classList.add("locked");
+
+    var ok = picked === q.answer;
+    var ex = "<div class=\"explain\">" +
+      "<div class=\"verdict " + (ok ? "ok" : "no") + "\">" +
+      (ok ? "✓ 정답입니다" : "✕ 오답 — 정답은 " + LETTER[q.answer]) +
+      "</div>" +
+      "<p>" + md(q.why) + "</p>";
+    if (q.whyCode) {
+      ex += "<div class=\"lbl\">명령 흐름</div><pre><code>" + esc(q.whyCode) + "</code></pre>";
+    }
+    ex += "</div>";
+    el.explainWrap.innerHTML = ex;
+
+    el.footWrap.hidden = false;
+    el.nextBtn.textContent = (idx + 1 < queue.length) ? "다음 문제 →" : "결과 보기 →";
+  }
+
+  el.opts.addEventListener("click", function (ev) {
+    var btn = ev.target.closest(".opt");
+    if (!btn) { return; }
+    var q = byId(queue[idx]);
+    if (typeof picks[q.n] === "number") { return; }
+    var i = parseInt(btn.getAttribute("data-i"), 10);
+    picks[q.n] = i;
+    paint(q, i);
+    setTimeout(function () {
+      if (el.footWrap.hidden) { return; }
+      el.footWrap.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    }, 90);
+  });
+
+  el.nextBtn.addEventListener("click", function () {
+    if (idx + 1 < queue.length) {
+      idx += 1;
+      render();
+      el.quizCard.scrollIntoView({ behavior: "smooth", block: "start" });
+    } else {
+      showResult();
+    }
+  });
+
+  function showResult() {
+    var total = queue.length;
+    var right = 0;
+    for (var i = 0; i < queue.length; i++) {
+      var q = byId(queue[i]);
+      if (picks[q.n] === q.answer) { right += 1; }
+    }
+    var wrong = total - right;
+    var score = Math.round((right / total) * 100);
+
+    el.quizCard.hidden = true;
+    el.result.hidden = false;
+
+    el.scoreNum.textContent = score;
+    el.scoreOf.textContent = right + " / " + total;
+    var deg = (score / 100) * 360;
+    var color = score >= 80 ? "#39d3a2" : (score >= 60 ? "#ffc457" : "#ff6b6b");
+    el.scoreNum.style.color = color;
+    el.ring.style.background = "conic-gradient(" + color + " 0deg, " + color + " " + deg + "deg, #1c2735 " + deg + "deg)";
+
+    el.tRight.textContent = String(right);
+    el.tWrong.textContent = String(wrong);
+    el.tScore.textContent = score + "점";
+
+    if (score === 100) {
+      el.resTitle.textContent = "만점입니다 🎯";
+      el.resSub.textContent = "프로파일이 바꾸는 건 디버그 컨테이너의 securityContext 하나, 429 는 FlowSchema·PriorityLevel 이 이름을 말해 주고, fsync 가 느리면 하트비트가 먼저 죽고, grace 는 preStop 전에 이미 줄고 있고, Ignore 는 backoffLimit 에 안 세고, unknown 은 지표가 없다는 뜻 — 이 여섯 줄이면 충분합니다.";
+    } else if (score >= 80) {
+      el.resTitle.textContent = "합격선 통과 (" + score + "점)";
+      el.resSub.textContent = "CKA 합격선 66%를 넘었습니다. 틀린 " + wrong + "문항의 판단 기준 한 줄(어느 계층이 끊겼나 — 권한·APF·디스크·종료 순서·지표 유무)만 다시 확인하면 충분합니다.";
+    } else if (score >= 60) {
+      el.resTitle.textContent = "조금만 더 (" + score + "점)";
+      el.resSub.textContent = "합격선 근처입니다. 오답 " + wrong + "문항이 ‘debug 프로파일(1)’ · ‘APF 429(2)’ · ‘etcd fsync(3)’ · ‘종료 경로(4)’ · ‘Init·HPA·conntrack(5)’ 중 어디서 갈렸는지 찾고 오답만 다시 풀어 보세요.";
+    } else {
+      el.resTitle.textContent = "다시 한 번 (" + score + "점)";
+      el.resSub.textContent = "이론 2(APF 의 429)와 3(etcd fsync)을 먼저 펼쳐 보세요. ‘증상이 어느 계층에서 왔는가’로 보면 답이 좁혀집니다.";
+    }
+
+    var html = "";
+    for (var j = 0; j < queue.length; j++) {
+      var qq = byId(queue[j]);
+      var p = picks[qq.n];
+      var good = p === qq.answer;
+      html += "<div class=\"rev " + (good ? "ok" : "no") + "\">" +
+        "<div class=\"rev-top\">" +
+        "<span class=\"rev-no\">Q" + qq.n + "</span>" +
+        "<span class=\"" + (good ? "mark-ok" : "mark-no") + "\">" + (good ? "정답" : "오답") + "</span>" +
+        "</div>" +
+        "<p class=\"rev-q\">" + md(qq.q) + "</p>" +
+        "<p class=\"rev-ans\">내 답 <b>" + (typeof p === "number" ? LETTER[p] : "-") + "</b> · 정답 <b>" + LETTER[qq.answer] + "</b></p>" +
+        "<div class=\"rev-why\"" + (good ? " hidden" : "") + "><span class=\"lbl\">" + (good ? "해설" : "오답 풀이") + "</span>" + md(qq.why) + "</div>" +
+        "</div>";
+    }
+    el.revList.innerHTML = html;
+
+    el.retryWrong.style.display = wrong > 0 ? "" : "none";
+    el.retryWrong.textContent = "오답만 다시 풀기 (" + wrong + "문항)";
+    el.toggleAll.textContent = "전체 해설 보기";
+    el.toggleAll.style.display = "";
+    allShown = false;
+
+    el.result.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
+  el.toggleAll.addEventListener("click", function () {
+    allShown = !allShown;
+    var boxes = el.revList.querySelectorAll(".rev-why");
+    for (var i = 0; i < boxes.length; i++) {
+      boxes[i].hidden = !allShown;
+    }
+    el.toggleAll.textContent = allShown ? "전체 해설 접기" : "전체 해설 보기";
+  });
+
+  el.retryWrong.addEventListener("click", function () {
+    var ids = [];
+    for (var i = 0; i < queue.length; i++) {
+      var q = byId(queue[i]);
+      if (picks[q.n] !== q.answer) { ids.push(q.n); }
+    }
+    if (!ids.length) { return; }
+    start(ids);
+  });
+
+  el.retryAll.addEventListener("click", function () {
+    var ids = [];
+    for (var i = 0; i < QS.length; i++) { ids.push(QS[i].n); }
+    start(ids);
+  });
+
+  // 시작
+  var all = [];
+  for (var i = 0; i < QS.length; i++) { all.push(QS[i].n); }
+  start(all);
+})();
+</script>
+</body>
+</html>
