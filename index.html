@@ -153,37 +153,46 @@
         <p>매일 아침 10분 · 5문항</p>
       </div>
     </div>
-    <div class="streak">Day 27</div>
+    <div class="streak">Day 28</div>
   </header>
 
   <!-- 오늘의 퀴즈 -->
   <section class="today">
-    <div class="kicker"><span class="dot"></span>오늘의 퀴즈 · 2026-12-15 (화)</div>
-    <h2>Troubleshooting 심화<br>kubectl debug · APF 429 · etcd fsync · containerd imagefs · 종료 경로 137 · Init/podFailurePolicy · HPA unknown · conntrack</h2>
-    <p class="sub">CKA 출제 비중 30% — <b>이미 나온 증거 중 무엇을 읽고 무엇을 버릴지</b>를 다룹니다. distroless 파드는 <code>--profile=netadmin</code> 으로 들어가면 <code>/proc/1/environ</code> 이 <code>Permission denied</code> 이고(<code>SYS_PTRACE</code> 가 없어서), <code>TooManyRequests</code> 429 는 <b>어느 FlowSchema 가 어느 PriorityLevel 로 보냈는지</b>가 <code>dump_priority_levels</code>·<code>apiserver_flowcontrol_rejected_requests_total</code> 에 남습니다. <code>etcd_disk_wal_fsync_duration_seconds</code> 가 100ms 하트비트를 넘기면 <b>리더 선출 → apiserver livez 500 → exit 137 → 노드 NotReady</b> 로 이어지고, <code>/var/lib/containerd</code>(imagefs)와 <code>/var/lib/kubelet</code>(nodefs)를 가르지 않으면 <code>crictl rmi --prune</code> 이 헛일이 됩니다. 마지막으로 <code>preStop</code> 이 grace 카운트다운 <b>안에서</b> 도는 종료 순서(137 vs 143), <code>kubectl events --for</code> 의 시간순 판독, <code>Init:Error</code>·<code>podFailurePolicy</code> 액션, HPA <code>&lt;unknown&gt;</code>, <code>nf_conntrack</code> 포화까지 5문항으로 정리했습니다.</p>
+    <div class="kicker"><span class="dot"></span>오늘의 퀴즈 · 2026-12-16 (수)</div>
+    <h2>Services &amp; Networking 심화<br>kube-proxy nftables · Gateway API v1.2 · Ingress 413/504 · trafficDistribution · AdminNetworkPolicy · dual-stack·MTU</h2>
+    <p class="sub">CKA 출제 비중 20% — <b>구현이 바뀐 계층</b>을 다룹니다. 노드에서 <code>iptables-save -t nat | grep KUBE</code> 가 0건인 것은 <b>nftables 모드의 정상</b>이고(자체 <code>table ip kube-proxy</code> 의 set·map), Gateway API 의 <code>ResolvedRefs=False</code> 는 <b>ReferenceGrant</b> 부재이며 cross-ns backend 가 라우팅에서 빠져 <b>503</b> 처럼 보입니다. Ingress 의 <b>413·504</b> 는 컨트롤러 기본값(<code>proxy-body-size</code> 1m · <code>proxy-read-timeout</code> 60s)이고 annotation 은 <b>Ingress 에만</b> 읽힙니다. <code>trafficDistribution: PreferClose</code> 는 zone 라벨이 없으면 효과가 0 인 <b>힌트</b>, <code>internalTrafficPolicy: Local</code> 은 폴백 없는 <b>강제</b>입니다. 마지막으로 <code>AdminNetworkPolicy</code> 의 <code>Deny</code> 는 테넌트 <code>NetworkPolicy</code> 로 못 덮고, dual-stack·MTU·conntrack stale 판독까지 5문항입니다.</p>
     <div class="chips">
       <span class="chip">5문항</span>
       <span class="chip">약 15분</span>
       <span class="chip">이론 7카드</span>
       <span class="chip">오답만 다시 풀기 · 전체 해설</span>
     </div>
-    <a class="go" href="./2026-12-15.html">Day 27 퀴즈 시작 <span class="arrow">→</span></a>
+    <a class="go" href="./2026-12-16.html">Day 28 퀴즈 시작 <span class="arrow">→</span></a>
   </section>
 
   <!-- 회차 목록 -->
   <section class="sec">
     <div class="sec-head">
       <h3>회차별 학습</h3>
-      <span>27 / 30 회차 공개</span>
+      <span>28 / 30 회차 공개</span>
     </div>
     <div class="list">
-      <a class="row active" href="./2026-12-15.html">
+      <a class="row active" href="./2026-12-16.html">
+        <div class="day">28</div>
+        <div class="body">
+          <p class="title">Services &amp; Networking 심화 — kube-proxy nftables 모드(자체 테이블·set/map·KUBE-* 부재) · Gateway API v1.2(GRPCRoute·BackendTLSPolicy·HTTPRoute 필터·ReferenceGrant) · Ingress nginx 413/504 annotation 위치 · Service trafficDistribution PreferClose vs internalTrafficPolicy Local · Headless/publishNotReadyAddresses · AdminNetworkPolicy/Baseline(precedence·Allow/Deny/Pass) · CoreDNS template·NodeLocal force_tcp · dual-stack·MTU·conntrack stale</p>
+          <div class="date">2026-12-16 · 5문항 · 20% 영역</div>
+        </div>
+        <span class="tag">오늘</span>
+      </a>
+
+      <a class="row done" href="./2026-12-15.html">
         <div class="day">27</div>
         <div class="body">
           <p class="title">Troubleshooting 심화 — kubectl debug(--profile general/netadmin/sysadmin·--copy-to) · APF FlowSchema/PriorityLevel·429(concurrency-limit) · etcd wal_fsync 지연·리더 선출·quota · containerd/crictl·imagefs·image GC · 종료 경로 preStop·terminationGracePeriodSeconds·137 · kubectl events --for 판독 · Init:Error·podFailurePolicy · HPA unknown · nf_conntrack 포화</p>
           <div class="date">2026-12-15 · 5문항 · 30% 영역</div>
         </div>
-        <span class="tag">오늘</span>
+        <span class="tag">지난 회차</span>
       </a>
 
       <a class="row done" href="./2026-12-14.html">
@@ -421,10 +430,10 @@
       </a>
 
       <div class="row locked">
-        <div class="day">28</div>
+        <div class="day">29</div>
         <div class="body">
-          <p class="title">다음 회차 — Services &amp; Networking 심화 (20%)</p>
-          <div class="date">2026-12-16 · 준비 중</div>
+          <p class="title">다음 회차 — Workloads &amp; Scheduling 심화 (15%)</p>
+          <div class="date">2026-12-17 · 준비 중</div>
         </div>
         <span class="tag">예정</span>
       </div>

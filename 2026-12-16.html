@@ -1,0 +1,1136 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b0f14">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='88'%3E%E2%98%B8%EF%B8%8F%3C/text%3E%3C/svg%3E">
+<title>Day 28 · Services & Networking 심화 — kube-proxy nftables 모드 · Gateway API v1.2(GRPCRoute·BackendTLSPolicy·ReferenceGrant) · Ingress nginx 413/504 · trafficDistribution PreferClose/internalTrafficPolicy · AdminNetworkPolicy · dual-stack·MTU·conntrack stale</title>
+<style>
+  :root{
+    --bg:#0b0f14; --bg-soft:#111823; --card:#151d29; --card-2:#1b2532;
+    --line:#243040; --line-soft:#1d2735;
+    --text:#e8eef7; --muted:#8fa1b8;
+    --accent:#4f9dff; --accent-2:#39d3a2; --accent-ink:#06121f;
+    --red:#ff6b6b; --red-soft:rgba(255,107,107,.12);
+    --green:#39d3a2; --green-soft:rgba(57,211,162,.12);
+    --amber:#ffc457;
+    --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html{-webkit-text-size-adjust:100%;scroll-behavior:smooth}
+  [hidden]{display:none !important}
+  body{
+    margin:0;
+    background:radial-gradient(1000px 460px at 50% -200px, rgba(79,157,255,.18), transparent 60%), var(--bg);
+    color:var(--text);
+    font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Pretendard","Malgun Gothic",system-ui,sans-serif;
+    font-size:16px;line-height:1.65;letter-spacing:-.01em;
+    padding:0 16px calc(48px + env(safe-area-inset-bottom));
+  }
+  a{color:var(--accent);text-decoration:none}
+  .wrap{max-width:640px;margin:0 auto}
+
+  /* 상단바 */
+  .topbar{
+    position:sticky;top:0;z-index:20;
+    display:flex;align-items:center;justify-content:space-between;gap:10px;
+    margin:0 -16px 4px;padding:12px 16px;
+    background:rgba(11,15,20,.78);
+    -webkit-backdrop-filter:saturate(180%) blur(14px);backdrop-filter:saturate(180%) blur(14px);
+    border-bottom:1px solid rgba(36,48,64,.6);
+  }
+  .back{font-size:14.5px;font-weight:600;color:#c3d2e6;min-height:44px;display:flex;align-items:center;gap:4px;padding-right:8px}
+  .badge{
+    font-size:12px;font-weight:700;letter-spacing:.03em;
+    padding:6px 11px;border-radius:999px;
+    background:rgba(79,157,255,.13);color:#8ec2ff;border:1px solid rgba(79,157,255,.3);
+  }
+
+  /* 히어로 */
+  .hero{padding:20px 2px 4px}
+  .eyebrow{display:flex;align-items:center;gap:8px;margin:0;font-size:11.5px;font-weight:700;letter-spacing:.09em;text-transform:uppercase;color:var(--accent-2)}
+  .eyebrow .dot{width:6px;height:6px;border-radius:50%;background:var(--accent-2);box-shadow:0 0 0 3px rgba(57,211,162,.18)}
+  .hero h1{margin:10px 0 6px;font-size:26px;line-height:1.3;font-weight:780;letter-spacing:-.03em}
+  .hero h1 span{display:block;font-size:15px;font-weight:600;color:#b9c9dd;letter-spacing:-.01em;margin-top:8px;line-height:1.5}
+  .hero h1 span code{font-family:var(--mono);font-size:13.2px;background:rgba(120,160,220,.14);color:#a9d0ff;padding:1px 5px;border-radius:5px;overflow-wrap:anywhere;word-break:break-word}
+  .metaline{display:flex;flex-wrap:wrap;gap:7px;margin-top:14px}
+  .metaline span{font-size:12px;color:#c3d2e6;background:rgba(255,255,255,.055);border:1px solid var(--line);padding:5px 10px;border-radius:999px}
+  .cta-row{display:flex;gap:10px;margin-top:18px}
+  .btn{
+    display:inline-flex;align-items:center;justify-content:center;gap:7px;
+    min-height:54px;padding:0 18px;border-radius:14px;border:1px solid transparent;
+    font-size:15.5px;font-weight:750;font-family:inherit;letter-spacing:-.01em;
+    cursor:pointer;transition:transform .12s ease,filter .12s ease,background .15s ease;
+  }
+  .btn:active{transform:scale(.985)}
+  .btn.primary{flex:1;background:linear-gradient(180deg,#5aa7ff,#3d86e8);color:var(--accent-ink);box-shadow:0 8px 22px rgba(61,134,232,.32)}
+  .btn.ghost{background:rgba(255,255,255,.05);color:#c3d2e6;border-color:var(--line)}
+  .btn.ghost:active{background:rgba(255,255,255,.09)}
+
+  /* 섹션 공통 */
+  .sec{margin-top:34px}
+  .sec-head{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin-bottom:12px;padding:0 2px}
+  .sec-head h2{margin:0;font-size:17px;font-weight:750;letter-spacing:-.02em}
+  .sec-head .hint{font-size:12px;color:var(--muted)}
+
+  /* 접이식 이론 */
+  details.acc{
+    background:var(--card);border:1px solid var(--line-soft);border-radius:16px;
+    margin-bottom:10px;overflow:hidden;
+  }
+  details.acc[open]{background:var(--card-2);border-color:#2a3b53}
+  details.acc summary{
+    list-style:none;cursor:pointer;
+    display:flex;align-items:center;gap:12px;
+    min-height:60px;padding:14px 16px;
+    font-size:15px;font-weight:700;letter-spacing:-.01em;
+  }
+  details.acc summary::-webkit-details-marker{display:none}
+  details.acc summary .num{
+    flex:none;width:26px;height:26px;border-radius:8px;display:grid;place-items:center;
+    font-size:12.5px;font-weight:800;background:#1e2a3a;color:#9db2cc;border:1px solid var(--line);
+  }
+  details.acc[open] summary .num{background:linear-gradient(145deg,#2f7be8,#39d3a2);color:#06121f;border-color:transparent}
+  details.acc summary .t{flex:1;min-width:0}
+  details.acc summary .t code{overflow-wrap:anywhere;word-break:break-word}
+  details.acc summary .arrow{color:#5d7590;font-size:13px;transition:transform .2s ease}
+  details.acc[open] summary .arrow{transform:rotate(180deg)}
+  .acc-body{padding:2px 16px 18px;font-size:14.5px;color:#cfdcec}
+  .acc-body p{margin:10px 0}
+  .acc-body ul{margin:10px 0;padding-left:19px}
+  .acc-body ol{margin:10px 0;padding-left:20px}
+  .acc-body li{margin:6px 0}
+  .acc-body strong{color:#fff;font-weight:700}
+  .acc-body code{
+    font-family:var(--mono);font-size:12.8px;
+    background:rgba(120,160,220,.14);color:#a9d0ff;
+    padding:1.5px 6px;border-radius:6px;
+    overflow-wrap:anywhere;
+  }
+  .acc-body h4{margin:16px 0 6px;font-size:13px;font-weight:800;letter-spacing:.02em;color:var(--accent-2);text-transform:uppercase}
+
+  /* 코드 블록: 가로 스크롤 */
+  pre{
+    margin:10px 0;padding:13px 14px;
+    background:#0a0f16;border:1px solid #1e2a38;border-radius:12px;
+    overflow-x:auto;-webkit-overflow-scrolling:touch;
+    font-family:var(--mono);font-size:12.6px;line-height:1.7;color:#cfe4ff;
+    white-space:pre;
+  }
+  pre code{background:none;color:inherit;padding:0;font-size:inherit}
+  pre::-webkit-scrollbar{height:5px}
+  pre::-webkit-scrollbar-thumb{background:#2a3a4d;border-radius:99px}
+
+  /* 표 */
+  .tbl{width:100%;border-collapse:collapse;margin:12px 0;font-size:13.2px}
+  .tbl th,.tbl td{border:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top}
+  .tbl th{background:rgba(255,255,255,.045);font-weight:700;color:#dbe7f5;white-space:nowrap}
+  .tbl td{color:#c2d1e2}
+  .tbl td code,.tbl th code{font-family:var(--mono);font-size:12px;background:rgba(120,160,220,.14);color:#a9d0ff;padding:1px 5px;border-radius:5px;overflow-wrap:anywhere}
+  br.mb{display:none}
+  @media (max-width:480px){
+    .tbl{font-size:12.4px}
+    .tbl th{white-space:normal}
+    .tbl th,.tbl td{padding:7px 8px}
+    .tbl td,.tbl th{overflow-wrap:anywhere;word-break:keep-all}
+    br.mb{display:inline}
+    /* 짧은 키워드 열은 단어 중간에서 끊기지 않게 폭을 주고 글자를 줄인다 */
+    .tbl td code,.tbl th code{font-size:11.2px;letter-spacing:-.02em}
+    .tbl-key col.k{width:38%}
+    .tbl-rule col.k{width:53%}
+    .tbl-cmp col.c1{width:26%}
+    .tbl-cmp col.c2{width:37%}
+    .tbl-cmp col.c3{width:37%}
+    .tbl-mx col.c1{width:30%}
+    .tbl-mx col.c2{width:35%}
+    .tbl-mx col.c3{width:35%}
+  }
+
+  .callout{
+    margin:12px 0;padding:12px 14px;border-radius:12px;
+    background:rgba(255,196,87,.08);border:1px solid rgba(255,196,87,.28);
+    font-size:13.4px;color:#ffe3ac;
+  }
+  .callout b{color:#ffd27e}
+
+  /* 퀴즈 */
+  .quiz-card{
+    background:var(--card);border:1px solid var(--line);border-radius:20px;
+    padding:18px 16px 20px;box-shadow:0 14px 40px rgba(0,0,0,.35);
+  }
+  .qtop{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px}
+  .qcount{font-size:12.5px;font-weight:700;color:var(--muted);letter-spacing:.04em}
+  .qtag{font-size:11.5px;font-weight:700;color:#8ec2ff;background:rgba(79,157,255,.12);border:1px solid rgba(79,157,255,.28);padding:4px 9px;border-radius:8px}
+  .bar{height:5px;border-radius:99px;background:#1c2735;overflow:hidden;margin-bottom:18px}
+  .bar > i{display:block;height:100%;width:0;border-radius:99px;background:linear-gradient(90deg,#4f9dff,#39d3a2);transition:width .3s ease}
+  .qtext{margin:0 0 12px;font-size:17px;line-height:1.55;font-weight:700;letter-spacing:-.02em}
+  .qtext code{font-family:var(--mono);font-size:14px;background:rgba(120,160,220,.14);color:#a9d0ff;padding:1.5px 6px;border-radius:6px;overflow-wrap:anywhere}
+  .qcard pre{margin:0 0 14px}
+
+  .opts{display:flex;flex-direction:column;gap:9px;margin-top:4px}
+  .opt{
+    display:flex;align-items:flex-start;gap:11px;width:100%;
+    min-height:58px;padding:13px 14px;border-radius:13px;
+    background:#101825;border:1.5px solid #26313f;color:var(--text);
+    font-family:inherit;font-size:14.6px;line-height:1.5;text-align:left;letter-spacing:-.01em;
+    cursor:pointer;transition:background .14s ease,border-color .14s ease,transform .1s ease;
+  }
+  .opt:active{transform:scale(.994)}
+  .opt .k{
+    flex:none;width:24px;height:24px;border-radius:7px;display:grid;place-items:center;
+    font-family:var(--mono);font-size:12px;font-weight:800;
+    background:#1c2836;color:#93a9c2;border:1px solid #2b3949;margin-top:1px;
+  }
+  .opt .txt{flex:1;min-width:0;overflow-wrap:anywhere}
+  .opt .txt code{font-family:var(--mono);font-size:12.6px;background:rgba(120,160,220,.14);color:#a9d0ff;padding:1px 5px;border-radius:5px}
+  .opt .mk{flex:none;font-size:15px;font-weight:800;margin-top:1px;opacity:0}
+
+  .opt.correct{background:var(--green-soft);border-color:rgba(57,211,162,.55)}
+  .opt.correct .k{background:rgba(57,211,162,.2);color:#7dffcf;border-color:rgba(57,211,162,.45)}
+  .opt.correct .mk{opacity:1;color:#4ff0bb}
+  .opt.wrong{background:var(--red-soft);border-color:rgba(255,107,107,.55)}
+  .opt.wrong .k{background:rgba(255,107,107,.18);color:#ffa9a9;border-color:rgba(255,107,107,.42)}
+  .opt.wrong .mk{opacity:1;color:#ff8f8f}
+  .opt.dim{opacity:.52}
+  .opts.locked .opt{cursor:default}
+  .opts.locked .opt:active{transform:none}
+
+  .explain{
+    margin-top:14px;padding:14px;border-radius:13px;
+    background:#0e1622;border:1px solid #22303f;
+    animation:fade .22s ease;
+  }
+  @keyframes fade{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+  .verdict{display:flex;align-items:center;gap:8px;font-size:14px;font-weight:800;margin-bottom:8px}
+  .verdict.ok{color:#4ff0bb}
+  .verdict.no{color:#ff9b9b}
+  .explain p{margin:0 0 8px;font-size:13.9px;line-height:1.72;color:#c6d5e6}
+  .explain p:last-child{margin-bottom:0}
+  .explain pre{margin:10px 0 0}
+  .explain .lbl{font-size:11.5px;font-weight:800;letter-spacing:.07em;text-transform:uppercase;color:#7f93aa;margin:12px 0 4px}
+
+  .qfoot{margin-top:16px}
+  .quiz-card,.result{scroll-margin-top:76px}
+  .next{
+    width:100%;min-height:56px;border-radius:14px;border:none;
+    background:linear-gradient(180deg,#5aa7ff,#3d86e8);color:var(--accent-ink);
+    font-family:inherit;font-size:16px;font-weight:800;letter-spacing:-.01em;cursor:pointer;
+    box-shadow:0 8px 20px rgba(61,134,232,.3);
+    transition:transform .12s ease,filter .12s ease;
+  }
+  .next:active{transform:scale(.985);filter:brightness(.95)}
+
+  /* 결과 */
+  .result{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:22px 18px;box-shadow:0 14px 40px rgba(0,0,0,.35)}
+  .ring{
+    width:132px;height:132px;border-radius:50%;margin:4px auto 14px;
+    display:grid;place-items:center;position:relative;
+    background:conic-gradient(var(--accent-2) 0deg, var(--accent-2) 0deg, #1c2735 0deg);
+    transition:background .6s ease;
+  }
+  .ring::before{content:"";position:absolute;inset:9px;border-radius:50%;background:#121a25}
+  .ring .in{position:relative;text-align:center}
+  .ring .score{display:block;font-size:33px;font-weight:800;line-height:1;letter-spacing:-.03em}
+  .ring .of{display:block;font-size:11.5px;color:var(--muted);margin-top:4px;letter-spacing:.04em}
+  .res-title{margin:0 0 6px;text-align:center;font-size:19px;font-weight:780;letter-spacing:-.02em}
+  .res-sub{margin:0;text-align:center;font-size:13.5px;color:var(--muted);line-height:1.6}
+
+  .tally{display:flex;gap:9px;margin:18px 0 4px}
+  .tally div{flex:1;text-align:center;padding:11px 8px;border-radius:12px;background:#101825;border:1px solid var(--line-soft)}
+  .tally .n{display:block;font-size:19px;font-weight:800;line-height:1.2}
+  .tally .l{display:block;font-size:11.5px;color:var(--muted);margin-top:2px}
+  .tally .n.g{color:#4ff0bb}
+  .tally .n.r{color:#ff9b9b}
+
+  .rev-head{margin:22px 0 10px;font-size:13px;font-weight:800;letter-spacing:.05em;text-transform:uppercase;color:#7f93aa}
+  .rev{padding:13px 14px;border-radius:13px;background:#101825;border:1px solid var(--line-soft);margin-bottom:9px}
+  .rev.no{border-color:rgba(255,107,107,.34);background:rgba(255,107,107,.055)}
+  .rev-top{display:flex;align-items:center;gap:8px;margin-bottom:7px}
+  .rev-no{font-family:var(--mono);font-size:11.5px;font-weight:800;color:#93a9c2}
+  .mark-ok,.mark-no{font-size:11px;font-weight:800;padding:3px 8px;border-radius:7px;letter-spacing:.02em}
+  .mark-ok{color:#4ff0bb;background:rgba(57,211,162,.14);border:1px solid rgba(57,211,162,.3)}
+  .mark-no{color:#ff9b9b;background:rgba(255,107,107,.14);border:1px solid rgba(255,107,107,.32)}
+  .rev-q{margin:0 0 7px;font-size:13.6px;line-height:1.6;color:#d5e2f1;font-weight:600}
+  .rev-ans{margin:0;font-size:12.8px;color:#9fb2c8}
+  .rev-ans b{color:#e8eef7;font-weight:700}
+  .rev-why{margin:9px 0 0;padding-top:9px;border-top:1px dashed #24303f;font-size:13.2px;line-height:1.7;color:#bfd0e3}
+  .rev-why .lbl{display:block;font-size:11px;font-weight:800;letter-spacing:.07em;text-transform:uppercase;color:#7f93aa;margin-bottom:3px}
+  .rev-why code,.rev-q code,.rev-ans code,.explain code{overflow-wrap:anywhere;word-break:break-word;font-family:var(--mono);font-size:12.4px;background:rgba(120,160,220,.14);color:#a9d0ff;padding:1px 5px;border-radius:5px}
+
+  .actions{display:flex;flex-direction:column;gap:9px;margin-top:20px}
+  .actions .btn{width:100%;min-height:54px}
+  .btn.dark{background:#16202d;color:#c3d2e6;border:1px solid var(--line)}
+
+  footer{margin-top:36px;text-align:center;font-size:12px;color:#61758c;line-height:1.8}
+  footer a{color:#8fa1b8;text-decoration:underline;text-underline-offset:3px}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <div class="topbar">
+    <a class="back" href="./index.html">‹ 대시보드</a>
+    <span class="badge">Day 28 · 2026-12-16</span>
+  </div>
+
+  <section class="hero">
+    <p class="eyebrow"><span class="dot"></span>CKA 20% · Services &amp; Networking 심화</p>
+    <h1>구현이 바뀐 계층부터 — 트래픽이 어디로 가는지 객체로 확인한다
+      <span>Day 08·13·23 에서 본 <b>Service·Ingress·Gateway·DNS</b> 다음은 <b>모드와 참조가 바뀐 지점</b>입니다 — <code>kube-proxy</code> <b>nftables 모드</b>(<code>iptables-save</code> 에 <code>KUBE-*</code> 가 없는 게 정상), Gateway API v1.2 의 <code>GRPCRoute</code>·<code>BackendTLSPolicy</code>·<code>ReferenceGrant</code>, Ingress nginx 의 <b>413/504</b>, <code>trafficDistribution: PreferClose</code> 와 <code>internalTrafficPolicy</code>, <code>AdminNetworkPolicy</code>, dual-stack·<b>MTU</b>·conntrack 까지 5문항입니다.</span>
+    </h1>
+    <div class="metaline">
+      <span>이론 15분</span>
+      <span>퀴즈 5문항</span>
+      <span>단일 HTML · 오프라인 가능</span>
+    </div>
+    <div class="cta-row">
+      <a class="btn primary" href="#quiz">퀴즈 바로 시작 →</a>
+      <a class="btn ghost" href="#theory">이론 먼저</a>
+    </div>
+  </section>
+
+  <!-- ===== 이론 ===== -->
+  <section class="sec" id="theory">
+    <div class="sec-head">
+      <h2>이론 요약</h2>
+      <span class="hint">접어 두고 필요할 때 펼치기</span>
+    </div>
+
+    <details class="acc" open>
+      <summary><span class="num">1</span><span class="t"><code>kube-proxy</code> nftables 모드 — <b><code>iptables-save</code> 에 <code>KUBE-*</code> 가 없는 게 정상</b></span><span class="arrow">▾</span></summary>
+      <div class="acc-body">
+        <p>1.31 에 <b>nftables 프록시 모드</b>(feature gate <code>NFTablesProxyMode</code>)가 들어왔습니다. 알파로 시작해 베타로 승격되는 중이고, 같은 흐름에서 IPVS 모드는 <b>폐기 예정</b>, iptables 모드는 nftables 로 대체되는 중입니다. 모드가 바뀌면 <b>노드에서 보이는 것이 통째로 바뀌기</b> 때문에, “<code>KUBE-*</code> 체인이 없다 = 프록시가 죽었다”가 이 영역에서 가장 흔한 오진입니다.</p>
+
+        <ul>
+          <li><b><code>iptables</code></b> — 체인을 순서대로 평가해 규칙 수가 <b>서비스 수 × 엔드포인트 수</b>에 비례한다. 노드에는 <code>KUBE-SERVICES</code>·<code>KUBE-SVC-*</code>·<code>KUBE-SEP-*</code> 체인이 <code>iptables-save -t nat</code> 에 보인다.</li>
+          <li><b><code>ipvs</code></b> — 커널 IPVS 해시 테이블 + 스케줄러(rr·lc·sh). <code>ipvsadm -ln</code> 에 가상/리얼 서버가 보이고 <b>KUBE-SVC 체인은 없다</b>.</li>
+          <li><b><code>nftables</code></b> — 자체 테이블 + <b>set·map(<code>vmap</code>) 조회</b>라 규칙 수가 선형으로 늘지 않고 규칙셋이 <b>원자적으로 교체</b>된다. 노드에는 <code>table ip kube-proxy</code>(IPv6 는 <code>ip6</code>)의 <code>services</code>·<code>service-endpoints</code>·<code>nodeports</code>·<code>masquerading</code> 체인이 보이고 <b><code>iptables-save</code> 는 0건</b>이다.</li>
+        </ul>
+
+        <pre><code># 1) 실제 모드는 ConfigMap 만으로 단정할 수 없다 — 로그의 Proxier 가 최종값
+$ kubectl -n kube-system get cm kube-proxy -o jsonpath='{.data.config\.conf}' | sed -n '1,6p'
+apiVersion: kubeproxy.config.k8s.io/v1alpha1
+kind: KubeProxyConfiguration
+bindAddress: 0.0.0.0
+mode: nftables
+clientConnection:
+
+$ kubectl -n kube-system logs ds/kube-proxy --tail=20 | grep -i proxier
+I1216 07:02:11.402 server_others.go:106] "Using nftables Proxier."
+
+# 2) 노드에서 nftables 규칙 확인 — 호스트 네임스페이스로 들어간다
+$ kubectl debug node/w1 -it --image=busybox:1.36 --profile=sysadmin -- \
+    chroot /host sh -c 'nft list tables; iptables-save -t nat | grep -c KUBE'
+table ip kube-proxy
+table ip6 kube-proxy
+0
+
+$ kubectl debug node/w1 -it --image=busybox:1.36 --profile=sysadmin -- \
+    chroot /host nft list chain ip kube-proxy services
+table ip kube-proxy {
+	chain services {
+		ip daddr . meta l4proto . th dport vmap @service-ips
+	}
+}
+
+# 3) 모드와 무관하게 실제 NAT 대상을 확인하는 마지막 수단
+$ kubectl debug node/w1 -it --image=busybox:1.36 --profile=sysadmin -- \
+    chroot /host conntrack -L 2&gt;/dev/null | grep 10.96.14.7 | head -2</code></pre>
+
+        <table class="tbl tbl-rule">
+          <colgroup><col class="k"><col></colgroup>
+          <tr><th>확인할 것</th><th>뜻</th></tr>
+          <tr><td><code>mode:</code></td><td>ConfigMap/flag 값. <b>빈 값이면 자동 선택</b>(iptables 우선)이라 “설정했는데 nftables 가 아니다”가 흔하다</td></tr>
+          <tr><td>로그 <code>Using … Proxier</code></td><td><b>실제 적용된 모드</b>. 게이트가 꺼져 있거나 커널이 nf_tables 를 지원하지 않으면 <code>iptables Proxier</code> 로 뜬다</td></tr>
+          <tr><td><code>nft list tables</code></td><td><code>table ip kube-proxy</code> 가 있어야 실제로 nftables 로 동작 중</td></tr>
+          <tr><td><code>iptables-save -t nat \| grep KUBE</code></td><td><b>0건이 정상</b> — 이 모드에서 KUBE 체인은 만들어지지 않는다</td></tr>
+          <tr><td><code>ipvsadm -ln</code></td><td>가상 서버가 보이면 그건 IPVS 모드 — <code>KUBE-SVC</code> 부재와 함께 판독</td></tr>
+        </table>
+
+        <div class="callout"><b>오진 3종</b> — ① <code>iptables-save</code> 가 비어 “kube-proxy 가 규칙을 못 만든다” ② nftables 모드인데 <code>ipvsadm</code>·<code>KUBE-SVC</code> 를 찾아 헤맴 ③ <code>mode: nftables</code> 만 보고 실제 모드를 확인하지 않음. 게이트(<code>NFTablesProxyMode</code>)는 <b>컴포넌트 플래그</b>라 ConfigMap 에 없는 경우가 많고, 모드를 바꾼 뒤에는 <code>kubectl -n kube-system rollout restart ds/kube-proxy</code> 로 기존 규칙을 걷어내야 합니다. ClusterIP·NodePort·<code>sessionAffinity</code> 의 <b>동작 의미는 세 모드가 같고</b>, 달라지는 것은 구현과 노드에 남는 흔적입니다.</div>
+      </div>
+    </details>
+
+    <details class="acc">
+      <summary><span class="num">2</span><span class="t">Gateway API v1.2 — <b><code>GRPCRoute</code>·<code>BackendTLSPolicy</code>·필터, 그리고 <code>ReferenceGrant</code></b></span><span class="arrow">▾</span></summary>
+      <div class="acc-body">
+        <p>Gateway API 는 <b>GA 채널</b>과 <b>실험(experimental) 채널</b>로 CRD 가 나뉩니다. 1.2 에서 <code>GRPCRoute</code> 가 <code>v1</code> 로, <code>BackendTLSPolicy</code> 가 <code>v1alpha3</code> 으로 올라왔지만 <b>둘 다 실험 채널</b>이라 기본 설치본에는 없습니다. “매니페스트는 맞는데 서버가 모른다”면 먼저 채널을 봅니다.</p>
+
+        <table class="tbl tbl-key">
+          <colgroup><col style="width:44%"><col></colgroup>
+          <tr><th>객체</th><th>역할 / 채널</th></tr>
+          <tr><td><code>GatewayClass</code></td><td>구현(컨트롤러) 선언 — GA</td></tr>
+          <tr><td><code>Gateway</code></td><td>리스너(포트·프로토콜·TLS·hostname) — GA. 상태는 <code>Accepted</code>·<code>Programmed</code>·리스너별 <code>ResolvedRefs</code>·<code>Conflicted</code></td></tr>
+          <tr><td><code>HTTPRoute</code></td><td>호스트·경로·헤더 매칭 + <code>backendRefs</code> + <b>필터</b> — GA</td></tr>
+          <tr><td><code>GRPCRoute</code></td><td><code>matches[].method</code>(service/method, Exact·RegularExpression)로 gRPC 라우팅 — <b>실험 채널 <code>v1</code></b></td></tr>
+          <tr><td><code>BackendTLSPolicy</code></td><td>게이트웨이 → 백엔드 구간 TLS(<code>targetRefs</code> 로 Service 지정) — <b>실험 채널 <code>v1alpha3</code></b></td></tr>
+          <tr><td><code>ReferenceGrant</code></td><td><b>네임스페이스를 넘는 참조 허가</b> — GA</td></tr>
+        </table>
+
+        <ul>
+          <li><b><code>RequestHeaderModifier</code></b> — <code>set</code>·<code>add</code>·<code>remove</code>. <code>Host</code> 는 <code>URLRewrite.hostname</code> 몫</li>
+          <li><b><code>ResponseHeaderModifier</code></b> — 같은 세 가지. 응답에만 적용되니 클라이언트에서 확인</li>
+          <li><b><code>URLRewrite</code></b> — <code>path.replaceFullPath</code>·<code>path.replacePrefixMatch</code>·<code>hostname</code>. Ingress <code>rewrite-target</code> 의 대체이고, 접두사 치환은 <b>매칭된 접두사</b> 기준</li>
+          <li><b><code>RequestRedirect</code></b> — <code>scheme</code>·<code>hostname</code>·<code>port</code>·<code>statusCode</code>·<code>path</code>. <code>301/302</code> 이고 업스트림으로 보내지 않는다</li>
+          <li><b><code>RequestMirror</code></b> — <code>backendRef</code>. 응답은 원본 것이고 미러 실패는 무시된다</li>
+          <li><b><code>ExtensionRef</code></b> — 컨트롤러 고유 CRD(구현 의존)</li>
+        </ul>
+
+        <pre><code>$ kubectl get crd | grep gateway.networking.k8s.io
+gatewayclasses.gateway.networking.k8s.io
+gateways.gateway.networking.k8s.io
+httproutes.gateway.networking.k8s.io
+referencegrants.gateway.networking.k8s.io
+# grpcroutes / backendtlspolicies 가 없다 = 실험 채널 CRD 미설치
+
+$ kubectl -n web get httproute api -o jsonpath='{range .status.parents[*]}{.conditions[*].type}={.conditions[*].status}/{.conditions[*].reason} {end}'; echo
+Accepted=True/Accepted ResolvedRefs=False/RefNotPermitted
+
+$ kubectl -n web get httproute api -o jsonpath='{.spec.rules[0].backendRefs[0]}'; echo
+{"group":"","kind":"Service","name":"api","namespace":"api","port":8080,"weight":100}
+
+$ kubectl get referencegrant -A
+No resources found
+
+$ kubectl get backendtlspolicy -n api tls-api -o jsonpath='{.status.ancestors[*].conditions[*].reason}'; echo
+InvalidCACertificateRef</code></pre>
+
+        <div class="callout"><b><code>ReferenceGrant</code> 는 참조받는 쪽 네임스페이스에 둡니다</b> — <code>web</code> 의 HTTPRoute 가 <code>api</code> 의 Service 를 가리키면, <code>api</code> 네임스페이스에 <code>from: {group: gateway.networking.k8s.io, kind: HTTPRoute, namespace: web}</code> · <code>to: {group: "", kind: Service}</code> 를 가진 grant 가 있어야 합니다. 없으면 <code>ResolvedRefs=False/RefNotPermitted</code> 이고 <b>그 backend 는 라우팅에서 조용히 빠집니다</b> — 다른 backend 가 없으면 응답은 <b>503</b> 이라 “엔드포인트가 0개”와 겉모습이 같습니다. <code>BackendTLSPolicy</code> 는 <code>validation.hostname</code>(필수, 백엔드 인증서 SAN 과 일치) + <code>caCertificateRefs</code>(같은 네임스페이스 ConfigMap 의 PEM) 또는 <code>wellKnownCACertificates: System</code> 이 필요하고, 없으면 <code>InvalidCACertificateRef</code> 입니다. 필터가 실제로 적용됐는지는 <b><code>status</code> 에 잘 드러나지 않으므로</b> 응답 헤더·리다이렉트로 확인합니다.</div>
+      </div>
+    </details>
+
+    <details class="acc">
+      <summary><span class="num">3</span><span class="t">Ingress nginx annotation 함정 — <b>413 은 본문 크기, 504 는 타임아웃</b></span><span class="arrow">▾</span></summary>
+      <div class="acc-body">
+        <p>표준 <code>Ingress</code> 스펙에는 본문 크기·타임아웃 필드가 없습니다. 그래서 <b>컨트롤러별 annotation</b> 이고, 기본값이 낮아 운영에서 자주 걸립니다. 코드로 먼저 가르고 annotation 을 봅니다.</p>
+
+        <ul>
+          <li><b><code>413</code></b> — 본문이 너무 크다. <b>업스트림까지 가지도 않는다.</b> <code>proxy-body-size</code> 기본 <b><code>1m</code></b>(<code>"0"</code> = 무제한)</li>
+          <li><b><code>504</code> (60초 근처)</b> — 업스트림이 응답 헤더를 제때 안 줬다. 로그에 <code>upstream timed out … while reading response header</code>. <code>proxy-read-timeout</code>·<code>proxy-send-timeout</code> 기본 <b>60s</b></li>
+          <li><b><code>504</code> (즉시)</b> — 업스트림과 연결 자체가 안 됨. <code>proxy-connect-timeout</code> 기본 <b>5s</b></li>
+          <li><b><code>502</code></b> — 연결은 됐는데 응답이 깨짐(<code>targetPort</code> 불일치·파드 미기동·TLS 불일치). 로그에 <code>upstream sent too big header</code> 면 <code>proxy-buffer-size</code>(4k)</li>
+          <li><b><code>400 Header Too Large</code></b> — 요청 헤더·쿠키가 크다. <code>large-client-header-buffers</code> 기본 <code>4 8k</code></li>
+        </ul>
+
+        <pre><code>$ curl -s -o /dev/null -w '%{http_code} %{time_total}\n' -X POST --data-binary @dump.bin https://api.example.com/upload
+413 0.284
+$ curl -s -o /dev/null -w '%{http_code} %{time_total}\n' https://api.example.com/report/2026-12
+504 60.113
+
+# annotation 이 어디에 붙어 있는가 — Ingress 와 Service 를 따로 본다
+$ kubectl -n web get ingress api -o jsonpath='{.metadata.annotations}'; echo
+{"nginx.ingress.kubernetes.io/rewrite-target":"/"}
+$ kubectl -n web get svc api -o jsonpath='{.metadata.annotations}'; echo
+{"nginx.ingress.kubernetes.io/proxy-body-size":"25m"}
+
+$ kubectl -n ingress-nginx logs deploy/ingress-nginx-controller --tail=2 | cut -c1-160
+... [error] ... upstream timed out (110: Connection timed out) while reading response header from upstream, upstream: "http://10.0.2.31:8080/report/2026-12"
+
+$ kubectl -n web annotate ingress api --overwrite \
+    nginx.ingress.kubernetes.io/proxy-body-size=25m \
+    nginx.ingress.kubernetes.io/proxy-read-timeout=180 \
+    nginx.ingress.kubernetes.io/proxy-send-timeout=180</code></pre>
+
+        <div class="callout"><b>세 가지 함정</b> — ① annotation 은 <b>Ingress 객체에서만</b> 읽습니다. Service 에 붙은 값은 위 증거처럼 무시됩니다. ② <code>configuration-snippet</code>·<code>server-snippet</code> 은 <code>allow-snippet-annotations</code> 기본 <b><code>false</code></b>(v1.9+)라 <b>조용히 무시</b>됩니다 — 적용됐다고 믿는 값이 실제로는 없는 경우. ③ 이런 키는 <b>ingress-nginx 전용</b>입니다. Traefik(<code>buffering</code>)·Kong(<code>client_max_body_size</code>)·ALB 에서는 같은 증상에 다른 키를 씁니다. 타임아웃을 늘리는 것은 <b>근본 해법이 아니라 완충</b>이고, 긴 작업은 업로드 후 폴링·비동기 처리로 바꾸는 편이 맞습니다.</div>
+      </div>
+    </details>
+
+    <details class="acc">
+      <summary><span class="num">4</span><span class="t">Service 트래픽 제어 — <b><code>trafficDistribution</code> 은 힌트, <code>internalTrafficPolicy: Local</code> 은 강제</b></span><span class="arrow">▾</span></summary>
+      <div class="acc-body">
+        <p>Day 23 에서 <code>externalTrafficPolicy</code> 로 <b>노드 밖에서 들어오는</b> 트래픽을 다뤘습니다. 오늘은 <b>클러스터 안에서</b> 트래픽을 어디로 보낼지 정하는 두 축입니다. 이름이 비슷하지만 <b>하나는 힌트, 하나는 강제</b>라 결과가 정반대입니다.</p>
+
+        <ul>
+          <li><b><code>trafficDistribution: PreferClose</code></b> — <b>같은 존 우선 — 힌트</b>. 로컬 존에 엔드포인트가 없으면 <b>다른 존으로 폴백</b>한다. 노드의 <code>topology.kubernetes.io/zone</code> 라벨과 EndpointSlice <code>endpoints[].zone</code> 이 있어야만 동작하고, 없으면 <b>아무 효과 없음</b>. 최근 릴리스에서 <code>PreferSameZone</code>·<code>PreferSameNode</code> 값이 추가되고 <code>PreferClose</code> 는 폐기 예정으로 표기</li>
+          <li><b><code>internalTrafficPolicy: Local</code></b> — <b>같은 노드 엔드포인트로만 — 강제</b>. 그 노드에 없으면 <b>폴백 없이 드롭</b>(연결 거부/타임아웃). 노드 로컬 에이전트·DaemonSet 이 “자기 노드의 것”과만 통신할 때 쓴다. 기본값 <code>Cluster</code></li>
+          <li><b><code>clusterIP: None</code> (Headless)</b> — ClusterIP·kube-proxy 규칙 없이 <b>DNS 가 파드 IP 목록</b>을 반환. 클라이언트가 자기 DNS 해석으로 고른다</li>
+          <li><b><code>publishNotReadyAddresses: true</code></b> — <b>ready 아닌 파드까지</b> EndpointSlice·DNS 에 노출(<code>conditions.ready</code> 가 항상 true). StatefulSet 피어 탐색·부트스트랩 전용이고, 일반 클라이언트에는 위험</li>
+          <li><b><code>hostname</code> + <code>subdomain</code></b> — headless 서비스와 묶어 <b>파드별 A 레코드</b>(<code>pod-0.svc</code>). 없으면 서비스 단위 레코드만 생긴다</li>
+        </ul>
+
+        <pre><code>$ kubectl -n shop get svc api -o jsonpath='{.spec.trafficDistribution} {.spec.internalTrafficPolicy} {.spec.sessionAffinity}'; echo
+PreferClose Cluster None
+
+# 존 라벨이 없으면 힌트가 계산되지 않는다
+$ kubectl get nodes -L topology.kubernetes.io/zone
+NAME   STATUS   ROLES    AGE   VERSION   ZONE
+w1     Ready    &lt;none&gt;   30d   v1.32.4
+w2     Ready    &lt;none&gt;   30d   v1.32.4
+
+$ kubectl -n shop get endpointslice -l kubernetes.io/service-name=api \
+    -o jsonpath='{range .items[*]}{.metadata.name}{" zones=["}{.endpoints[*].zone}{"]\n"}{end}'
+api-4xk7d zones=[]
+api-9p2mq zones=[]
+
+$ kubectl -n shop get svc store -o jsonpath='{.spec.internalTrafficPolicy} {.spec.clusterIP}'; echo
+Local None
+</code></pre>
+
+        <div class="callout"><b>“<code>PreferClose</code> 를 켰는데 그대로”는 고장이 아닙니다</b> — 존 라벨이 없어 EndpointSlice 의 <code>zone</code> 이 비면 모든 엔드포인트가 동등해져 효과가 0 입니다. 라벨을 붙이고(<code>kubectl label node w1 topology.kubernetes.io/zone=zone-a</code>) kube-proxy 가 다시 계산하도록 롤아웃한 뒤 확인합니다. 반대로 <b><code>internalTrafficPolicy: Local</code> 은 폴백이 없어</b> 파드가 없는 노드에서 그 서비스를 호출하면 무조건 실패합니다 — DaemonSet 롤아웃 중 “일부 노드에서만 API 호출 실패”의 전형입니다. 그리고 <b>힌트는 같은 존 안에서도 강제가 아니므로</b> 존 격리(장애 격리)가 목적이면 NetworkPolicy·토폴로지 설계로 풀어야 합니다.</div>
+      </div>
+    </details>
+
+    <details class="acc">
+      <summary><span class="num">5</span><span class="t"><code>AdminNetworkPolicy</code> — <b>클러스터 관리자의 Deny 는 테넌트 NetworkPolicy 로 못 덮는다</b></span><span class="arrow">▾</span></summary>
+      <div class="acc-body">
+        <p><code>NetworkPolicy</code> 는 <b>네임스페이스 안</b> 소유자의 도구라서, “클러스터 전체에서 메타데이터 포트를 막아라”를 표현할 수 없습니다. 그 자리를 채우는 것이 <code>policy.networking.k8s.io</code> 의 두 객체입니다.</p>
+
+        <ul>
+          <li><b><code>AdminNetworkPolicy</code> — cluster-scoped.</b> <code>precedence</code> 0~1000(낮을수록 먼저, 중복 불가) · <code>subject.namespaces</code>/<code>pods</code> · 규칙마다 <code>Allow</code>/<code>Deny</code>/<code>Pass</code></li>
+          <li><b><code>BaselineAdminNetworkPolicy</code> — ns 당 <code>default</code> 하나.</b> <b>테넌트 NetworkPolicy 가 있으면 양보하는 기본값</b> — “최소한 이건 막아 둔다”</li>
+          <li><b><code>NetworkPolicy</code> — namespaced.</b> 테넌트 몫. 자기 네임스페이스 규칙만</li>
+        </ul>
+
+        <p><b>평가 순서는 ANP → NetworkPolicy → BNP</b> 입니다. 그래서 관리자의 <code>Deny</code> 는 테넌트 <code>Allow</code> 로 뒤집히지 않고, BNP 는 테넌트 정책이 침묵할 때만 등판합니다. <code>Pass</code> 는 “여기서 판단하지 않고 다음 계층으로 넘긴다”는 뜻이라, 넓은 ANP 를 두고 예외 네임스페이스만 통과시키는 식으로 씁니다.</p>
+
+        <pre><code>$ kubectl api-resources | grep -E 'adminnetworkpolic|networkpolic'
+adminnetworkpolicies            anp      policy.networking.k8s.io/v1alpha1   false   AdminNetworkPolicy
+baselineadminnetworkpolicies    bnp      policy.networking.k8s.io/v1alpha1   true    BaselineAdminNetworkPolicy
+networkpolicies                 netpol   networking.k8s.io/v1               true    NetworkPolicy
+
+$ kubectl get adminnetworkpolicy
+NAME             PRECEDENCE   AGE
+block-metadata   50           3d
+
+$ kubectl get adminnetworkpolicy block-metadata \
+    -o jsonpath='{.spec.rules[*].action} {.spec.rules[*].to[*].namespaces.matchLabels}'; echo
+Deny {"kubernetes.io/metadata.name":"shop"}
+
+$ kubectl get baselineadminnetworkpolicy -A
+NAMESPACE   NAME      AGE
+shop        default   3d
+
+$ kubectl get networkpolicy -n shop
+NAME           POD-SELECTOR   AGE
+allow-egress   &lt;none&gt;         3d</code></pre>
+
+        <div class="callout"><b>객체가 Accepted 인데 트래픽은 그대로</b> — ANP/BNP 는 <b>CNI 가 구현해야</b> 실제로 강제됩니다(Cilium·Calico·Antrea 의 최근 버전). CRD 만 설치하고 CNI 버전이 낮으면 목록에는 보이지만 아무 일도 일어나지 않습니다. “정책을 넣었는데 안 막힌다”의 흔한 원인이 이것이고, <code>kubectl get adminnetworkpolicy</code> 가 <code>the server doesn't have a resource type</code> 로 답하면 CRD 자체가 없는 것입니다. 반대로 <b>NetworkPolicy 는 CNI 미지원 시 조용히 무시</b>되는 것과 같은 함정이라, 진단은 <code>kubectl exec</code> 로 실제 포트를 찔러 보는 것으로 끝냅니다.</div>
+      </div>
+    </details>
+
+    <details class="acc">
+      <summary><span class="num">6</span><span class="t">CoreDNS 심화 — <b><code>template</code>·NodeLocal DNSCache <code>force_tcp</code></b></span><span class="arrow">▾</span></summary>
+      <div class="acc-body">
+        <p>Day 23 에서 <code>ndots:5</code> 의 헛질의를 봤습니다. 오늘은 <b>Corefile 을 고쳐 응답을 바꾸는 도구</b>와 <b>캐시 계층</b>입니다.</p>
+
+        <table class="tbl tbl-key">
+          <colgroup><col style="width:42%"><col></colgroup>
+          <tr><th>플러그인·옵션</th><th>쓰는 곳</th></tr>
+          <tr><td><code>template</code></td><td>존에 대해 <b>정적 응답</b>을 만든다 — 외부 의존 이름(<code>db.internal.example.com</code>)을 클러스터 안 IP 로 고정. <code>fallthrough</code> 를 적으면 매칭 안 될 때 다음 플러그인으로</td></tr>
+          <tr><td><code>rewrite name exact</code></td><td>짧은 이름·옛 도메인을 정식 이름으로 바꿔 <b>ndots 헛질의를 흡수</b></td></tr>
+          <tr><td><code>cache 30</code></td><td>TTL 상한. 너무 길면 엔드포인트 변경이 늦게 보인다</td></tr>
+          <tr><td><code>reload</code></td><td>Corefile 변경을 <b>~30초</b> 안에 반영. 즉시 반영은 <code>rollout restart deploy/coredns</code></td></tr>
+          <tr><td>NodeLocal DNSCache</td><td>노드마다 <code>169.254.20.10</code> 에 캐시를 띄우는 hostNetwork DaemonSet. 노드에 <code>iptables -t raw … NOTRACK</code> 규칙을 넣어 DNS 트래픽이 conntrack 을 쓰지 않게 한다</td></tr>
+          <tr><td><code>force_tcp</code></td><td>NodeLocal 이 <b>업스트림(kube-dns)으로 갈 때 TCP</b> 를 쓴다 — UDP 포트 고갈·512B 초과 응답의 TC 재시도 문제를 줄인다</td></tr>
+        </table>
+
+        <pre><code>$ kubectl -n kube-system get cm coredns -o jsonpath='{.data.Corefile}' | sed -n '1,16p'
+.:53 {
+    errors
+    health
+    ready
+    kubernetes cluster.local in-addr.arpa ip6.arpa {
+        pods insecure
+        fallthrough in-addr.arpa ip6.arpa
+    }
+    template IN A db.internal.example.com {
+        answer "{{ .Name }} 60 IN A 10.0.0.50"
+        fallthrough
+    }
+    cache 30
+    reload
+}
+
+$ kubectl -n kube-system get cm nodelocaldns -o yaml | grep -A6 'cluster.local:53'
+  cluster.local:53 {
+      errors
+      cache 30
+      bind 169.254.20.10
+      forward . /etc/resolv.conf {
+          force_tcp
+      }
+  }
+
+$ kubectl -n kube-system exec deploy/coredns -- nslookup db.internal.example.com
+Name:	db.internal.example.com
+Address: 10.0.0.50</code></pre>
+
+        <div class="callout"><b><code>template</code> 레코드는 서비스 객체가 아닙니다</b> — 스케일아웃·IP 변경을 따라가지 않으므로 <b>고정 IP</b>(LoadBalancer·외부 DB)에만 씁니다. <code>forward . /etc/resolv.conf</code> 는 <b>노드의</b> resolv.conf 를 따르므로 노드마다 업스트림이 다를 수 있고, NodeLocal 을 걷어낼 때는 kubelet 의 <code>--cluster-dns</code> 를 kube-dns IP 로 되돌려야 합니다. Corefile 문법 오류는 <code>CrashLoopBackOff</code> 로 나타나므로, 수정 전 <code>kubectl -n kube-system get cm coredns -o yaml &gt; coredns-backup.yaml</code> 을 남깁니다.</div>
+      </div>
+    </details>
+
+    <details class="acc">
+      <summary><span class="num">7</span><span class="t">dual-stack · <b>MTU 불일치</b> · conntrack stale — <b>“큰 응답에서만 멈춘다”의 세 가지 뿌리</b></span><span class="arrow">▾</span></summary>
+      <div class="acc-body">
+        <p>“작은 요청은 되는데 큰 응답에서 멈춘다”는 증상은 서비스 코드가 아니라 <b>계층</b>에 있습니다. 오늘 다룬 계층 중 셋이 같은 서명을 냅니다 — MTU, UDP/TCP 승격, conntrack.</p>
+
+        <table class="tbl tbl-key">
+          <colgroup><col style="width:42%"><col></colgroup>
+          <tr><th>dual-stack 필드</th><th>규칙</th></tr>
+          <tr><td><code>ipFamilyPolicy</code></td><td><code>SingleStack</code>(기본)·<code>PreferDualStack</code>·<code>RequireDualStack</code> — Service·Pod 에 적용</td></tr>
+          <tr><td><code>ipFamilies</code></td><td><b>순서가 곧 primary</b>. Service/Pod <b>생성 후 변경 불가</b> — 패밀리를 바꾸려면 재생성</td></tr>
+          <tr><td><code>clusterIPs</code> · <code>status.podIPs</code></td><td>두 주소를 담고, <code>clusterIP</code>·<code>podIP</code> 는 대표값(primary)</td></tr>
+          <tr><td>컨트롤 플레인</td><td><code>--service-cluster-ip-range</code> 두 개, controller-manager <code>--cluster-cidr</code> 두 개, kubelet <code>--node-ip=10.0.0.11,fd00::11</code></td></tr>
+          <tr><td>EndpointSlice</td><td><code>addressType</code>: <code>IPv4</code>·<code>IPv6</code>·<code>FQDN</code> — 한 슬라이스에 두 패밀리를 섞지 않는다</td></tr>
+          <tr><td>MTU</td><td>overlay VXLAN 은 50B 를 먹어 파드 MTU <b>1450</b>. WireGuard·IPsec 은 더 크다. 상위에서 <b>PMTUD(ICMP frag needed)를 막으면</b> 큰 패킷만 블랙홀</td></tr>
+          <tr><td>conntrack stale</td><td>롤아웃 뒤 옛 파드 IP 로 DNAT 된 엔트리가 <code>nf_conntrack_tcp_timeout_established</code>(기본 <b>432000초</b>)까지 남는다</td></tr>
+        </table>
+
+        <pre><code>$ kubectl -n shop get svc web -o jsonpath='{.spec.ipFamilyPolicy} {.spec.ipFamilies} {.spec.clusterIPs}'; echo
+RequireDualStack [IPv4 IPv6] ["10.96.14.7","fd00:10:96::e07"]
+
+$ kubectl -n shop get pod web-6b7c9d-2kx7 -o jsonpath='{.status.podIPs}'; echo
+[{"ip":"10.0.2.31"},{"ip":"fd00:10:0:2::1f"}]
+
+# MTU: 크기에 따라 갈리면 경로 MTU 문제
+$ kubectl exec -n shop deploy/web -- ip -4 addr show eth0 | grep -o 'mtu [0-9]*'
+mtu 1450
+$ kubectl exec -n shop deploy/web -- ping -M do -c1 -s 1400 10.0.9.14
+1 packets transmitted, 0 received, 100% packet loss
+$ kubectl exec -n shop deploy/web -- ping -M do -c1 -s 1200 10.0.9.14
+1 packets transmitted, 1 received, 0% packet loss
+
+# conntrack: 같은 ClusterIP 인데 목적지 파드 IP 가 둘로 갈린다
+$ conntrack -L 2&gt;/dev/null | grep 10.96.14.7 | head -2
+tcp 6 431997 ESTABLISHED src=10.0.2.31 dst=10.96.14.7 sport=41234 dport=8080 src=10.0.3.8 dst=10.0.2.31 ...
+tcp 6 431980 ESTABLISHED src=10.0.4.7  dst=10.96.14.7 sport=41880 dport=8080 src=10.0.3.8 dst=10.0.2.9 ...</code></pre>
+
+        <div class="callout"><b>세 서명을 가르는 법</b> — ① <b>MTU</b>: 손실이 <b>패킷 크기</b>에 비례하고 <b>TCP 핸드셰이크는 성공</b>한다. <code>ss -i</code> 에 retrans 가 늘고 <code>tcpdump</code> 에 같은 큰 세그먼트의 반복이 보인다. ② <b>DNS·UDP 계층</b>: 이름 해석만 실패하고 IP 로는 되면 CoreDNS·<code>force_tcp</code>·512B/TC 문제. ③ <b>conntrack stale</b>: 롤아웃 <b>직후</b> 일부 클라이언트·일부 노드만 실패하고 <b>새 연결은 정상</b> — 오래 붙잡은 연결만 옛 파드로 간다. <code>conntrack -D -d &lt;ClusterIP&gt;</code> 로 즉시 풀리지만, 근본은 커넥션 풀 TTL 과 <code>preStop</code>/grace 로 배출하는 것입니다(Day 27).</div>
+      </div>
+    </details>
+  </section>
+
+  <!-- ===== 퀴즈 ===== -->
+  <section class="sec" id="quiz">
+    <div class="sec-head">
+      <h2>인터랙티브 퀴즈</h2>
+      <span class="hint">한 문항씩 · 고르면 바로 해설</span>
+    </div>
+
+    <div class="quiz-card" id="quizCard">
+      <div class="qtop">
+        <span class="qcount" id="qCount">1 / 5</span>
+        <span class="qtag" id="qTag">Cluster Architecture</span>
+      </div>
+      <div class="bar"><i id="bar"></i></div>
+
+      <h3 class="qtext" id="qText"></h3>
+      <div id="qCodeWrap"></div>
+      <div class="opts" id="opts"></div>
+
+      <div id="explainWrap"></div>
+
+      <div class="qfoot" id="footWrap" hidden>
+        <button class="next" id="nextBtn" type="button">다음 문제 →</button>
+      </div>
+    </div>
+
+    <div class="result" id="result" hidden>
+      <div class="ring" id="ring">
+        <div class="in">
+          <span class="score" id="scoreNum">0</span>
+          <span class="of" id="scoreOf">0 / 5</span>
+        </div>
+      </div>
+      <h3 class="res-title" id="resTitle">결과</h3>
+      <p class="res-sub" id="resSub"></p>
+
+      <div class="tally">
+        <div><span class="n g" id="tRight">0</span><span class="l">정답</span></div>
+        <div><span class="n r" id="tWrong">0</span><span class="l">오답</span></div>
+        <div><span class="n" id="tScore">0점</span><span class="l">환산 점수</span></div>
+      </div>
+
+      <div class="rev-head">문제별 정오표</div>
+      <div id="revList"></div>
+
+      <div class="actions">
+        <button class="btn dark" id="toggleAll" type="button">전체 해설 보기</button>
+        <button class="btn primary" id="retryWrong" type="button">오답만 다시 풀기</button>
+        <button class="btn dark" id="retryAll" type="button">전체 다시 풀기</button>
+        <a class="btn ghost" href="./index.html" style="width:100%;min-height:54px">대시보드로</a>
+      </div>
+    </div>
+  </section>
+
+  <footer>
+    Day 28 · Services &amp; Networking 심화 — kube-proxy nftables 모드(자체 테이블·set/map·<code>KUBE-*</code> 부재) · Gateway API v1.2(<code>GRPCRoute</code>·<code>BackendTLSPolicy</code>·HTTPRoute 필터·<code>ReferenceGrant</code>) · Ingress nginx annotation(413 <code>proxy-body-size</code> 1m · 504 <code>proxy-read-timeout</code> 60s · 502 는 upstream) · Service <code>trafficDistribution: PreferClose</code>(힌트·zone 라벨 필요) vs <code>internalTrafficPolicy: Local</code>(강제·폴백 없음) · Headless·<code>publishNotReadyAddresses</code> · <code>AdminNetworkPolicy</code>·<code>BaselineAdminNetworkPolicy</code>(precedence · Allow / Deny / Pass) · CoreDNS <code>template</code>·NodeLocal <code>force_tcp</code> · dual-stack(<code>ipFamilyPolicy</code>·<code>ipFamilies</code> 불변)·MTU·conntrack stale<br>
+    KUBE-* 부재는 nftables 모드의 정상 / ResolvedRefs=False 는 참조 허가 문제 / 413·504 는 컨트롤러 기본값 / PreferClose 는 힌트, Local 은 강제 / ANP 의 Deny 는 테넌트가 못 덮는다<br>
+    CKA Daily Study · <a href="./index.html">전체 회차 보기</a>
+  </footer>
+</div>
+
+<script>
+(function () {
+  "use strict";
+
+  var QS = [
+    {
+      n: 1,
+      tag: "kube-proxy · nftables 모드",
+      q: "1.31 로 올리고 `mode: nftables` 로 바꾼 뒤, 노드에서 `iptables-save -t nat | grep KUBE` 가 0건인 것을 보고 \"kube-proxy 가 규칙을 못 만든다\"고 판단했다. 아래 증거로 가장 정확한 설명은?",
+      code: `$ kubectl -n kube-system get cm kube-proxy -o jsonpath='{.data.config\\.conf}' | sed -n '1,5p'
+apiVersion: kubeproxy.config.k8s.io/v1alpha1
+kind: KubeProxyConfiguration
+bindAddress: 0.0.0.0
+mode: nftables
+
+$ kubectl -n kube-system logs ds/kube-proxy --tail=20 | grep -i proxier
+I1216 07:02:11.402 server_others.go:106] "Using nftables Proxier."
+
+$ kubectl -n kube-system get pods -l k8s-app=kube-proxy -o wide
+NAME              READY   STATUS    RESTARTS   AGE   NODE
+kube-proxy-2xk7d  1/1     Running   0          3d    w1
+kube-proxy-9p2mq  1/1     Running   0          3d    w2
+
+$ kubectl debug node/w1 -it --image=busybox:1.36 --profile=sysadmin -- \\
+    chroot /host sh -c 'nft list tables; echo ---; iptables-save -t nat | grep -c KUBE'
+table ip kube-proxy
+table ip6 kube-proxy
+---
+0
+
+$ kubectl -n shop get svc web -o jsonpath='{.spec.type} {.spec.clusterIP}'; echo
+NodePort 10.96.14.7
+$ kubectl -n shop get endpointslice -l kubernetes.io/service-name=web
+NAME        ADDRESSTYPE   PORTS   ENDPOINTS   AGE
+web-4xk7d   IPv4          80      3           3d`,
+      opts: [
+        { t: "`iptables-save` 에 KUBE 체인이 없으면 kube-proxy 는 IPVS 모드로 폴백한 것이다 — `ipvsadm -ln` 으로 가상 서버를 확인하고, 없으면 ConfigMap 을 고쳐 IPVS 로 되돌린다" },
+        { t: "<b>nftables 모드는 iptables 의 `KUBE-*` 체인을 만들지 않는다</b> — 자체 `table ip kube-proxy` 의 set·map(`vmap`)으로 DNAT 를 처리하므로 `iptables-save` 0건이 정상이다. 로그의 `Using nftables Proxier` 가 실제 모드이고, `nft list chain ip kube-proxy services`·`conntrack -L` 로 실제 NAT 를 확인한다. 게이트가 꺼진 노드에서는 `mode: nftables` 가 <b>무시되고</b> iptables Proxier 로 뜨므로 로그로 확인해야 한다" },
+        { t: "nftables 모드는 ClusterIP 만 지원하고 NodePort 는 아직 구현되지 않았다 — 증거처럼 NodePort 서비스를 쓰는 클러스터는 iptables 모드로 되돌려야 한다" },
+        { t: "노드 커널에 nf_tables 가 없어 `nft` 가 빈 결과를 낸 것이다 — 커널을 올려야 하고, 그전까지 kube-proxy 는 `CrashLoopBackOff` 를 반복한다" }
+      ],
+      answer: 1,
+      why: "`iptables-save -t nat | grep KUBE` 가 0건인 것은 <b>nftables 모드에서 정상</b>입니다. 이 모드는 iptables 체인을 흉내 내지 않고 <b>자기 테이블(<code>table ip kube-proxy</code>)</b>을 만들어 <code>services</code>·<code>service-endpoints</code>·<code>nodeports</code>·<code>masquerading</code> 체인과 <b>set·map(<code>vmap</code>)</b>로 서비스 VIP→파드 IP 를 처리합니다. 서비스가 늘어도 규칙이 선형으로 늘지 않고 규칙셋이 <b>원자적으로 교체</b>되는 것이 이 모드의 목적입니다. 그래서 증거의 <code>table ip kube-proxy</code>·<code>table ip6 kube-proxy</code> 가 그 자체로 “동작 중”의 증거이고, <code>IPVS</code> 였다면 <code>ipvsadm -ln</code> 에 가상 서버가 보였을 것입니다(1번 오답). NodePort·<code>sessionAffinity</code>·<code>externalTrafficPolicy</code> 의 <b>의미는 세 모드가 동일</b>하고(3번 오답), nf_tables 가 없는 커널이었다면 <code>nft list tables</code> 가 오류를 내거나 kube-proxy 가 기동하지 못합니다 — 여기서는 파드가 <code>Running</code> 이고 테이블이 보입니다(4번 오답). 실무 판독 순서는 ① ConfigMap 의 <code>mode</code> ② 로그의 <code>Using … Proxier</code>(게이트가 꺼져 있으면 여기서 갈린다) ③ <code>nft list tables</code> ④ <code>conntrack -L</code> 로 실제 목적지 확인입니다. 모드를 바꾼 직후에는 <code>kubectl -n kube-system rollout restart ds/kube-proxy</code> 로 노드에 남은 옛 규칙을 정리합니다.",
+      whyCode: `kubectl -n kube-system logs ds/kube-proxy --tail=20 | grep -i proxier
+kubectl debug node/w1 -it --image=busybox:1.36 --profile=sysadmin -- chroot /host nft list tables
+kubectl debug node/w1 -it --image=busybox:1.36 --profile=sysadmin -- chroot /host nft list chain ip kube-proxy services
+kubectl debug node/w1 -it --image=busybox:1.36 --profile=sysadmin -- chroot /host iptables-save -t nat
+kubectl -n kube-system rollout restart ds/kube-proxy`
+    },
+    {
+      n: 2,
+      tag: "Gateway API · ReferenceGrant/BackendTLSPolicy",
+      q: "Gateway API 로 `web` 네임스페이스의 HTTPRoute 에서 `api` 네임스페이스의 Service 로 보내고, 헤더 추가·경로 재작성 필터를 붙였다. 응답이 503 이고 상태가 아래와 같다. 가장 정확한 원인과 조치는?",
+      code: `$ kubectl -n web get httproute api -o jsonpath='{range .status.parents[*]}{.conditions[*].type}={.conditions[*].status}/{.conditions[*].reason} {end}'; echo
+Accepted=True/Accepted ResolvedRefs=False/RefNotPermitted
+
+$ kubectl -n web get httproute api -o jsonpath='{.spec.rules[0].backendRefs[0]}'; echo
+{"group":"","kind":"Service","name":"api","namespace":"api","port":8080,"weight":100}
+
+$ kubectl -n web get httproute api -o jsonpath='{.spec.rules[0].filters[*].type}'; echo
+URLRewrite RequestHeaderModifier
+
+$ kubectl get referencegrant -A
+No resources found
+
+$ kubectl get backendtlspolicy -n api tls-api -o jsonpath='{.status.ancestors[*].conditions[*].reason}'; echo
+InvalidCACertificateRef
+
+$ kubectl get grpcroute -A
+error: the server doesn't have a resource type "grpcroutes"
+
+$ kubectl get pods -n api -l app=api
+NAME                   READY   STATUS    RESTARTS   AGE
+api-6b7c9d-2kx7        1/1     Running   0          19h
+api-6b7c9d-7m4qp        1/1     Running   0          19h
+
+$ curl -s -o /dev/null -w '%{http_code}\\n' https://api.example.com/v1/orders
+503`,
+      opts: [
+        { t: "Gateway API 는 설계상 **다른 네임스페이스의 Service 를 backend 로 쓸 수 없다** — `api` 서비스를 `web` 네임스페이스로 복제해 같은 네임스페이스에 두어야 한다" },
+        { t: "503 은 엔드포인트가 0개일 때만 나오는 응답이다 — `kubectl get endpointslice` 로 확인하고 `api` 디플로이먼트의 replicas·readiness 를 올린다" },
+        { t: "`BackendTLSPolicy` 는 Gateway 리스너의 TLS 를 대체하는 객체이므로 `Gateway` 에 인증서 Secret 을 넣어야 하고, 503 은 그 인증서가 만료된 결과다" },
+        { t: "`ResolvedRefs=False/RefNotPermitted` 는 **네임스페이스를 넘는 참조 허가(`ReferenceGrant`)가 없다**는 뜻이다 — `api` 네임스페이스에 `from: {kind: HTTPRoute, namespace: web}` → `to: {kind: Service}` grant 를 만들면 그 backend 가 라우팅에 다시 들어온다. 다른 backend 가 없으면 응답은 503 이라 엔드포인트 0개와 겉모습이 같다. 함께, `BackendTLSPolicy` 의 `InvalidCACertificateRef` 는 `caCertificateRefs`(같은 ns ConfigMap PEM) 또는 `wellKnownCACertificates: System` 이 없어서다" }
+      ],
+      answer: 3,
+      why: "Route 의 상태는 <b>두 축</b>으로 읽습니다 — <code>Accepted</code>(부모 Gateway 가 이 Route 를 받아들였는가)와 <code>ResolvedRefs</code>(<code>backendRefs</code>·<code>certificateRefs</code> 같은 <b>참조가 해석됐는가</b>). 증거는 <code>Accepted=True</code> 인데 <code>ResolvedRefs=False/RefNotPermitted</code> 이고, backend 가 <code>namespace: api</code> 인데 <code>kubectl get referencegrant -A</code> 가 비어 있습니다. Gateway API 는 <b>네임스페이스 교차 참조를 기본 금지</b>하고, <b>참조받는 쪽 네임스페이스</b>(여기서는 <code>api</code>)에 <code>ReferenceGrant</code> 를 두어야 허용됩니다 — <code>from: {group: gateway.networking.k8s.io, kind: HTTPRoute, namespace: web}</code>, <code>to: {group: \"\", kind: Service}</code>. grant 가 없으면 그 backend 는 <b>라우팅 대상에서 조용히 빠지고</b>, 남은 backend 가 없으면 <b>503</b> 이 됩니다. 그래서 “파드는 정상인데 503”이 나오고 2번처럼 엔드포인트를 의심하면 헛짚습니다(2번 오답). cross-ns 자체가 불가능한 것은 아니므로 1번도 오답입니다. <code>BackendTLSPolicy</code> 는 게이트웨이→백엔드 구간 TLS 설정이고 리스너 TLS(<code>Gateway</code> 의 <code>certificateRefs</code>)와 다른 객체라 3번도 오답이며, 증거의 <code>InvalidCACertificateRef</code> 는 <code>validation.caCertificateRefs</code> 가 없거나 ConfigMap 에 <code>ca.crt</code> PEM 이 없어서입니다(<code>wellKnownCACertificates: System</code> 으로 대체 가능). 마지막으로 <code>GRPCRoute</code>·<code>BackendTLSPolicy</code> 는 <b>실험 채널 CRD</b> 라 설치본에 없으면 서버가 리소스 타입을 모릅니다(<code>the server doesn't have a resource type</code>). 필터(<code>URLRewrite</code>·<code>RequestHeaderModifier</code>)는 <b>status 에 잘 드러나지 않으므로</b> 응답 헤더·경로로 직접 확인합니다.",
+      whyCode: `kubectl -n api create -f - <<'EOF'
+apiVersion: gateway.networking.k8s.io/v1beta1
+kind: ReferenceGrant
+metadata:
+  name: allow-web-route
+  namespace: api
+spec:
+  from:
+  - group: gateway.networking.k8s.io
+    kind: HTTPRoute
+    namespace: web
+  to:
+  - group: ""
+    kind: Service
+EOF
+kubectl -n web get httproute api -o jsonpath='{range .status.parents[*]}{.conditions[*].type}={.conditions[*].status}/{.conditions[*].reason} {end}'
+kubectl get crd | grep -E 'grpcroutes|backendtlspolicies'
+kubectl get backendtlspolicy -n api tls-api -o yaml | sed -n '/validation/,+8p'`
+    },
+    {
+      n: 3,
+      tag: "Ingress nginx · 413 / 504",
+      q: "업로드 API 가 413, 리포트 API 가 60초에서 정확히 504 로 실패한다. 같은 Ingress 뒤의 다른 경로는 정상이다. 아래 증거로 가장 정확한 진단과 조치는?",
+      code: `$ kubectl -n web get ingress api -o jsonpath='{.metadata.annotations}'; echo
+{"nginx.ingress.kubernetes.io/rewrite-target":"/"}
+
+$ kubectl -n web get svc api -o jsonpath='{.metadata.annotations}'; echo
+{"nginx.ingress.kubernetes.io/proxy-body-size":"25m","nginx.ingress.kubernetes.io/proxy-read-timeout":"300"}
+
+$ curl -s -o /dev/null -w '%{http_code} %{time_total}\\n' -X POST --data-binary @dump.bin https://api.example.com/upload
+413 0.291
+$ curl -s -o /dev/null -w '%{http_code} %{time_total}\\n' https://api.example.com/report/2026-12
+504 60.108
+
+$ kubectl -n ingress-nginx logs deploy/ingress-nginx-controller --tail=1 | cut -c1-150
+... [error] 31#31: *8120 upstream timed out (110: Connection timed out) while reading response header from upstream ...
+
+$ kubectl -n web describe ingress api | sed -n '/Annotations/,+3p'
+Annotations:  nginx.ingress.kubernetes.io/rewrite-target: /
+Events:       <none>`,
+      opts: [
+        { t: "두 증상 모두 **ingress-nginx 의 기본값**이다 — `proxy-body-size` 1m 이면 413, `proxy-read-timeout` 60s 면 정확히 60초에 504 다. 증거처럼 annotation 이 **Service 에만** 붙어 있으면 무시되고 Ingress 에는 `rewrite-target` 하나뿐이다. Ingress 에 `proxy-body-size: \"0\"`(또는 `25m`)·`proxy-read-timeout: \"180\"` 을 넣어야 하고, 장기 작업은 업로드 후 폴링으로 바꾸는 편이 근본적이다" },
+        { t: "413 은 NetworkPolicy 차단, 504 는 CoreDNS 응답 지연이다 — `kube-system` 의 `coredns` 로그와 `netpol` 을 확인한다" },
+        { t: "413 은 파드의 `resources.limits.memory` 초과(OOMKilled), 504 는 HPA 스케일아웃 지연이다 — 메모리 limit 과 `minReplicas` 를 올린다" },
+        { t: "annotation 이름이 틀렸다 — ingress-nginx 는 `client-max-body-size`·`client-body-timeout` 을 annotation 으로 받으므로 그 키로 바꾸면 된다" }
+      ],
+      answer: 0,
+      why: "증상이 <b>컨트롤러 기본값</b>과 정확히 일치합니다. ingress-nginx 는 <code>proxy-body-size</code> 기본 <b>1m</b> 이라 본문이 넘으면 업스트림까지 가지 않고 <b>413</b> 을 돌려주고(응답 시간도 0.3초로 즉시), <code>proxy-read-timeout</code>·<code>proxy-send-timeout</code> 기본 <b>60s</b> 라 업스트림이 헤더를 늦게 주면 <b>60.1초에 504</b> 가 납니다. 컨트롤러 로그의 <code>upstream timed out … while reading response header from upstream</code> 이 이것을 직접 말해 줍니다. 결정적인 증거는 <b>annotation 의 위치</b>입니다 — 값이 <code>svc/api</code> 에만 있고 <code>ingress/api</code> 에는 <code>rewrite-target</code> 하나뿐입니다. ingress-nginx 는 annotation 을 <b>Ingress 객체에서만</b> 읽으므로 Service 에 붙은 값은 아무 효과가 없습니다. 조치는 Ingress 에 <code>proxy-body-size</code>(<code>\"0\"</code> 이면 무제한, 명시 값이 안전)와 <code>proxy-read-timeout</code>·<code>proxy-send-timeout</code> 을 넣는 것입니다. 413·504 는 각각 L7 본문 크기·프록시 타임아웃이라 NetworkPolicy·DNS·메모리·HPA 로는 설명되지 않고(1·3번 오답), <code>client-max-body-size</code> 라는 ingress-nginx annotation 은 없습니다(4번 오답 — 원래 nginx 지시어 이름입니다). 덧붙여 <code>configuration-snippet</code> 은 <code>allow-snippet-annotations</code> 기본 <code>false</code> 라 <b>조용히 무시</b>되므로, “annotation 을 넣었는데 반영이 안 된다”면 먼저 이 스위치를 봅니다.",
+      whyCode: `kubectl -n web annotate ingress api --overwrite \\
+  nginx.ingress.kubernetes.io/proxy-body-size=25m \\
+  nginx.ingress.kubernetes.io/proxy-read-timeout=180 \\
+  nginx.ingress.kubernetes.io/proxy-send-timeout=180
+kubectl -n web get ingress api -o jsonpath='{.metadata.annotations}'
+kubectl -n ingress-nginx describe cm ingress-nginx-controller | grep -E 'allow-snippet|proxy-body|proxy-read'
+kubectl -n ingress-nginx get deploy ingress-nginx-controller -o jsonpath='{.spec.template.spec.containers[0].args}'`
+    },
+    {
+      n: 4,
+      tag: "trafficDistribution · internalTrafficPolicy",
+      q: "3개 노드 클러스터에서 `trafficDistribution: PreferClose` 로 바꿨는데 존 간 트래픽 비율이 그대로다. 파드는 세 노드에 하나씩 있고 서비스는 정상이다. 아래 증거로 가장 정확한 설명은?",
+      code: `$ kubectl -n shop get svc api -o jsonpath='{.spec.trafficDistribution} {.spec.internalTrafficPolicy} {.spec.type}'; echo
+PreferClose Cluster ClusterIP
+
+$ kubectl get nodes -L topology.kubernetes.io/zone
+NAME   STATUS   ROLES    AGE   VERSION   ZONE
+w1     Ready    <none>   30d   v1.32.4
+w2     Ready    <none>   30d   v1.32.4
+w3     Ready    <none>   30d   v1.32.4
+
+$ kubectl -n shop get endpointslice -l kubernetes.io/service-name=api \\
+  -o jsonpath='{range .items[*]}{.metadata.name}{" zones=["}{.endpoints[*].zone}{"] hints="}{.endpoints[*].hints}{"\\n"}{end}'
+api-4xk7d zones=[] hints=
+api-9p2mq zones=[] hints=
+
+$ kubectl -n shop get pod -l app=api -o wide
+NAME                READY   STATUS    RESTARTS   AGE   NODE
+api-6b7c9d-2kx7     1/1     Running   0          2d    w1
+api-6b7c9d-7m4qp     1/1     Running   0          2d    w2
+api-6b7c9d-x9t2v     1/1     Running   0          2d    w3`,
+      opts: [
+        { t: "`trafficDistribution` 은 `externalTrafficPolicy` 의 새 이름이다 — `Local` 로 바꿔야 존·노드 선호가 적용되고 소스 IP 도 보존된다" },
+        { t: "`PreferClose` 는 kube-proxy **IPVS 모드에서만** 구현되어 있다 — iptables 모드인 이 클러스터에서는 모드를 바꿔야 효과가 난다" },
+        { t: "`PreferClose` 는 **힌트**이고 kube-proxy 는 노드의 `topology.kubernetes.io/zone` 과 EndpointSlice `endpoints[].zone` 을 비교해 판단한다 — 증거처럼 노드에 존 라벨이 없어 `zone`·`hints` 가 비면 모든 엔드포인트가 동등해 **효과가 0** 이다. 노드에 존 라벨을 붙이고 kube-proxy 를 롤아웃해 다시 계산시킨다" },
+        { t: "힌트가 무시되는 것은 정상이므로 `clusterIP: None`(Headless)으로 바꿔 DNS 라운드로빈으로 존을 제어하면 된다" }
+      ],
+      answer: 2,
+      why: "<code>trafficDistribution: PreferClose</code> 는 <b>“가까운 엔드포인트를 먼저 쓰라”는 힌트</b>이고, kube-proxy 는 <b>노드의 <code>topology.kubernetes.io/zone</code> 라벨</b>과 <b>EndpointSlice 의 <code>endpoints[].zone</code></b> 을 비교해 같은 존 엔드포인트를 우선하는 규칙을 만듭니다. 증거가 그 전제를 무너뜨립니다 — <code>kubectl get nodes -L topology.kubernetes.io/zone</code> 의 <code>ZONE</code> 이 모두 비어 있고, 그래서 EndpointSlice 의 <code>zones=[]</code>·<code>hints=</code> 가 비었습니다. 존 정보가 없으면 모든 엔드포인트가 동등해 <b>켠 것과 끈 것이 같습니다</b>. 라벨을 붙인 뒤(<code>kubectl label node w1 topology.kubernetes.io/zone=zone-a</code> 등) kube-proxy 가 규칙을 다시 만들도록 롤아웃해야 하고, 라벨만 붙이고 기다린다고 바로 바뀌지는 않습니다. <code>PreferClose</code> 는 <code>externalTrafficPolicy</code> 와 다른 필드이고(<code>externalTrafficPolicy</code> 는 노드 <b>밖에서</b> 들어오는 트래픽의 소스 IP·노드 선택), 모드 의존 구현도 아닙니다(1·2번 오답). Headless 로 바꾸면 <b>클라이언트 DNS 해석</b>에 맡기게 되어 오히려 제어가 어려워집니다(4번 오답). 대조되는 축이 <code>internalTrafficPolicy: Local</code> 인데, 이것은 힌트가 아니라 <b>같은 노드 엔드포인트만 쓰는 강제</b>라 폴백이 없습니다 — 파드가 없는 노드에서 그 서비스를 호출하면 그냥 실패합니다.",
+      whyCode: `kubectl label node w1 topology.kubernetes.io/zone=zone-a --overwrite
+kubectl label node w2 topology.kubernetes.io/zone=zone-b --overwrite
+kubectl label node w3 topology.kubernetes.io/zone=zone-c --overwrite
+kubectl -n kube-system rollout restart ds/kube-proxy
+kubectl -n shop get endpointslice -l kubernetes.io/service-name=api -o custom-columns=NAME:.metadata.name,ZONES:.endpoints[*].zone,HINTS:.endpoints[*].hints
+kubectl -n shop get svc api -o jsonpath='{.spec.trafficDistribution} {.spec.internalTrafficPolicy}'`
+    },
+    {
+      n: 5,
+      tag: "ANP · dual-stack · MTU",
+      q: "AdminNetworkPolicy·dual-stack·MTU 진단에 대한 설명 중 **틀린 것**은?",
+      code: `$ kubectl get adminnetworkpolicy
+NAME             PRECEDENCE   AGE
+block-metadata   50           3d
+
+$ kubectl get adminnetworkpolicy block-metadata \\
+    -o jsonpath='{.spec.rules[*].action} {.spec.rules[*].to[*].namespaces.matchLabels}'; echo
+Deny {"kubernetes.io/metadata.name":"shop"}
+
+$ kubectl -n shop get networkpolicy
+NAME           POD-SELECTOR   AGE
+allow-egress   <none>         3d
+
+$ kubectl -n shop exec deploy/web -- curl -s -m 3 -o /dev/null -w '%{http_code}\\n' http://10.0.5.20:9090/metrics
+Ctrl+C
+
+$ kubectl -n shop get svc web -o jsonpath='{.spec.ipFamilyPolicy} {.spec.ipFamilies} {.spec.clusterIPs}'; echo
+RequireDualStack [IPv4 IPv6] ["10.96.14.7","fd00:10:96::e07"]
+
+$ kubectl -n shop exec deploy/web -- ping -M do -c1 -s 1400 10.0.9.14
+1 packets transmitted, 0 received, 100% packet loss
+$ kubectl -n shop exec deploy/web -- ping -M do -c1 -s 1200 10.0.9.14
+1 packets transmitted, 1 received, 0% packet loss`,
+      opts: [
+        { t: "`AdminNetworkPolicy` 는 클러스터 스코프이고 `precedence` 가 **낮을수록 먼저** 평가되며, 규칙의 `Pass` 는 판단을 다음 계층으로 넘긴다. CNI 가 이 API 를 구현해야 실제로 강제된다" },
+        { t: "`AdminNetworkPolicy` 의 `Deny` 는 같은 네임스페이스의 `NetworkPolicy` `Allow` 로 덮을 수 있으므로, 테넌트가 자기 정책을 넣으면 관리자의 차단은 풀린다" },
+        { t: "`RequireDualStack` 서비스는 `clusterIPs` 가 두 개이고 `ipFamilyPolicy`·`ipFamilies` 는 생성 후 변경할 수 없어, 패밀리를 바꾸려면 서비스를 다시 만들어야 한다" },
+        { t: "`ping -M do -s 1400` 은 실패하고 `-s 1200` 은 통과하면 경로 MTU 가 그 사이에 있다는 뜻으로, overlay MTU 설정이나 PMTUD(ICMP frag needed) 차단을 의심한다 — 작은 요청은 되고 큰 응답에서 멈추는 증상과 같은 뿌리다" }
+      ],
+      answer: 1,
+      why: "2번이 틀렸습니다. <b>평가 순서가 ANP → NetworkPolicy → BNP</b> 이고, ANP 의 <code>Deny</code> 는 <b>테넌트 <code>NetworkPolicy</code> 의 <code>Allow</code> 로 덮을 수 없습니다</b> — 그것이 클러스터 관리자 정책을 따로 만든 이유입니다. 테넌트가 덮을 수 있는 것은 <code>BaselineAdminNetworkPolicy</code> 쪽으로, BNP 는 “테넌트 정책이 침묵할 때의 기본값”이라 <code>NetworkPolicy</code> 가 있으면 양보합니다. 증거도 같은 이야기입니다 — <code>shop</code> 에 <code>allow-egress</code> 가 있는데도 <code>block-metadata</code>(<code>precedence 50</code>, <code>Deny</code>)가 <code>shop</code> 을 대상으로 걸려 9090 호출이 멈춥니다. 1번은 맞습니다: <code>precedence</code> 0~1000 에서 낮을수록 먼저이고 첫 <code>Allow</code>/<code>Deny</code> 가 판단을 확정하며 <code>Pass</code> 는 다음 계층으로 넘깁니다. 단 <b>CNI 구현이 없으면 객체는 Accepted 인데 트래픽은 그대로</b>입니다. 3번도 맞습니다: <code>ipFamilyPolicy</code>·<code>ipFamilies</code> 는 <b>불변</b>이고 첫 패밀리가 primary 라서, 패밀리를 바꾸려면 서비스를 재생성해야 합니다(<code>clusterIPs</code> 는 두 주소, <code>clusterIP</code> 는 대표값). 4번도 맞습니다: <code>-M do</code>(DF 플래그) 는 경로 MTU 보다 큰 패킷을 <b>쪼개지 말고</b> 보내라는 뜻이라, 1400 실패·1200 성공은 MTU 가 그 사이에 있다는 신호이고 overlay 헤더(50B+)·PMTUD 차단이 원인입니다 — <b>TCP 핸드셰이크는 되는데 큰 응답에서 멈추는</b> 증상이 정확히 같은 뿌리입니다.",
+      whyCode: `kubectl get adminnetworkpolicy -o custom-columns=NAME:.metadata.name,PREC:.spec.priority,ACTIONS:.spec.rules[*].action
+kubectl get baselineadminnetworkpolicy -A
+kubectl label --list node w1 | grep topology.kubernetes.io/zone
+kubectl -n shop exec deploy/web -- ip -4 addr show eth0 | grep -o 'mtu [0-9]*'
+kubectl -n shop exec deploy/web -- ping -M do -c1 -s 1400 10.0.9.14
+conntrack -L 2>/dev/null | grep 10.96.14.7 | head -3`
+    }
+  ];
+
+  var LETTER = ["A", "B", "C", "D", "E"];
+  var queue = [];
+  var idx = 0;
+  var picks = {};
+
+  var el = {
+    quizCard: document.getElementById("quizCard"),
+    qCount: document.getElementById("qCount"),
+    qTag: document.getElementById("qTag"),
+    bar: document.getElementById("bar"),
+    qText: document.getElementById("qText"),
+    qCodeWrap: document.getElementById("qCodeWrap"),
+    opts: document.getElementById("opts"),
+    explainWrap: document.getElementById("explainWrap"),
+    footWrap: document.getElementById("footWrap"),
+    nextBtn: document.getElementById("nextBtn"),
+    result: document.getElementById("result"),
+    ring: document.getElementById("ring"),
+    scoreNum: document.getElementById("scoreNum"),
+    scoreOf: document.getElementById("scoreOf"),
+    resTitle: document.getElementById("resTitle"),
+    resSub: document.getElementById("resSub"),
+    tRight: document.getElementById("tRight"),
+    tWrong: document.getElementById("tWrong"),
+    tScore: document.getElementById("tScore"),
+    revList: document.getElementById("revList"),
+    retryWrong: document.getElementById("retryWrong"),
+    retryAll: document.getElementById("retryAll"),
+    toggleAll: document.getElementById("toggleAll")
+  };
+
+  var allShown = false;
+
+  function esc(s) {
+    return String(s).replace(/[&<>"']/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+    });
+  }
+
+  function md(s) {
+    var out = esc(s);
+    out = out.replace(/&lt;b&gt;/g, "<b>").replace(/&lt;\/b&gt;/g, "</b>");
+    out = out.replace(/&lt;code&gt;/g, "<code>").replace(/&lt;\/code&gt;/g, "</code>");
+    out = out.replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>");
+    return out.replace(/`([^`]+)`/g, function (m, code) {
+      return "<code>" + code + "</code>";
+    });
+  }
+
+  function byId(n) {
+    for (var i = 0; i < QS.length; i++) { if (QS[i].n === n) { return QS[i]; } }
+    return null;
+  }
+
+  function start(ids) {
+    queue = ids.slice();
+    idx = 0;
+    picks = {};
+    allShown = false;
+    if (el.toggleAll) { el.toggleAll.textContent = "전체 해설 보기"; }
+    el.result.hidden = true;
+    el.quizCard.hidden = false;
+    render();
+    el.quizCard.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
+  function render() {
+    var q = byId(queue[idx]);
+    var picked = picks[q.n];
+    var answered = typeof picked === "number";
+
+    el.qCount.textContent = (idx + 1) + " / " + queue.length;
+    el.qTag.textContent = q.tag + " · Q" + q.n;
+    el.bar.style.width = (((idx + 1) / queue.length) * 100) + "%";
+    el.qText.innerHTML = md(q.q);
+    el.qCodeWrap.innerHTML = q.code ? "<pre><code>" + esc(q.code) + "</code></pre>" : "";
+
+    var html = "";
+    for (var i = 0; i < q.opts.length; i++) {
+      html += "<button class=\"opt\" type=\"button\" data-i=\"" + i + "\">" +
+        "<span class=\"k\">" + LETTER[i] + "</span>" +
+        "<span class=\"txt\">" + md(q.opts[i].t) + "</span>" +
+        "<span class=\"mk\"></span></button>";
+    }
+    el.opts.innerHTML = html;
+    el.opts.className = "opts";
+
+    if (answered) {
+      paint(q, picked);
+    } else {
+      el.explainWrap.innerHTML = "";
+      el.footWrap.hidden = true;
+    }
+  }
+
+  function paint(q, picked) {
+    var nodes = el.opts.querySelectorAll(".opt");
+    for (var i = 0; i < nodes.length; i++) {
+      var b = nodes[i];
+      b.classList.remove("correct", "wrong", "dim");
+      var mk = b.querySelector(".mk");
+      if (i === q.answer) {
+        b.classList.add("correct");
+        if (mk) { mk.textContent = "✓"; }
+      } else if (i === picked) {
+        b.classList.add("wrong");
+        if (mk) { mk.textContent = "✕"; }
+      } else {
+        b.classList.add("dim");
+      }
+    }
+    el.opts.classList.add("locked");
+
+    var ok = picked === q.answer;
+    var ex = "<div class=\"explain\">" +
+      "<div class=\"verdict " + (ok ? "ok" : "no") + "\">" +
+      (ok ? "✓ 정답입니다" : "✕ 오답 — 정답은 " + LETTER[q.answer]) +
+      "</div>" +
+      "<p>" + md(q.why) + "</p>";
+    if (q.whyCode) {
+      ex += "<div class=\"lbl\">명령 흐름</div><pre><code>" + esc(q.whyCode) + "</code></pre>";
+    }
+    ex += "</div>";
+    el.explainWrap.innerHTML = ex;
+
+    el.footWrap.hidden = false;
+    el.nextBtn.textContent = (idx + 1 < queue.length) ? "다음 문제 →" : "결과 보기 →";
+  }
+
+  el.opts.addEventListener("click", function (ev) {
+    var btn = ev.target.closest(".opt");
+    if (!btn) { return; }
+    var q = byId(queue[idx]);
+    if (typeof picks[q.n] === "number") { return; }
+    var i = parseInt(btn.getAttribute("data-i"), 10);
+    picks[q.n] = i;
+    paint(q, i);
+    setTimeout(function () {
+      if (el.footWrap.hidden) { return; }
+      el.footWrap.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    }, 90);
+  });
+
+  el.nextBtn.addEventListener("click", function () {
+    if (idx + 1 < queue.length) {
+      idx += 1;
+      render();
+      el.quizCard.scrollIntoView({ behavior: "smooth", block: "start" });
+    } else {
+      showResult();
+    }
+  });
+
+  function showResult() {
+    var total = queue.length;
+    var right = 0;
+    for (var i = 0; i < queue.length; i++) {
+      var q = byId(queue[i]);
+      if (picks[q.n] === q.answer) { right += 1; }
+    }
+    var wrong = total - right;
+    var score = Math.round((right / total) * 100);
+
+    el.quizCard.hidden = true;
+    el.result.hidden = false;
+
+    el.scoreNum.textContent = score;
+    el.scoreOf.textContent = right + " / " + total;
+    var deg = (score / 100) * 360;
+    var color = score >= 80 ? "#39d3a2" : (score >= 60 ? "#ffc457" : "#ff6b6b");
+    el.scoreNum.style.color = color;
+    el.ring.style.background = "conic-gradient(" + color + " 0deg, " + color + " " + deg + "deg, #1c2735 " + deg + "deg)";
+
+    el.tRight.textContent = String(right);
+    el.tWrong.textContent = String(wrong);
+    el.tScore.textContent = score + "점";
+
+    if (score === 100) {
+      el.resTitle.textContent = "만점입니다 🎯";
+      el.resSub.textContent = "KUBE-* 체인이 없는 것은 nftables 모드의 정상이고, ResolvedRefs=False 는 참조 허가(ReferenceGrant) 문제이며, 413·504 는 컨트롤러 기본값(1m·60s)이고, PreferClose 는 zone 라벨이 있어야 계산되며, ANP 의 Deny 는 테넌트 NetworkPolicy 로 덮을 수 없습니다 — 이 다섯 줄이면 충분합니다.";
+    } else if (score >= 80) {
+      el.resTitle.textContent = "합격선 통과 (" + score + "점)";
+      el.resSub.textContent = "CKA 합격선 66%를 넘었습니다. 틀린 " + wrong + "문항의 판단 기준 한 줄(어느 계층인가 — 구현 모드·참조 허가·프록시 기본값·스케줄 힌트·정책 위계)만 다시 확인하면 충분합니다.";
+    } else if (score >= 60) {
+      el.resTitle.textContent = "조금만 더 (" + score + "점)";
+      el.resSub.textContent = "합격선 근처입니다. 오답 " + wrong + "문항이 'nftables 모드(1)' · 'Gateway API 참조(2)' · 'Ingress 413/504(3)' · 'trafficDistribution(4)' · 'ANP·dual-stack·MTU(5)' 중 어디서 갈렸는지 찾고 오답만 다시 풀어 보세요.";
+    } else {
+      el.resTitle.textContent = "다시 한 번 (" + score + "점)";
+      el.resSub.textContent = "이론 1(nftables 모드에서 무엇이 보이는가)과 2(ReferenceGrant·ResolvedRefs)를 먼저 펼쳐 보세요. '그 계층이 무엇으로 구현되어 있는가'로 보면 답이 좁혀집니다.";
+    }
+
+    var html = "";
+    for (var j = 0; j < queue.length; j++) {
+      var qq = byId(queue[j]);
+      var p = picks[qq.n];
+      var good = p === qq.answer;
+      html += "<div class=\"rev " + (good ? "ok" : "no") + "\">" +
+        "<div class=\"rev-top\">" +
+        "<span class=\"rev-no\">Q" + qq.n + "</span>" +
+        "<span class=\"" + (good ? "mark-ok" : "mark-no") + "\">" + (good ? "정답" : "오답") + "</span>" +
+        "</div>" +
+        "<p class=\"rev-q\">" + md(qq.q) + "</p>" +
+        "<p class=\"rev-ans\">내 답 <b>" + (typeof p === "number" ? LETTER[p] : "-") + "</b> · 정답 <b>" + LETTER[qq.answer] + "</b></p>" +
+        "<div class=\"rev-why\"" + (good ? " hidden" : "") + "><span class=\"lbl\">" + (good ? "해설" : "오답 풀이") + "</span>" + md(qq.why) + "</div>" +
+        "</div>";
+    }
+    el.revList.innerHTML = html;
+
+    el.retryWrong.style.display = wrong > 0 ? "" : "none";
+    el.retryWrong.textContent = "오답만 다시 풀기 (" + wrong + "문항)";
+    el.toggleAll.textContent = "전체 해설 보기";
+    el.toggleAll.style.display = "";
+    allShown = false;
+
+    el.result.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
+  el.toggleAll.addEventListener("click", function () {
+    allShown = !allShown;
+    var boxes = el.revList.querySelectorAll(".rev-why");
+    for (var i = 0; i < boxes.length; i++) {
+      boxes[i].hidden = !allShown;
+    }
+    el.toggleAll.textContent = allShown ? "전체 해설 접기" : "전체 해설 보기";
+  });
+
+  el.retryWrong.addEventListener("click", function () {
+    var ids = [];
+    for (var i = 0; i < queue.length; i++) {
+      var q = byId(queue[i]);
+      if (picks[q.n] !== q.answer) { ids.push(q.n); }
+    }
+    if (!ids.length) { return; }
+    start(ids);
+  });
+
+  el.retryAll.addEventListener("click", function () {
+    var ids = [];
+    for (var i = 0; i < QS.length; i++) { ids.push(QS[i].n); }
+    start(ids);
+  });
+
+  // 시작
+  var all = [];
+  for (var i = 0; i < QS.length; i++) { all.push(QS[i].n); }
+  start(all);
+})();
+</script>
+</body>
+</html>
