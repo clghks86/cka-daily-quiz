@@ -307,7 +307,7 @@
           <li><b><code>backoffLimitPerIndex</code></b>(1.33 안정) — <b>인덱스별</b> 실패 허용 횟수. 초과한 인덱스는 <code>status.failedIndexes</code> 에 기록되고, <b>다른 인덱스는 계속 돕니다</b>. 모든 인덱스가 끝났을 때 실패 인덱스가 하나라도 있으면 Job 은 <code>Failed</code>(reason <code>FailedIndexes</code>). 1.31+ 는 먼저 <code>FailureTarget</code> 을 달고, 파드가 모두 종료된 뒤 <code>Failed</code> 로 마감합니다. 성공 인덱스는 설정과 무관하게 <code>status.completedIndexes</code> 에 기록됩니다.</li>
           <li><b><code>maxFailedIndexes</code></b> — 실패 인덱스가 이 수를 <b>초과</b>하면 그 시점에 남은 파드를 모두 종료하고 Job 을 실패로 끝냅니다.</li>
           <li><b><code>podFailurePolicy</code> 의 <code>FailIndex</code> 액션</b> — 그 인덱스만 바로 실패로 처리해 재시도 낭비를 없앱니다(Day 27 의 <code>FailJob</code>·<code>Count</code>·<code>Ignore</code> 와 같은 가족).</li>
-          <li><b><code>successPolicy</code></b>(Indexed 전용, 1.32 베타) — <code>rules[]</code> 에 <code>succeededIndexes</code>(예 <code>"0,2-3"</code>)나 <code>succeededCount</code>. 규칙은 순서대로 평가하고 하나라도 만족하면 <code>SuccessCriteriaMet</code>(reason <code>SuccessPolicy</code>) → 남은 파드 종료 → <code>Complete</code>. 리더·워커(MPI·PyTorch)에서 <b>리더 인덱스 하나만 성공하면 전체 성공</b>으로 삼는 용도입니다. 성공 정책과 실패 정책(<code>backoffLimit</code>·<code>podFailurePolicy</code>)이 함께 걸리면 <b>먼저 충족된 쪽이 이깁니다</b>.</li>
+          <li><b><code>successPolicy</code></b>(Indexed 전용, 1.33 안정) — <code>rules[]</code> 에 <code>succeededIndexes</code>(예 <code>"0,2-3"</code>)나 <code>succeededCount</code>. 규칙은 순서대로 평가하고 하나라도 만족하면 <code>SuccessCriteriaMet</code>(reason <code>SuccessPolicy</code>) → 남은 파드 종료 → <code>Complete</code>. 리더·워커(MPI·PyTorch)에서 <b>리더 인덱스 하나만 성공하면 전체 성공</b>으로 삼는 용도입니다. 성공 정책과 실패 정책(<code>backoffLimit</code>·<code>podFailurePolicy</code>)이 함께 걸리면 <b>먼저 충족된 쪽이 이깁니다</b>.</li>
         </ul>
 
         <pre><code># 인덱스 단위 재시도 + 실패 인덱스 상한
@@ -363,7 +363,7 @@ $ kubectl logs renders-1-9p2m -c render
           <tr><td><code>successPolicy</code></td><td>Indexed 전용 — <code>succeededIndexes</code>·<code>succeededCount</code> 로 조기 성공</td></tr>
         </table>
 
-        <div class="callout"><b>상태 판독</b> — <code>completedIndexes</code>(성공 인덱스)·<code>failedIndexes</code>(실패 인덱스)가 먼저 보입니다. <code>Failed</code> 의 reason 은 <code>FailedIndexes</code>(실패 인덱스 존재), <code>BackoffLimitExceeded</code>(전역 <code>backoffLimit</code> 초과), <code>DeadlineExceeded</code>(<code>activeDeadlineSeconds</code>)로 갈립니다. "<code>backoffLimitPerIndex</code> 를 걸었는데 <code>backoffLimit</code> 도 있으면?" — <b>전역 한도와 인덱스별 한도는 별개</b>이므로 둘 다 봅니다. 파드 정리 후 결과를 볼 때는 <code>FailureTarget</code>·<code>SuccessCriteriaMet</code>(전이 조건)와 <code>Failed</code>·<code>Complete</code>(종료 조건)을 구분하세요.</div>
+        <div class="callout"><b>상태 판독</b> — <code>completedIndexes</code>(성공 인덱스)·<code>failedIndexes</code>(실패 인덱스)가 먼저 보입니다. <code>Failed</code> 의 reason 은 <code>FailedIndexes</code>(실패 인덱스 존재), <code>BackoffLimitExceeded</code>(전역 <code>backoffLimit</code> 초과), <code>DeadlineExceeded</code>(<code>activeDeadlineSeconds</code>)로 갈립니다. "<code>backoffLimitPerIndex</code> 를 걸면 전역 <code>backoffLimit</code> 의 기본값이 6 이 아니라 <b>MaxInt32(2147483647)</b> 로 바뀝니다 — 그래서 인덱스별 한도가 실질적인 재시도 한도가 되고, 전역 <code>backoffLimit</code> 은 명시했을 때만 별도 상한으로 작동합니다. 파드 정리 후 결과를 볼 때는 <code>FailureTarget</code>·<code>SuccessCriteriaMet</code>(전이 조건)와 <code>Failed</code>·<code>Complete</code>(종료 조건)을 구분하세요.</div>
       </div>
     </details>
 
