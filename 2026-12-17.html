@@ -1,0 +1,1126 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b0f14">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='88'%3E%E2%98%B8%EF%B8%8F%3C/text%3E%3C/svg%3E">
+<title>Day 29 · Workloads &amp; Scheduling 심화 — Job 병렬성(Indexed·backoffLimitPerIndex·maxFailedIndexes·successPolicy) · VPA vs HPA(updateMode·requests 충돌) · HPA behavior(selectPolicy·stabilization) · Descheduler(DeschedulerPolicy·LowNodeUtilization) · RuntimeClass·pod overhead · PDB unhealthyPodEvictionPolicy · nodeAffinity.matchFields · StatefulSet partition</title>
+<style>
+  :root{
+    --bg:#0b0f14; --bg-soft:#111823; --card:#151d29; --card-2:#1b2532;
+    --line:#243040; --line-soft:#1d2735;
+    --text:#e8eef7; --muted:#8fa1b8;
+    --accent:#4f9dff; --accent-2:#39d3a2; --accent-ink:#06121f;
+    --red:#ff6b6b; --red-soft:rgba(255,107,107,.12);
+    --green:#39d3a2; --green-soft:rgba(57,211,162,.12);
+    --amber:#ffc457;
+    --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html{-webkit-text-size-adjust:100%;scroll-behavior:smooth}
+  [hidden]{display:none !important}
+  body{
+    margin:0;
+    background:radial-gradient(1000px 460px at 50% -200px, rgba(79,157,255,.18), transparent 60%), var(--bg);
+    color:var(--text);
+    font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Pretendard","Malgun Gothic",system-ui,sans-serif;
+    font-size:16px;line-height:1.65;letter-spacing:-.01em;
+    padding:0 16px calc(48px + env(safe-area-inset-bottom));
+  }
+  a{color:var(--accent);text-decoration:none}
+  .wrap{max-width:640px;margin:0 auto}
+
+  /* 상단바 */
+  .topbar{
+    position:sticky;top:0;z-index:20;
+    display:flex;align-items:center;justify-content:space-between;gap:10px;
+    margin:0 -16px 4px;padding:12px 16px;
+    background:rgba(11,15,20,.78);
+    -webkit-backdrop-filter:saturate(180%) blur(14px);backdrop-filter:saturate(180%) blur(14px);
+    border-bottom:1px solid rgba(36,48,64,.6);
+  }
+  .back{font-size:14.5px;font-weight:600;color:#c3d2e6;min-height:44px;display:flex;align-items:center;gap:4px;padding-right:8px}
+  .badge{
+    font-size:12px;font-weight:700;letter-spacing:.03em;
+    padding:6px 11px;border-radius:999px;
+    background:rgba(79,157,255,.13);color:#8ec2ff;border:1px solid rgba(79,157,255,.3);
+  }
+
+  /* 히어로 */
+  .hero{padding:20px 2px 4px}
+  .eyebrow{display:flex;align-items:center;gap:8px;margin:0;font-size:11.5px;font-weight:700;letter-spacing:.09em;text-transform:uppercase;color:var(--accent-2)}
+  .eyebrow .dot{width:6px;height:6px;border-radius:50%;background:var(--accent-2);box-shadow:0 0 0 3px rgba(57,211,162,.18)}
+  .hero h1{margin:10px 0 6px;font-size:26px;line-height:1.3;font-weight:780;letter-spacing:-.03em}
+  .hero h1 span{display:block;font-size:15px;font-weight:600;color:#b9c9dd;letter-spacing:-.01em;margin-top:8px;line-height:1.5}
+  .hero h1 span code{font-family:var(--mono);font-size:13.2px;background:rgba(120,160,220,.14);color:#a9d0ff;padding:1px 5px;border-radius:5px;overflow-wrap:anywhere;word-break:break-word}
+  .metaline{display:flex;flex-wrap:wrap;gap:7px;margin-top:14px}
+  .metaline span{font-size:12px;color:#c3d2e6;background:rgba(255,255,255,.055);border:1px solid var(--line);padding:5px 10px;border-radius:999px}
+  .cta-row{display:flex;gap:10px;margin-top:18px}
+  .btn{
+    display:inline-flex;align-items:center;justify-content:center;gap:7px;
+    min-height:54px;padding:0 18px;border-radius:14px;border:1px solid transparent;
+    font-size:15.5px;font-weight:750;font-family:inherit;letter-spacing:-.01em;
+    cursor:pointer;transition:transform .12s ease,filter .12s ease,background .15s ease;
+  }
+  .btn:active{transform:scale(.985)}
+  .btn.primary{flex:1;background:linear-gradient(180deg,#5aa7ff,#3d86e8);color:var(--accent-ink);box-shadow:0 8px 22px rgba(61,134,232,.32)}
+  .btn.ghost{background:rgba(255,255,255,.05);color:#c3d2e6;border-color:var(--line)}
+  .btn.ghost:active{background:rgba(255,255,255,.09)}
+
+  /* 섹션 공통 */
+  .sec{margin-top:34px}
+  .sec-head{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin-bottom:12px;padding:0 2px}
+  .sec-head h2{margin:0;font-size:17px;font-weight:750;letter-spacing:-.02em}
+  .sec-head .hint{font-size:12px;color:var(--muted)}
+
+  /* 접이식 이론 */
+  details.acc{
+    background:var(--card);border:1px solid var(--line-soft);border-radius:16px;
+    margin-bottom:10px;overflow:hidden;
+  }
+  details.acc[open]{background:var(--card-2);border-color:#2a3b53}
+  details.acc summary{
+    list-style:none;cursor:pointer;
+    display:flex;align-items:center;gap:12px;
+    min-height:60px;padding:14px 16px;
+    font-size:15px;font-weight:700;letter-spacing:-.01em;
+  }
+  details.acc summary::-webkit-details-marker{display:none}
+  details.acc summary .num{
+    flex:none;width:26px;height:26px;border-radius:8px;display:grid;place-items:center;
+    font-size:12.5px;font-weight:800;background:#1e2a3a;color:#9db2cc;border:1px solid var(--line);
+  }
+  details.acc[open] summary .num{background:linear-gradient(145deg,#2f7be8,#39d3a2);color:#06121f;border-color:transparent}
+  details.acc summary .t{flex:1;min-width:0}
+  details.acc summary .t code{overflow-wrap:anywhere;word-break:break-word}
+  details.acc summary .arrow{color:#5d7590;font-size:13px;transition:transform .2s ease}
+  details.acc[open] summary .arrow{transform:rotate(180deg)}
+  .acc-body{padding:2px 16px 18px;font-size:14.5px;color:#cfdcec}
+  .acc-body p{margin:10px 0}
+  .acc-body ul{margin:10px 0;padding-left:19px}
+  .acc-body ol{margin:10px 0;padding-left:20px}
+  .acc-body li{margin:6px 0}
+  .acc-body strong{color:#fff;font-weight:700}
+  .acc-body code{
+    font-family:var(--mono);font-size:12.8px;
+    background:rgba(120,160,220,.14);color:#a9d0ff;
+    padding:1.5px 6px;border-radius:6px;
+    overflow-wrap:anywhere;
+  }
+  .acc-body h4{margin:16px 0 6px;font-size:13px;font-weight:800;letter-spacing:.02em;color:var(--accent-2);text-transform:uppercase}
+
+  /* 코드 블록: 가로 스크롤 */
+  pre{
+    margin:10px 0;padding:13px 14px;
+    background:#0a0f16;border:1px solid #1e2a38;border-radius:12px;
+    overflow-x:auto;-webkit-overflow-scrolling:touch;
+    font-family:var(--mono);font-size:12.6px;line-height:1.7;color:#cfe4ff;
+    white-space:pre;
+  }
+  pre code{background:none;color:inherit;padding:0;font-size:inherit}
+  pre::-webkit-scrollbar{height:5px}
+  pre::-webkit-scrollbar-thumb{background:#2a3a4d;border-radius:99px}
+
+  /* 표 */
+  .tbl{width:100%;border-collapse:collapse;margin:12px 0;font-size:13.2px}
+  .tbl th,.tbl td{border:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top}
+  .tbl th{background:rgba(255,255,255,.045);font-weight:700;color:#dbe7f5;white-space:nowrap}
+  .tbl td{color:#c2d1e2}
+  .tbl td code,.tbl th code{font-family:var(--mono);font-size:12px;background:rgba(120,160,220,.14);color:#a9d0ff;padding:1px 5px;border-radius:5px;overflow-wrap:anywhere}
+  br.mb{display:none}
+  @media (max-width:480px){
+    .tbl{font-size:12.4px}
+    .tbl th{white-space:normal}
+    .tbl th,.tbl td{padding:7px 8px}
+    .tbl td,.tbl th{overflow-wrap:anywhere;word-break:keep-all}
+    br.mb{display:inline}
+    /* 짧은 키워드 열은 단어 중간에서 끊기지 않게 폭을 주고 글자를 줄인다 */
+    .tbl td code,.tbl th code{font-size:11.2px;letter-spacing:-.02em}
+    .tbl-key col.k{width:38%}
+    .tbl-rule col.k{width:53%}
+    .tbl-cmp col.c1{width:26%}
+    .tbl-cmp col.c2{width:37%}
+    .tbl-cmp col.c3{width:37%}
+    .tbl-mx col.c1{width:30%}
+    .tbl-mx col.c2{width:35%}
+    .tbl-mx col.c3{width:35%}
+  }
+
+  .callout{
+    margin:12px 0;padding:12px 14px;border-radius:12px;
+    background:rgba(255,196,87,.08);border:1px solid rgba(255,196,87,.28);
+    font-size:13.4px;color:#ffe3ac;
+  }
+  .callout b{color:#ffd27e}
+
+  /* 퀴즈 */
+  .quiz-card{
+    background:var(--card);border:1px solid var(--line);border-radius:20px;
+    padding:18px 16px 20px;box-shadow:0 14px 40px rgba(0,0,0,.35);
+  }
+  .qtop{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px}
+  .qcount{font-size:12.5px;font-weight:700;color:var(--muted);letter-spacing:.04em}
+  .qtag{font-size:11.5px;font-weight:700;color:#8ec2ff;background:rgba(79,157,255,.12);border:1px solid rgba(79,157,255,.28);padding:4px 9px;border-radius:8px}
+  .bar{height:5px;border-radius:99px;background:#1c2735;overflow:hidden;margin-bottom:18px}
+  .bar > i{display:block;height:100%;width:0;border-radius:99px;background:linear-gradient(90deg,#4f9dff,#39d3a2);transition:width .3s ease}
+  .qtext{margin:0 0 12px;font-size:17px;line-height:1.55;font-weight:700;letter-spacing:-.02em}
+  .qtext code{font-family:var(--mono);font-size:14px;background:rgba(120,160,220,.14);color:#a9d0ff;padding:1.5px 6px;border-radius:6px;overflow-wrap:anywhere}
+  .qcard pre{margin:0 0 14px}
+
+  .opts{display:flex;flex-direction:column;gap:9px;margin-top:4px}
+  .opt{
+    display:flex;align-items:flex-start;gap:11px;width:100%;
+    min-height:58px;padding:13px 14px;border-radius:13px;
+    background:#101825;border:1.5px solid #26313f;color:var(--text);
+    font-family:inherit;font-size:14.6px;line-height:1.5;text-align:left;letter-spacing:-.01em;
+    cursor:pointer;transition:background .14s ease,border-color .14s ease,transform .1s ease;
+  }
+  .opt:active{transform:scale(.994)}
+  .opt .k{
+    flex:none;width:24px;height:24px;border-radius:7px;display:grid;place-items:center;
+    font-family:var(--mono);font-size:12px;font-weight:800;
+    background:#1c2836;color:#93a9c2;border:1px solid #2b3949;margin-top:1px;
+  }
+  .opt .txt{flex:1;min-width:0;overflow-wrap:anywhere}
+  .opt .txt code{font-family:var(--mono);font-size:12.6px;background:rgba(120,160,220,.14);color:#a9d0ff;padding:1px 5px;border-radius:5px}
+  .opt .mk{flex:none;font-size:15px;font-weight:800;margin-top:1px;opacity:0}
+
+  .opt.correct{background:var(--green-soft);border-color:rgba(57,211,162,.55)}
+  .opt.correct .k{background:rgba(57,211,162,.2);color:#7dffcf;border-color:rgba(57,211,162,.45)}
+  .opt.correct .mk{opacity:1;color:#4ff0bb}
+  .opt.wrong{background:var(--red-soft);border-color:rgba(255,107,107,.55)}
+  .opt.wrong .k{background:rgba(255,107,107,.18);color:#ffa9a9;border-color:rgba(255,107,107,.42)}
+  .opt.wrong .mk{opacity:1;color:#ff8f8f}
+  .opt.dim{opacity:.52}
+  .opts.locked .opt{cursor:default}
+  .opts.locked .opt:active{transform:none}
+
+  .explain{
+    margin-top:14px;padding:14px;border-radius:13px;
+    background:#0e1622;border:1px solid #22303f;
+    animation:fade .22s ease;
+  }
+  @keyframes fade{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+  .verdict{display:flex;align-items:center;gap:8px;font-size:14px;font-weight:800;margin-bottom:8px}
+  .verdict.ok{color:#4ff0bb}
+  .verdict.no{color:#ff9b9b}
+  .explain p{margin:0 0 8px;font-size:13.9px;line-height:1.72;color:#c6d5e6}
+  .explain p:last-child{margin-bottom:0}
+  .explain pre{margin:10px 0 0}
+  .explain .lbl{font-size:11.5px;font-weight:800;letter-spacing:.07em;text-transform:uppercase;color:#7f93aa;margin:12px 0 4px}
+
+  .qfoot{margin-top:16px}
+  .quiz-card,.result{scroll-margin-top:76px}
+  .next{
+    width:100%;min-height:56px;border-radius:14px;border:none;
+    background:linear-gradient(180deg,#5aa7ff,#3d86e8);color:var(--accent-ink);
+    font-family:inherit;font-size:16px;font-weight:800;letter-spacing:-.01em;cursor:pointer;
+    box-shadow:0 8px 20px rgba(61,134,232,.3);
+    transition:transform .12s ease,filter .12s ease;
+  }
+  .next:active{transform:scale(.985);filter:brightness(.95)}
+
+  /* 결과 */
+  .result{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:22px 18px;box-shadow:0 14px 40px rgba(0,0,0,.35)}
+  .ring{
+    width:132px;height:132px;border-radius:50%;margin:4px auto 14px;
+    display:grid;place-items:center;position:relative;
+    background:conic-gradient(var(--accent-2) 0deg, var(--accent-2) 0deg, #1c2735 0deg);
+    transition:background .6s ease;
+  }
+  .ring::before{content:"";position:absolute;inset:9px;border-radius:50%;background:#121a25}
+  .ring .in{position:relative;text-align:center}
+  .ring .score{display:block;font-size:33px;font-weight:800;line-height:1;letter-spacing:-.03em}
+  .ring .of{display:block;font-size:11.5px;color:var(--muted);margin-top:4px;letter-spacing:.04em}
+  .res-title{margin:0 0 6px;text-align:center;font-size:19px;font-weight:780;letter-spacing:-.02em}
+  .res-sub{margin:0;text-align:center;font-size:13.5px;color:var(--muted);line-height:1.6}
+
+  .tally{display:flex;gap:9px;margin:18px 0 4px}
+  .tally div{flex:1;text-align:center;padding:11px 8px;border-radius:12px;background:#101825;border:1px solid var(--line-soft)}
+  .tally .n{display:block;font-size:19px;font-weight:800;line-height:1.2}
+  .tally .l{display:block;font-size:11.5px;color:var(--muted);margin-top:2px}
+  .tally .n.g{color:#4ff0bb}
+  .tally .n.r{color:#ff9b9b}
+
+  .rev-head{margin:22px 0 10px;font-size:13px;font-weight:800;letter-spacing:.05em;text-transform:uppercase;color:#7f93aa}
+  .rev{padding:13px 14px;border-radius:13px;background:#101825;border:1px solid var(--line-soft);margin-bottom:9px}
+  .rev.no{border-color:rgba(255,107,107,.34);background:rgba(255,107,107,.055)}
+  .rev-top{display:flex;align-items:center;gap:8px;margin-bottom:7px}
+  .rev-no{font-family:var(--mono);font-size:11.5px;font-weight:800;color:#93a9c2}
+  .mark-ok,.mark-no{font-size:11px;font-weight:800;padding:3px 8px;border-radius:7px;letter-spacing:.02em}
+  .mark-ok{color:#4ff0bb;background:rgba(57,211,162,.14);border:1px solid rgba(57,211,162,.3)}
+  .mark-no{color:#ff9b9b;background:rgba(255,107,107,.14);border:1px solid rgba(255,107,107,.32)}
+  .rev-q{margin:0 0 7px;font-size:13.6px;line-height:1.6;color:#d5e2f1;font-weight:600}
+  .rev-ans{margin:0;font-size:12.8px;color:#9fb2c8}
+  .rev-ans b{color:#e8eef7;font-weight:700}
+  .rev-why{margin:9px 0 0;padding-top:9px;border-top:1px dashed #24303f;font-size:13.2px;line-height:1.7;color:#bfd0e3}
+  .rev-why .lbl{display:block;font-size:11px;font-weight:800;letter-spacing:.07em;text-transform:uppercase;color:#7f93aa;margin-bottom:3px}
+  .rev-why code,.rev-q code,.rev-ans code,.explain code{overflow-wrap:anywhere;word-break:break-word;font-family:var(--mono);font-size:12.4px;background:rgba(120,160,220,.14);color:#a9d0ff;padding:1px 5px;border-radius:5px}
+
+  .actions{display:flex;flex-direction:column;gap:9px;margin-top:20px}
+  .actions .btn{width:100%;min-height:54px}
+  .btn.dark{background:#16202d;color:#c3d2e6;border:1px solid var(--line)}
+
+  footer{margin-top:36px;text-align:center;font-size:12px;color:#61758c;line-height:1.8}
+  footer a{color:#8fa1b8;text-decoration:underline;text-underline-offset:3px}
+  footer code{font-family:var(--mono);font-size:11.2px;overflow-wrap:anywhere;word-break:break-word}
+</style>
+<body>
+<div class="wrap">
+
+  <div class="topbar">
+    <a class="back" href="./index.html">‹ 대시보드</a>
+    <span class="badge">Day 29 · 2026-12-17</span>
+  </div>
+
+  <section class="hero">
+    <p class="eyebrow"><span class="dot"></span>CKA 15% · Workloads &amp; Scheduling 심화</p>
+    <h1>요청값을 누가 쓰고, 파드를 누가 다시 흩어 놓는가 — 조정 계층을 객체로 읽는다
+      <span>Day 09·14·24 에서 본 <b>Job·스케줄링·오토스케일</b> 다음은 <b>스케일링과 재배치</b>입니다 — <code>Job</code> 병렬성(<code>Indexed</code>·<code>backoffLimitPerIndex</code>·<code>maxFailedIndexes</code>·<code>successPolicy</code>), <b>VPA vs HPA</b>(<code>updateMode</code>·<code>requests</code> 충돌), HPA <code>behavior</code>·지표 배관, <b>Descheduler</b>, <code>RuntimeClass</code>·<b>pod overhead</b>, PDB <code>unhealthyPodEvictionPolicy</code>·<code>nodeAffinity.matchFields</code>·StatefulSet <code>partition</code> 까지 5문항입니다.</span>
+    </h1>
+    <div class="metaline">
+      <span>이론 15분</span>
+      <span>퀴즈 5문항</span>
+      <span>단일 HTML · 오프라인 가능</span>
+    </div>
+    <div class="cta-row">
+      <a class="btn primary" href="#quiz">퀴즈 바로 시작 →</a>
+      <a class="btn ghost" href="#theory">이론 먼저</a>
+    </div>
+  </section>
+
+  <!-- ===== 이론 ===== -->
+  <section class="sec" id="theory">
+    <div class="sec-head">
+      <h2>이론 요약</h2>
+      <span class="hint">접어 두고 필요할 때 펼치기</span>
+    </div>
+
+    <details class="acc" open>
+      <summary><span class="num">1</span><span class="t"><code>Job</code> 병렬성 심화 — <b><code>parallelism</code>·<code>completions</code>·<code>Indexed</code>·per-index backoff·<code>successPolicy</code></b></span><span class="arrow">▾</span></summary>
+      <div class="acc-body">
+        <p><code>parallelism</code> 은 <b>동시에 돌아가는 파드 수의 상한</b>, <code>completions</code> 는 <b>성공해야 하는 파드 수</b>입니다. 이 둘의 조합이 Job 의 패턴을 정합니다 — <code>completions</code> 를 비우고 <code>parallelism</code> 만 주면 <b>work queue</b> Job(아무 파드 하나라도 성공하고 나머지가 끝나면 완료, <code>parallelism: 0</code> 이면 일시정지), <code>completions</code> 를 주면 <b>고정 완료 개수</b> Job(성공 파드가 <code>completions</code> 개에 도달해야 완료)입니다. 고정 개수 Job 에서는 남은 개수보다 많은 <code>parallelism</code> 이 무시됩니다.</p>
+
+        <ul>
+          <li><b><code>completionMode: NonIndexed</code>(기본) vs <code>Indexed</code></b> — Indexed 는 파드마다 <code>0</code>..<code>completions-1</code> 의 인덱스를 붙입니다. 인덱스는 annotation·label <code>batch.kubernetes.io/job-completion-index</code>, 호스트네임 <code>$(job-name)-$(index)</code>, 환경변수 <code>JOB_COMPLETION_INDEX</code> 로 보입니다. 완료 조건 = <b>인덱스마다 성공 파드 1개</b>. 같은 인덱스에 파드가 둘 생기면 먼저 성공한 것만 인정하고 나머지는 컨트롤러가 지웁니다. Indexed 는 <code>completions</code> 명시가 필요합니다.</li>
+          <li><b><code>backoffLimitPerIndex</code></b>(1.33 안정) — <b>인덱스별</b> 실패 허용 횟수. 초과한 인덱스는 <code>status.failedIndexes</code> 에 기록되고, <b>다른 인덱스는 계속 돕니다</b>. 모든 인덱스가 끝났을 때 실패 인덱스가 하나라도 있으면 Job 은 <code>Failed</code>(reason <code>FailedIndexes</code>). 1.31+ 는 먼저 <code>FailureTarget</code> 을 달고, 파드가 모두 종료된 뒤 <code>Failed</code> 로 마감합니다. 성공 인덱스는 설정과 무관하게 <code>status.completedIndexes</code> 에 기록됩니다.</li>
+          <li><b><code>maxFailedIndexes</code></b> — 실패 인덱스가 이 수를 <b>초과</b>하면 그 시점에 남은 파드를 모두 종료하고 Job 을 실패로 끝냅니다.</li>
+          <li><b><code>podFailurePolicy</code> 의 <code>FailIndex</code> 액션</b> — 그 인덱스만 바로 실패로 처리해 재시도 낭비를 없앱니다(Day 27 의 <code>FailJob</code>·<code>Count</code>·<code>Ignore</code> 와 같은 가족).</li>
+          <li><b><code>successPolicy</code></b>(Indexed 전용, 1.32 베타) — <code>rules[]</code> 에 <code>succeededIndexes</code>(예 <code>"0,2-3"</code>)나 <code>succeededCount</code>. 규칙은 순서대로 평가하고 하나라도 만족하면 <code>SuccessCriteriaMet</code>(reason <code>SuccessPolicy</code>) → 남은 파드 종료 → <code>Complete</code>. 리더·워커(MPI·PyTorch)에서 <b>리더 인덱스 하나만 성공하면 전체 성공</b>으로 삼는 용도입니다. 성공 정책과 실패 정책(<code>backoffLimit</code>·<code>podFailurePolicy</code>)이 함께 걸리면 <b>먼저 충족된 쪽이 이깁니다</b>.</li>
+        </ul>
+
+        <pre><code># 인덱스 단위 재시도 + 실패 인덱스 상한
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: renders
+spec:
+  completionMode: Indexed      # Indexed 는 completions 명시 필수
+  completions: 6
+  parallelism: 3
+  backoffLimitPerIndex: 1      # 인덱스당 실패 1회까지(그 이상이면 그 인덱스만 실패)
+  maxFailedIndexes: 3          # 실패 인덱스가 3을 넘으면 전체 중단
+  template:
+    spec:
+      restartPolicy: Never
+      containers:
+      - name: render
+        image: busybox:1.36
+        command: ["sh", "-c", "echo $JOB_COMPLETION_INDEX; sleep 2"]
+
+---
+# 리더 인덱스 0 하나만 성공하면 전체 성공 (Indexed 전용)
+spec:
+  completionMode: Indexed
+  completions: 4
+  successPolicy:
+    rules:
+    - succeededIndexes: "0"
+
+$ kubectl get job renders -o jsonpath='{.status.completedIndexes} | {.status.failedIndexes} | {.status.conditions[*].reason}'; echo
+1,3,4,5 | 0,2 | FailedIndexes
+
+$ kubectl get pods -l batch.kubernetes.io/job-name=renders \
+    -o custom-columns=NAME:.metadata.name,IDX:.metadata.annotations.batch\.kubernetes\.io/job-completion-index,PHASE:.status.phase
+NAME              IDX   PHASE
+renders-0-x7k2    0     Failed
+renders-1-9p2m    1     Succeeded
+renders-2-q4vd    2     Failed
+renders-4-k2mr    4     Succeeded
+
+$ kubectl logs renders-1-9p2m -c render
+1</code></pre>
+
+        <table class="tbl tbl-key">
+          <colgroup><col style="width:42%"><col></colgroup>
+          <tr><th>필드</th><th>뜻과 함정</th></tr>
+          <tr><td><code>parallelism</code></td><td>동시 실행 상한. 0 이면 일시정지, 미설정 1. 고정 완료 Job 에서는 남은 completions 를 넘는 값이 무시된다</td></tr>
+          <tr><td><code>completions</code></td><td>성공해야 할 파드 수. <b>비우면 work-queue 패턴</b>(하나라도 성공하면 새 파드 없음)</td></tr>
+          <tr><td><code>completionMode</code></td><td><code>NonIndexed</code>(기본) / <code>Indexed</code> — 후자는 <code>completions</code> 필수, 인덱스 <code>0..N-1</code></td></tr>
+          <tr><td><code>backoffLimitPerIndex</code></td><td>인덱스당 실패 허용. 초과 인덱스는 <code>status.failedIndexes</code> — <b>다른 인덱스는 계속 실행</b></td></tr>
+          <tr><td><code>maxFailedIndexes</code></td><td>실패 인덱스가 이 수를 <b>초과</b>하면 남은 파드까지 종료</td></tr>
+          <tr><td><code>successPolicy</code></td><td>Indexed 전용 — <code>succeededIndexes</code>·<code>succeededCount</code> 로 조기 성공</td></tr>
+        </table>
+
+        <div class="callout"><b>상태 판독</b> — <code>completedIndexes</code>(성공 인덱스)·<code>failedIndexes</code>(실패 인덱스)가 먼저 보입니다. <code>Failed</code> 의 reason 은 <code>FailedIndexes</code>(실패 인덱스 존재), <code>BackoffLimitExceeded</code>(전역 <code>backoffLimit</code> 초과), <code>DeadlineExceeded</code>(<code>activeDeadlineSeconds</code>)로 갈립니다. "<code>backoffLimitPerIndex</code> 를 걸었는데 <code>backoffLimit</code> 도 있으면?" — <b>전역 한도와 인덱스별 한도는 별개</b>이므로 둘 다 봅니다. 파드 정리 후 결과를 볼 때는 <code>FailureTarget</code>·<code>SuccessCriteriaMet</code>(전이 조건)와 <code>Failed</code>·<code>Complete</code>(종료 조건)을 구분하세요.</div>
+      </div>
+    </details>
+
+    <details class="acc">
+      <summary><span class="num">2</span><span class="t"><b><code>VPA</code> vs <code>HPA</code></b> — 누가 <code>requests</code> 를 쓰고, 누가 <code>replicas</code> 를 쓰는가</span><span class="arrow">▾</span></summary>
+      <div class="acc-body">
+        <p>둘은 <b>서로 다른 필드</b>를 씁니다 — HPA(core API <code>autoscaling/v2</code>)는 scale 서브리소스로 <b><code>replicas</code></b> 를, VPA(<code>autoscaling.k8s.io/v1</code> <b>CRD — core 가 아니라 별도 설치</b>)는 <b><code>requests</code>/<code>limits</code></b> 를 바꿉니다. VPA 가 없으면 <code>no matches for kind "VerticalPodAutoscaler"</code> / <code>the server doesn't have a resource type</code> 가 먼저 뜹니다.</p>
+
+        <ul>
+          <li><b>VPA 세 구성요소</b> — <b>Recommender</b>: 사용 이력·OOM 을 분석해 <code>status.recommendation</code> 에 <b>target / lowerBound / upperBound</b> 를 저장(metrics-server 의 <code>metrics.k8s.io</code> 필요). <b>Updater</b>: 파드를 축출하거나 in-place 로 리사이즈(PDB 존중). <b>Admission controller</b>: 새 파드 생성 시 target 을 requests 로 주입.</li>
+          <li><b>HPA 의 사용률</b> — <code>Resource</code> 지표의 <code>averageUtilization</code> 은 <b>실제 사용량 ÷ requests × 100</b> 입니다. requests 가 없으면 <code>missing request for cpu</code> 로 <code>&lt;unknown&gt;</code>.</li>
+        </ul>
+
+        <table class="tbl tbl-key">
+          <colgroup><col style="width:38%"><col></colgroup>
+          <tr><th><code>updateMode</code></th><th>동작</th></tr>
+          <tr><td><code>Off</code></td><td>추천만 <code>status.recommendation</code> 에 기록 — 파드는 건드리지 않음(새 파드에도 미적용)</td></tr>
+          <tr><td><code>Initial</code></td><td><b>파드 생성 시에만</b> 적용. 이미 도는 파드는 그대로</td></tr>
+          <tr><td><code>Recreate</code></td><td>요청이 추천과 크게 다르면 <b>파드를 축출</b> → 컨트롤러가 재생성 → 웹훅이 새 requests 주입. PDB 존중</td></tr>
+          <tr><td><code>Auto</code></td><td><b>폐기 예정 별칭</b> — <code>Recreate</code> 와 동일하게 축출한다(VPA 1.4.0+)</td></tr>
+          <tr><td><code>InPlaceOrRecreate</code></td><td>가능하면 in-place 리사이즈, 안 되면 축출로 폴백</td></tr>
+          <tr><td><code>InPlace</code></td><td>(VPA 1.7 알파) 절대 축출하지 않고 재시도만</td></tr>
+        </table>
+
+        <pre><code>apiVersion: autoscaling.k8s.io/v1
+kind: VerticalPodAutoscaler
+metadata:
+  name: api-vpa
+spec:
+  targetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: api
+  updatePolicy:
+    updateMode: Recreate            # Off | Initial | Recreate(Auto 폐기 예정) | InPlaceOrRecreate
+  resourcePolicy:
+    containerPolicies:
+    - containerName: api
+      minAllowed: {cpu: 100m, memory: 128Mi}
+      maxAllowed: {cpu: "2", memory: 2Gi}
+      controlledResources: ["memory"]   # CPU 는 HPA 에 남긴다
+      controlledValues: RequestsAndLimits   # 기본값 — request 비율에 맞춰 limit 도
+
+$ kubectl get vpa api-vpa -o jsonpath='{.status.recommendation.containerRecommendations[0].target}'; echo
+{"cpu":"600m","memory":"700Mi"}
+$ kubectl get vpa api-vpa -o jsonpath='{.status.recommendation.containerRecommendations[0].lowerBound} {.status.recommendation.containerRecommendations[0].upperBound}'; echo
+{"cpu":"300m","memory":"350Mi"} {"cpu":"1200m","memory":"1Gi"}
+
+$ kubectl get crd | grep verticalpodautoscaler
+verticalpodautoscalers.autoscaling.k8s.io   2026-11-30T02:10:00Z
+$ kubectl get hpa api -o jsonpath='{range .status.conditions[*]}{.type}={.status}/{.reason} {end}'; echo
+AbleToScale=True/ReadyForNewScale ScalingActive=True/ValidMetricFound</code></pre>
+
+        <div class="callout"><b>충돌의 구조</b> — HPA 의 CPU·memory 사용률은 <b>requests 가 분모</b>입니다. VPA 가 requests 를 500m→900m 로 올리면 같은 사용량(예 500m)이 100%→56% 로 보여 HPA 가 scale down 하고, <code>Recreate</code> 는 파드를 축출해 준비 파드 수도 깜빡입니다 → scale up ↔ VPA 인상 ↔ 사용률 하락 ↔ scale down 진동. <b>같은 리소스 축(CPU 또는 memory)을 HPA·VPA 가 동시에 맡기지 않습니다</b>: ① VPA 는 <code>controlledResources: ["memory"]</code> 로 memory 만 + HPA 는 CPU(문서가 권하는 조합) ② HPA 는 custom/external 지표 + VPA 는 CPU/memory ③ 추천만 볼 거면 <code>updateMode: Off</code>. <code>Auto</code> 로 바꿔도 Recreate 별칭이라 소용없고(<code>Initial</code> 도 새 파드만), <code>InPlaceOrRecreate</code> 는 축출을 없앨 뿐 분모가 움직이는 문제는 남습니다.</div>
+      </div>
+    </details>
+
+    <details class="acc">
+      <summary><span class="num">3</span><span class="t">HPA <b><code>behavior</code></b> 와 지표 배관 — <b><code>selectPolicy</code>·<code>stabilizationWindowSeconds</code>·<code>custom.metrics.k8s.io</code></b></span><span class="arrow">▾</span></summary>
+      <div class="acc-body">
+        <p><code>behavior.scaleUp</code>/<code>scaleDown</code> 은 <b>얼마나 빨리</b> 바꿀지 정합니다. <code>policies[]</code> 는 <code>type: Pods | Percent</code> · <code>value</code> · <code>periodSeconds</code>(최대 1800)이고, <code>Percent</code> 는 매 루프의 <b>현재 replicas 기준</b>으로 계산·올림합니다.</p>
+
+        <table class="tbl tbl-key">
+          <colgroup><col style="width:38%"><col></colgroup>
+          <tr><th>필드</th><th>규칙</th></tr>
+          <tr><td><code>selectPolicy</code></td><td>정책이 여럿일 때 <b><code>Max</code>(기본, 가장 큰 변화 허용)</b> · <code>Min</code>(가장 작은 변화) · <code>Disabled</code>(그 방향 스케일링 끔)</td></tr>
+          <tr><td><code>stabilizationWindowSeconds</code></td><td>최근 desired 상태를 돌아보는 창. scaleDown 은 창 안의 <b>가장 큰 값</b>(롤링 맥스)을 써 축소를 늦춘다. <b>기본: scaleDown 300 · scaleUp 0</b></td></tr>
+          <tr><td>기본 <code>policies</code></td><td>scaleDown <code>Percent 100%/15s</code> / scaleUp <code>Percent 100%/15s</code> + <code>Pods 4/15s</code>, <code>Max</code></td></tr>
+          <tr><td>예: 80개에서</td><td><code>Pods 4/60s</code> + <code>Percent 10%/60s</code>, 기본 <code>Max</code> → 8개/분. 40개 이하가 되면 10%(≤4) &lt; 4 라 4개/분. 최대 4개로 묶으려면 <code>Min</code></td></tr>
+          <tr><td>톨러런스</td><td>기본 10% 차이까지는 스케일 판단을 건너뜀(<code>--horizontal-pod-autoscaler-tolerance</code>)</td></tr>
+        </table>
+
+        <p>지표는 <b>네 갈래</b>입니다 — <code>Resource</code>(cpu·memory, requests 대비 % 또는 averageValue), <code>ContainerResource</code>(컨테이너별), <code>Pods</code>(파드별 custom 지표의 평균), <code>Object</code>(특정 객체의 지표), <code>External</code>(쿠버네티스 밖 지표). 배관은 <code>resource.metrics.k8s.io</code>=metrics-server, <code>custom.metrics.k8s.io</code>·<code>external.metrics.k8s.io</code>=어댑터(prometheus-adapter 등)가 APIService 로 등록합니다.</p>
+
+        <pre><code>spec:
+  scaleTargetRef: {apiVersion: apps/v1, kind: Deployment, name: api}
+  minReplicas: 2
+  maxReplicas: 20
+  metrics:
+  - type: Pods
+    pods:
+      metric: {name: http_requests_per_second}
+      target: {type: AverageValue, averageValue: "50"}
+  behavior:
+    scaleDown:
+      stabilizationWindowSeconds: 300
+      selectPolicy: Min
+      policies:
+      - {type: Percent, value: 10, periodSeconds: 60}
+      - {type: Pods,    value: 4,  periodSeconds: 60}
+    scaleUp:
+      stabilizationWindowSeconds: 0
+
+$ kubectl get hpa api -o jsonpath='{.status.currentMetrics}'; echo
+[{"pods":{"current":{"averageValue":"61"},"metric":{"name":"http_requests_per_second"}},"type":"Pods"}]
+
+$ kubectl describe hpa api | sed -n '/Conditions:/,/Events:/p'
+  Type            Status  Reason              Message
+  AbleToScale     True    ReadyForNewScale    ...
+  ScalingActive   True    ValidMetricFound    ...
+  ScalingLimited  False   DesiredWithinRange  ...
+
+$ kubectl get apiservice v1beta1.custom.metrics.k8s.io \
+    -o jsonpath='{.status.conditions[?(@.type=="Available")].status} {.spec.service.name}'; echo
+True prometheus-adapter
+
+$ kubectl top pod -l app=api | head -3</code></pre>
+
+        <div class="callout"><b>진단 순서</b> — <code>&lt;unknown&gt;</code> 이면 ① <code>kubectl top pod</code> 가 되는가(metrics-server) ② 컨테이너에 <code>resources.requests</code> 가 있는가(<code>missing request for cpu</code> 면 utilization 계산 불가) ③ <code>kubectl get apiservice | grep metrics</code> 의 Available ④ <code>kubectl describe hpa</code> 의 conditions·events ⑤ <code>kubectl get hpa -o yaml</code> 의 <code>status.currentMetrics</code>. <code>ScalingActive=False</code> reason 은 <code>FailedGetResourceMetric</code>·<code>FailedGetPodsMetric</code>·<code>FailedGetExternalMetric</code> 로 원인 계층이 갈리고, <code>ScalingLimited=True</code> 는 고장이 아니라 maxReplicas(또는 minReplicas)에 걸렸다는 표시입니다. 기본 공식은 <code>ceil(currentReplicas × currentMetric / desiredMetric)</code>.</div>
+      </div>
+    </details>
+
+    <details class="acc">
+      <summary><span class="num">4</span><span class="t"><b><code>Descheduler</code></b> — 재배치는 스케줄러가 아니라 <b>Eviction API</b> 로 한다</span><span class="arrow">▾</span></summary>
+      <div class="acc-body">
+        <p>Descheduler 는 core 에 없습니다 — <code>kubernetes-sigs/descheduler</code> <b>애드온</b>(Job·CronJob·Deployment)입니다. 파드를 다른 노드에 직접 배치하는 게 아니라 <b>축출</b>해서 컨트롤러가 다시 스케줄하게 합니다. 축출은 <code>pods/eviction</code> 서브리소스로 하므로 <b>PDB 를 지킵니다</b>(예산을 깨는 축출은 거절). <code>--dry-run</code> 으로 후보만 확인할 수 있습니다.</p>
+
+        <ul>
+          <li><b>정책</b> — <code>apiVersion: descheduler/v1alpha2</code> · <code>kind: DeschedulerPolicy</code> · <code>profiles[].plugins.balance.enabled</code> + <code>pluginConfig</code> (구버전 <code>v1alpha1</code> 의 <code>strategies:</code> 형태도 문서에 남아 있음).</li>
+          <li><b><code>RemoveDuplicates</code></b> — 같은 ReplicaSet·RC·StatefulSet·Job 의 파드가 한 노드에 여럿이면 중복을 축출. <code>excludeOwnerKinds: ["ReplicaSet"]</code> 을 넣어야 <b>Deployment 파드</b>(owner 가 ReplicaSet)가 제외됩니다.</li>
+          <li><b><code>LowNodeUtilization</code></b> — <code>thresholds</code> 보다 <b>모든 자원</b>이 낮으면 underutilized, <code>targetThresholds</code> 를 <b>어느 하나라도</b> 넘으면 overutilized. overutilized 노드에서 파드를 축출해 underutilized 노드로 다시 배치되기를 기대하며, 둘 중 하나라도 없으면 아무것도 하지 않습니다. <code>numberOfNodes</code>·<code>evictionLimits.node</code> 로 제한합니다.</li>
+          <li><b>점유율의 기준</b> — <code>kubectl top</code> 실제 사용량이 아니라 <b><code>requests ÷ allocatable</code></b>(스케줄러와 같은 기준). 실제 지표를 쓰려면 <code>metricsUtilization</code>(KubernetesMetrics·Prometheus).</li>
+          <li><b>기본 축출 제외</b> — DaemonSet 파드 · static/mirror 파드 · 컨트롤러 없는 standalone 파드 · 로컬 스토리지(emptyDir 등) 파드 · 시스템 크리티컬 우선순위(<code>system-*-critical</code>). <code>evictDaemonSetPods</code>·<code>evictLocalStoragePods</code>·<code>evictSystemCriticalPods</code>·<code>ignorePvcPods</code>·<code>ignorePodsWithoutPDB</code> 는 <b>폐기 예정</b> → <code>podProtections.defaultDisabled</code>(보호 해제) / <code>podProtections.extraEnabled</code>(<code>PodsWithPVC</code>·<code>PodsWithoutPDB</code> 보호 추가).</li>
+          <li><b>PVC 파드는 기본 축출 가능</b>. <code>descheduler.alpha.kubernetes.io/evict</code> 어노테이션은 내부 보호를 무시하고 후보로 올리지만 PDB 는 여전히 지킵니다. LowNodeUtilization 은 우선순위 낮은 파드 → 높은 파드, 동순위면 BestEffort → Burstable → Guaranteed 순으로 고릅니다.</li>
+        </ul>
+
+        <pre><code>apiVersion: descheduler/v1alpha2
+kind: DeschedulerPolicy
+profiles:
+- name: spread
+  pluginConfig:
+  - name: LowNodeUtilization
+    args:
+      thresholds:        {cpu: 20, memory: 20, pods: 20}
+      targetThresholds:  {cpu: 50, memory: 50, pods: 50}
+      evictionLimits:    {node: 2}
+  - name: RemoveDuplicates
+    args:
+      excludeOwnerKinds: ["ReplicaSet"]
+  plugins:
+    balance:
+      enabled: ["RemoveDuplicates", "LowNodeUtilization"]
+
+$ kubectl -n kube-system logs job/descheduler --tail=20 | grep -Ei 'evict|utiliz|skip'
+I1217 07:00:03] "Node w1 is over utilized" node=w1 usage={cpu:88%,memory:61%}
+I1217 07:00:03] "Ignoring pod" pod=db-0 reason="pod has local storage"
+I1217 07:00:03] "Eviction failed" pod=web-7d9c err="Cannot evict pod as it would violate the pod's disruption budget."
+I1217 07:00:03] "Evicting pod" pod=api-6b7c node=w1</code></pre>
+
+        <div class="callout"><b>"아무것도 안 지운다" 3종 진단</b> — ① underutilized 와 overutilized 노드가 <b>둘 다</b> 있는지(<code>thresholds</code>·<code>targetThresholds</code> 를 requests 기준으로 다시 계산), ② <code>Eviction failed … disruption budget</code> 이면 PDB 예산 — 기본 <code>unhealthyPodEvictionPolicy: IfHealthyBudget</code> 은 Running·미준비 파드가 예산을 깨는 축출을 거부(아래 6번 카드), ③ DaemonSet·emptyDir·standalone 파드는 <b>후보에 아예 안 들어갑니다</b>. Descheduler 는 스케줄러가 아닙니다 — 노드를 비우거나 taint 로 다시 선택되게 하지 않으면 축출된 파드는 같은 노드로 돌아올 수 있습니다.</div>
+      </div>
+    </details>
+
+    <details class="acc">
+      <summary><span class="num">5</span><span class="t"><b><code>RuntimeClass</code></b> 와 <b><code>pod.spec.overhead</code></b> — 겉으로 안 보이는 <code>requests</code> 가 더해지는 자리</span><span class="arrow">▾</span></summary>
+      <div class="acc-body">
+        <p><code>RuntimeClass</code>(<code>node.k8s.io/v1</code>, cluster-scoped)는 <b>런타임 설정을 고르는 객체</b>입니다. <code>handler</code> 는 CRI 핸들러 이름(containerd 는 <code>/etc/containerd/config.toml</code> 의 <code>[plugins."io.containerd.grpc.v1.cri".containerd.runtimes.&lt;handler&gt;]</code>), 파드는 <code>spec.runtimeClassName</code> 으로 고르고, 없으면 기본 핸들러입니다. 이름이 없거나 CRI 가 핸들러를 못 돌리면 파드는 <code>Failed</code> 로 갑니다(이벤트 확인).</p>
+
+        <ul>
+          <li><b><code>scheduling</code></b> — <code>nodeSelector</code> 는 파드의 nodeSelector 와 <b>교집합</b>(충돌하면 파드 거부), <code>tolerations</code> 는 <b>합집합</b>. GPU·가상화 지원 노드로만 가게 하는 장치.</li>
+          <li><b><code>overhead.podFixed: {cpu, memory}</code></b> — 파드 인프라(예: Kata VM 게스트 OS)가 쓰는 몫. <b>RuntimeClass 어드미션 컨트롤러</b>가 파드 생성 시 <code>spec.overhead</code> 로 써 넣습니다. 파드 spec 에 이미 overhead 가 적혀 있으면 <b>거부</b>. <code>kubectl get pod -o jsonpath='{.spec.overhead}'</code> 로 확인.</li>
+          <li><b>어디에 더해지나</b> — 컨테이너 requests/limits <b>위에</b> ① 스케줄러의 노드 fit ② ResourceQuota ③ kubelet 파드 cgroup 상한(컨테이너 limit 합 + overhead)·<code>cpu.shares</code>·축출 순위.</li>
+          <li><b>숫자 예</b> — 컨테이너 <code>500m</code> + <code>1500m</code>, <code>100Mi</code> + <code>100Mi</code>, overhead <code>250m</code>·<code>120Mi</code> → 노드가 보는 requests/limits = <b>2250m · 320Mi</b>. (<code>requests</code> 를 생략한 컨테이너는 limit 을 requests 로 쓰므로 둘 다 같은 값이 됩니다.)</li>
+          <li><b>선언 안 하면</b> — 스케줄러가 그 몫을 모른 채 노드를 과밀 배치합니다. 가상화·gVisor 런타임에서 흔한 함정.</li>
+        </ul>
+
+        <pre><code>apiVersion: node.k8s.io/v1
+kind: RuntimeClass
+metadata:
+  name: kata-fc
+handler: kata-fc
+overhead:
+  podFixed:
+    cpu: 250m
+    memory: 120Mi
+scheduling:
+  nodeSelector:
+    runtime: kata-fc
+  tolerations:
+  - key: kata
+    operator: Exists
+    effect: NoSchedule
+
+$ kubectl get pod test-pod -o jsonpath='{.spec.runtimeClassName} {.spec.overhead}'; echo
+kata-fc map[cpu:250m memory:120Mi]
+
+$ kubectl get pod test-pod -o jsonpath='{.spec.containers[*].resources.limits}'; echo
+map[cpu:500m memory:100Mi] map[cpu:1500m memory:100Mi]
+
+$ kubectl describe node w1 | grep -B1 -A1 test-pod
+Namespace   Name      CPU Requests  CPU Limits  Memory Requests  Memory Limits
+default     test-pod  2250m (56%)  2250m (56%) 320Mi (1%)       320Mi (1%)
+
+$ kubectl get resourcequota app -o jsonpath='{.status.used.cpu} {.status.used.memory}'; echo
+2250m 320Mi</code></pre>
+
+        <div class="callout"><b>판독 포인트</b> — <code>kubectl describe node</code> 의 requests 가 <b>컨테이너 합계보다 큰데</b> 파드는 <code>Running</code> 이면 overhead(RuntimeClass) 또는 sidecar·init 컨테이너를 먼저 봅니다. <code>spec.overhead</code> 는 <code>runtimeClassName</code> 없이 직접 넣을 수 없고, 넣었다 해도 RuntimeClass 의 값과 달라지면 거부됩니다. overhead 는 <b>limits 상한에도</b> 더해지므로 cgroup <code>memory.max</code> 가 "컨테이너 limit 합 + overhead" 가 됩니다.</div>
+      </div>
+    </details>
+
+    <details class="acc">
+      <summary><span class="num">6</span><span class="t">PDB <b><code>unhealthyPodEvictionPolicy</code></b> · nodeAffinity <b><code>matchFields</code></b> · StatefulSet <b><code>partition</code></b></span><span class="arrow">▾</span></summary>
+      <div class="acc-body">
+        <p><b>PDB <code>spec.unhealthyPodEvictionPolicy</code></b>(1.31 안정, 기본 <code>IfHealthyBudget</code>) — "건강한 파드"는 <code>Ready=True</code> 인 파드이고 <code>status.currentHealthy</code> 로 셉니다. 정책은 <b>Running 이지만 아직 Ready 가 아닌</b> 파드를 어떻게 다룰지 정합니다.</p>
+        <ul>
+          <li><code>IfHealthyBudget</code>(기본) — Running·미준비 파드는 <b>예산이 이미 깨져 있을 때만</b>(<code>currentHealthy &lt; desiredHealthy</code>) 축출을 허용합니다. 복구 중인 파드를 지켜 주지만, CrashLoopBackOff 파드가 PDB 로 보호되어 <code>kubectl drain</code> 이 막히는 부작용이 있습니다.</li>
+          <li><code>AlwaysAllow</code> — Running·미준비 파드는 이미 disrupted 로 간주해 <b>예산과 무관하게</b> 축출합니다. 망가진 앱이 drain 을 막을 때 뚫는 정책입니다.</li>
+          <li><code>Pending</code>·<code>Succeeded</code>·<code>Failed</code> phase 파드는 정책과 무관하게 <b>항상</b> 축출 대상입니다.</li>
+        </ul>
+
+        <p><b>nodeAffinity <code>matchFields</code></b> — Node 에서 지원되는 키는 <b><code>metadata.name</code> 하나</b>입니다(<code>In ["w1"]</code> 처럼 노드 이름으로 고정). term 안에서 <code>matchExpressions</code> 와 <b>AND</b>, term 끼리는 <b>OR</b>, <code>spec.nodeSelector</code> 와는 전체 AND. <code>spec.nodeName</code> 을 직접 지정하면 스케줄러를 건너뛰지만, <code>matchFields</code> 는 어디까지나 affinity 라 스케줄러를 거칩니다(미충족 시 Pending·FailedScheduling).</p>
+
+        <p><b>StatefulSet <code>updateStrategy</code></b> — <code>RollingUpdate</code> 의 <code>rollingUpdate.partition: N</code> 은 <b>ordinal N 이상</b>만 새 리비전으로 갱신합니다. <code>0</code> 이 기본(전부 갱신), 갱신은 높은 ordinal 부터 하나씩, <code>maxUnavailable</code> 기본 1. <code>partition</code> 을 단계적으로 내리며 카나리처럼 배포하고, <b>N 미만 파드는 지워도 이전 리비전으로</b> 재생성됩니다. <code>type: OnDelete</code> 는 템플릿을 바꿔도 자동 갱신이 없고 파드를 직접 지울 때만 새 템플릿이 적용됩니다(<code>partition</code> 무관).</p>
+
+        <pre><code>apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata: {name: web, namespace: shop}
+spec:
+  minAvailable: 2
+  selector: {matchLabels: {app: web}}
+  unhealthyPodEvictionPolicy: AlwaysAllow   # 기본 IfHealthyBudget
+
+# 노드 이름으로 고정 — matchFields 는 Node 에서 metadata.name 만
+affinity:
+  nodeAffinity:
+    requiredDuringSchedulingIgnoredDuringExecution:
+      nodeSelectorTerms:
+      - matchFields:
+        - key: metadata.name
+          operator: In
+          values: ["w1"]
+
+$ kubectl -n shop get pdb web -o jsonpath='{.spec.unhealthyPodEvictionPolicy} {.status.currentHealthy}/{.status.desiredHealthy} {.status.disruptionsAllowed}'; echo
+ 2/3 0
+
+$ kubectl -n shop patch sts web -p '{"spec":{"updateStrategy":{"rollingUpdate":{"partition":3}}}}'
+statefulset.apps/web patched
+$ kubectl -n shop get sts web -o jsonpath='{.spec.updateStrategy.rollingUpdate.partition} {.status.updatedReplicas}/{.status.replicas} {.status.currentRevision} {.status.updateRevision}'; echo
+3 2/5 web-7d9c web-8f2a
+
+$ kubectl -n shop rollout status sts/web --watch=false
+partitioned roll out complete: 2 new pods have been updated...</code></pre>
+
+        <div class="callout"><b>drain 이 멈추면</b> — <code>cannot evict pod as it would violate the pod's disruption budget</code> 문구를 보고 <code>kubectl get pod</code> 로 <b>Running 이지만 0/1(미준비)</b> 인지 확인합니다. 예산이 0(<code>currentHealthy &lt; desiredHealthy</code>)이면 기본 <code>IfHealthyBudget</code> 은 그 러닝·미준비 파드를 지켜 줍니다 — <code>AlwaysAllow</code> 로 바꾸면 지나갑니다. <code>matchFields</code> 는 노드 <b>이름</b>을 affinity 로 고정하는 것이고(라벨이 아님), <code>partition</code> 은 "<b>N 이상</b> 갱신"이므로 "0~N-1 갱신"으로 외우면 반대로 됩니다.</div>
+      </div>
+    </details>
+
+    <details class="acc">
+      <summary><span class="num">7</span><span class="t">보너스 — <b>"무엇을 누가 바꾸는가"</b> 조정자 한눈에 비교</span><span class="arrow">▾</span></summary>
+      <div class="acc-body">
+        <p>오늘 다룬 다섯 가족은 <b>같은 클러스터를 서로 다른 필드로</b> 건드립니다. 장애 화면에서 "누가 이 값을 썼나"를 가르는 표입니다.</p>
+
+        <table class="tbl tbl-key">
+          <colgroup><col class="k"><col></colgroup>
+          <tr><th>조정자 · 바꾸는 것</th><th>판단 근거 · 주의</th></tr>
+          <tr><td><b>HPA</b> — <code>replicas</code>(scale 서브리소스)</td><td><code>Resource</code>·<code>ContainerResource</code>·<code>Pods</code>·<code>Object</code>·<code>External</code>. CPU% 는 <b>requests 대비</b>, requests 없으면 <code>&lt;unknown&gt;</code></td></tr>
+          <tr><td><b>VPA</b> — <code>requests</code>·<code>limits</code>(admission·updater)</td><td>Recommender → <code>status.recommendation</code>. replicas 는 안 바꿈. 같은 리소스 축 HPA 와 충돌</td></tr>
+          <tr><td><b>Descheduler</b> — 파드 <b>축출</b>(Eviction API)</td><td><code>requests/allocatable</code> 기본. 스케줄러 아님, PDB·보호 파드는 못 건드림</td></tr>
+          <tr><td><b>Cluster Autoscaler</b> — 노드 수</td><td><code>Pending</code> 파드 관찰. 스케줄러가 못 거르는 requests 과대면 무용</td></tr>
+          <tr><td><b>RuntimeClass overhead</b> — 계산에 더해짐</td><td><code>overhead.podFixed</code> → 스케줄러·쿼터·cgroup. 선언 안 하면 스케줄러가 모름</td></tr>
+        </table>
+
+        <pre><code># 한 화면에서 누가 무엇을 들고 있는지
+$ kubectl get hpa,vpa -A
+$ kubectl get pod -A -o custom-columns=NS:.metadata.namespace,NAME:.metadata.name,REQCPU:.spec.containers[*].resources.requests.cpu,OVERHEAD:.spec.overhead,RUNTIME:.spec.runtimeClassName
+$ kubectl get runtimeclass -o custom-columns=NAME:.metadata.name,HANDLER:.handler,OVERHEAD:.overhead.podFixed
+$ kubectl get deschedulerpolicy -A 2&gt;/dev/null || kubectl get cm -A | grep -i desched</code></pre>
+
+        <div class="callout"><b>한 줄 요약</b> — HPA 는 <b>개수</b>, VPA 는 <b>요청값</b>, Descheduler 는 <b>자리</b>, Cluster Autoscaler 는 <b>노드</b>, RuntimeClass overhead 는 <b>안 보이는 requests</b> 입니다. "replicas 가 출렁인다 / requests 가 바뀌었다 / 파드가 옮겨 다닌다 / 노드가 늘었다" 중 어느 것인지가 첫 질문입니다.</div>
+      </div>
+    </details>
+  </section>
+
+  <!-- ===== 퀴즈 ===== -->
+  <section class="sec" id="quiz">
+    <div class="sec-head">
+      <h2>인터랙티브 퀴즈</h2>
+      <span class="hint">한 문항씩 · 고르면 바로 해설</span>
+    </div>
+
+    <div class="quiz-card" id="quizCard">
+      <div class="qtop">
+        <span class="qcount" id="qCount">1 / 5</span>
+        <span class="qtag" id="qTag">Workloads &amp; Scheduling</span>
+      </div>
+      <div class="bar"><i id="bar"></i></div>
+
+      <h3 class="qtext" id="qText"></h3>
+      <div id="qCodeWrap"></div>
+      <div class="opts" id="opts"></div>
+
+      <div id="explainWrap"></div>
+
+      <div class="qfoot" id="footWrap" hidden>
+        <button class="next" id="nextBtn" type="button">다음 문제 →</button>
+      </div>
+    </div>
+
+    <div class="result" id="result" hidden>
+      <div class="ring" id="ring">
+        <div class="in">
+          <span class="score" id="scoreNum">0</span>
+          <span class="of" id="scoreOf">0 / 5</span>
+        </div>
+      </div>
+      <h3 class="res-title" id="resTitle">결과</h3>
+      <p class="res-sub" id="resSub"></p>
+
+      <div class="tally">
+        <div><span class="n g" id="tRight">0</span><span class="l">정답</span></div>
+        <div><span class="n r" id="tWrong">0</span><span class="l">오답</span></div>
+        <div><span class="n" id="tScore">0점</span><span class="l">환산 점수</span></div>
+      </div>
+
+      <div class="rev-head">문제별 정오표</div>
+      <div id="revList"></div>
+
+      <div class="actions">
+        <button class="btn dark" id="toggleAll" type="button">전체 해설 보기</button>
+        <button class="btn primary" id="retryWrong" type="button">오답만 다시 풀기</button>
+        <button class="btn dark" id="retryAll" type="button">전체 다시 풀기</button>
+        <a class="btn ghost" href="./index.html" style="width:100%;min-height:54px">대시보드로</a>
+      </div>
+    </div>
+  </section>
+
+  <footer>
+    Day 29 · Workloads &amp; Scheduling 심화 — Job 병렬성(<code>parallelism</code>·<code>completions</code>·<code>Indexed</code>·<code>backoffLimitPerIndex</code>·<code>maxFailedIndexes</code>·<code>successPolicy</code>) · VPA vs HPA(<code>updateMode</code> Off/Initial/Recreate(=Auto)/InPlaceOrRecreate · Recommender · requests 분모 충돌) · HPA <code>behavior</code>(<code>stabilizationWindowSeconds</code> · <code>selectPolicy</code> Max/Min/Disabled · custom/external metrics 배관) · Descheduler(<code>DeschedulerPolicy</code> · <code>RemoveDuplicates</code> · <code>LowNodeUtilization</code> · requests 기준 · 보호 파드) · <code>RuntimeClass</code>·<code>pod.spec.overhead</code> · PDB <code>unhealthyPodEvictionPolicy</code>(IfHealthyBudget vs AlwaysAllow) · <code>nodeAffinity.matchFields</code>(<code>metadata.name</code>) · StatefulSet <code>partition</code><br>
+    HPA 는 개수, VPA 는 요청값, Descheduler 는 자리 / CPU% 는 requests 가 분모 / <code>selectPolicy</code> 기본 Max, stabilization 기본 scaleDown 300 · scaleUp 0 / <code>partition: N</code> 은 ordinal N 이상 갱신 / overhead 는 requests·limits 위에 더해진다<br>
+    CKA Daily Study · <a href="./index.html">전체 회차 보기</a>
+  </footer>
+</div>
+
+<script>
+(function () {
+  "use strict";
+
+  var QS = [
+    {
+      n: 1,
+      tag: "Job · Indexed·per-index backoff",
+      q: "`renders` Job 은 `completionMode: Indexed`, `completions: 6`, `parallelism: 3`, `backoffLimitPerIndex: 1`, `maxFailedIndexes: 3` 이다. 아래 상태에서 가장 정확한 설명은?",
+      code: `$ kubectl get job renders -o jsonpath='{.status.succeeded} {.status.failed} {.status.active} | {.status.completedIndexes} | {.status.failedIndexes}'; echo
+2 2 2 | 1,3 | 0
+
+$ kubectl get pods -l batch.kubernetes.io/job-name=renders \\
+    -o custom-columns=NAME:.metadata.name,IDX:.metadata.annotations.batch\\.kubernetes\\.io/job-completion-index,PHASE:.status.phase
+NAME              IDX   PHASE
+renders-0-x7k2    0     Failed
+renders-1-9p2m    1     Succeeded
+renders-2-q4vd    2     Failed
+renders-3-b8nl    3     Succeeded
+renders-4-k2mr    4     Running
+renders-5-z7fx    5     Running
+
+$ kubectl get job renders -o jsonpath='{range .status.conditions[*]}{.type}={.status}/{.reason} {end}'; echo
+SuccessCriteriaMet=False/ConditionTrue Complete=False/ConditionTrue`,
+      opts: [
+        { t: "`backoffLimitPerIndex` 를 넘긴 인덱스 0 이 생긴 즉시 Job 이 `Failed` 로 종료되고 남은 인덱스(2·4·5)의 파드는 종료된다 — `maxFailedIndexes` 는 인덱스별 실패 횟수 상한이다" },
+        { t: "인덱스 0 만 실패로 기록되고 Job 은 계속 진행된다. 남은 인덱스가 모두 성공하면 실패 인덱스가 있어도 Job 은 `Complete` 가 된다 — `backoffLimitPerIndex` 는 인덱스별 재시도만 제한하고 전체 결과에는 영향을 주지 않는다" },
+        { t: "인덱스 0 은 실패 인덱스로 기록되지만 다른 인덱스는 계속 진행된다. 실패 인덱스가 `maxFailedIndexes`(3)를 **초과**하면 그때 남은 파드를 종료하고 실패로 끝나며, 그렇지 않고 모든 인덱스가 끝나면 실패 인덱스가 하나라도 있는 한 Job 은 `Failed`(reason `FailedIndexes`)로 마감된다. `successPolicy` 로 특정 인덱스만 성공 조건으로 삼는 것도 Indexed 모드에서만 된다" },
+        { t: "Indexed Job 에서는 인덱스 0 이 실패하면 Job 컨트롤러가 같은 인덱스의 파드를 전역 `backoffLimit`(기본 6)까지 계속 재시도하므로, `failedIndexes` 에는 성공하지 못한 인덱스가 아니라 지금 재시도 중인 인덱스가 잠정적으로 표시된다" }
+      ],
+      answer: 2,
+      why: "`failedIndexes: 0` 은 인덱스 0 이 `backoffLimitPerIndex: 1`(인덱스당 실패 1회 허용)을 넘어 **그 인덱스만** 실패 처리됐다는 뜻입니다. 실패 인덱스가 생겨도 <b>다른 인덱스는 계속</b> 실행되고(지금 4·5 가 Running), <code>maxFailedIndexes: 3</code> 은 실패 인덱스가 이 수를 <b>초과</b>할 때(4번째) 비로소 남은 파드를 모두 종료하고 Job 을 실패로 끝냅니다. 실패 인덱스가 3을 넘지 않은 채 모든 인덱스가 끝나면, 성공 인덱스가 대부분이어도 실패 인덱스가 하나라도 있는 한 Job 은 <code>Failed</code> — 1.31+ 는 먼저 <code>FailureTarget</code>(reason <code>FailedIndexes</code>)을 달고 파드가 모두 종료된 뒤 <code>Failed</code> 로 마감합니다(지금의 조건은 아직 진행 중이라 False). 그래서 1번(즉시 종료)과 2번(실패가 있어도 Complete)은 틀립니다. 4번도 틀립니다 — `failedIndexes` 는 재시도 중인 인덱스가 아니라 <b>실패로 확정된</b> 인덱스이고, 인덱스별 한도를 걸면 전역 `backoffLimit` 기본 6 이 아니라 `backoffLimitPerIndex` 가 그 인덱스의 재시도 한도를 정합니다. `successPolicy`(<code>succeededIndexes</code>·<code>succeededCount</code>)는 <b>Indexed 전용</b>이고, 성공 인덱스는 설정과 무관하게 <code>status.completedIndexes</code>(1,3)에 기록됩니다.",
+      whyCode: `kubectl get job renders -o jsonpath='{.status.completedIndexes} | {.status.failedIndexes} | {.status.conditions[*].reason}'; echo
+kubectl get pods -l batch.kubernetes.io/job-name=renders -o custom-columns=NAME:.metadata.name,IDX:.metadata.annotations.batch\\.kubernetes\\.io/job-completion-index,PHASE:.status.phase
+kubectl get pod renders-0-x7k2 -o jsonpath='{.metadata.annotations.batch\\.kubernetes\\.io/job-completion-index}'; echo
+kubectl logs renders-0-x7k2 -c render
+kubectl get job renders -o jsonpath='{.spec.completionMode} {.spec.backoffLimitPerIndex} {.spec.maxFailedIndexes}'; echo`
+    },
+    {
+      n: 2,
+      tag: "VPA vs HPA · requests 분모 충돌",
+      q: "`api` Deployment 에 HPA(`type: Resource`, CPU `averageUtilization: 60`)와 VPA(`updateMode: Recreate`, `controlledResources: [\"cpu\",\"memory\"]`)가 함께 붙어 있다. 레플리카가 5→7→5 를 반복하고 아래 이벤트가 보인다. 가장 정확한 원인과 조치는?",
+      code: `$ kubectl get hpa api -o jsonpath='{.spec.metrics[0]}'; echo
+{"resource":{"name":"cpu","target":{"averageUtilization":60,"type":"Utilization"}},"type":"Resource"}
+
+$ kubectl describe hpa api | sed -n '/Events:/,$p' | tail -3
+  Normal   SuccessfulRescale  ...  New size: 7; reason: cpu resource utilization (percentage of request) above target
+  Normal   SuccessfulRescale  ...  New size: 5; reason: All metrics below target
+  Normal   SuccessfulRescale  ...  New size: 6; reason: cpu resource utilization (percentage of request) above target
+
+$ kubectl get vpa api-vpa -o jsonpath='{.spec.updatePolicy.updateMode} {.spec.resourcePolicy.containerPolicies[0].controlledResources}'; echo
+Recreate ["cpu","memory"]
+
+$ kubectl get events --field-selector reason=Evicted --sort-by=.lastTimestamp | tail -2
+5m   Normal  Evicted  pod/api-6b7c9d-2kx7  Evicted: Eviction by VerticalPodAutoscaler ...
+
+$ kubectl get vpa api-vpa -o jsonpath='{.status.recommendation.containerRecommendations[0].target}'; echo
+{"cpu":"900m","memory":"700Mi"}
+$ kubectl get pod -l app=api -o jsonpath='{.items[*].spec.containers[0].resources.requests.cpu}'; echo
+500m 900m 500m 900m 500m 900m`,
+      opts: [
+        { t: "HPA 의 CPU 사용률(`Utilization`)은 **실제 사용량 ÷ requests** 라서, VPA 가 requests 를 바꾸면(500m→900m) 같은 사용량인데도 사용률이 낮아져 HPA 가 축소로 돌아선다. 게다가 `Recreate` 는 파드를 축출해 HPA 가 보는 준비 파드 수도 줄인다. 같은 리소스 축을 둘 다 관리하지 말고 — VPA 는 `controlledResources: [\"memory\"]` 로 memory 만(+ HPA 는 CPU), 또는 HPA 는 custom/external 지표·VPA 는 CPU/memory, 추천만 볼 거면 VPA `Off` — 로 분리한다" },
+        { t: "VPA `Auto` 모드는 in-place 로 requests 만 바꾸고 파드를 축출하지 않으므로 충돌이 없다 — HPA 와 함께 쓸 수 있는 유일한 모드라 `Recreate` 대신 `Auto` 로 바꾸면 해결된다" },
+        { t: "원인은 HPA `behavior` 가 없어 `stabilizationWindowSeconds` 가 0 이기 때문이다 — `behavior.scaleDown.stabilizationWindowSeconds: 300` 만 추가하면 VPA 와 충돌 없이 진동이 멈춘다" },
+        { t: "HPA 는 `autoscaling/v2` 에서만 VPA 와 공존할 수 있어 `v2beta1` 로 바꿔야 한다. 지금은 두 객체가 같은 `replicas` 필드를 동시에 쓰기 때문에 Evicted 이벤트가 보이는 것이다" }
+      ],
+      answer: 0,
+      why: "HPA 의 <code>Resource</code> 사용률은 <b>실제 사용량 ÷ requests × 100</b> 입니다(이벤트에도 <code>percentage of request</code> 라고 찍힙니다). 증거를 보면 파드의 requests 가 <code>500m</code> 과 <code>900m</code> 으로 섞여 있습니다 — VPA 가 target <code>900m</code> 을(기본 <code>controlledValues: RequestsAndLimits</code>) 써 넣으며 <b>분모를 올렸고</b>, 같은 사용량이 500m 파드에서는 60% 초과로, 900m 파드에서는 60% 미만으로 보입니다. 게다가 <code>Recreate</code> 는 requests 가 추천과 크게 다르면 <b>파드를 축출</b>(Evicted 이벤트)해 HPA 가 보는 준비 파드 수까지 흔듭니다 → 7→5→6 진동. 해법은 <b>축을 나누는 것</b>: VPA 는 <code>controlledResources: [\"memory\"]</code> 로 memory 만 맡고 HPA 는 CPU(문서가 권하는 조합), HPA 는 custom/external 지표 + VPA 는 CPU/memory, 또는 추천만 보려면 VPA <code>updateMode: Off</code>. 2번이 틀린 이유: <code>Auto</code> 는 <b>폐기 예정 별칭</b>으로 <code>Recreate</code> 와 똑같이 축출합니다. 3번이 틀린 이유: scaleDown 안정화 창 기본값은 이미 <b>300초</b>이고, 안정화 창은 축소를 늦추는 완충일 뿐 분모가 움직이는 문제를 없애지 못합니다. 4번이 틀린 이유: HPA 는 scale 서브리소스로 <code>replicas</code> 만 쓰고 VPA 는 <code>replicas</code> 를 건드리지 않습니다(requests·limits 와 축출) — API 버전 문제도 아닙니다.",
+      whyCode: `kubectl get hpa api -o jsonpath='{.spec.metrics}'; echo
+kubectl get vpa api-vpa -o jsonpath='{.status.recommendation.containerRecommendations[0].target}'; echo
+kubectl get pod -l app=api -o jsonpath='{range .items[*]}{.metadata.name}{" "}{.spec.containers[0].resources.requests.cpu}{"\\n"}{end}'
+kubectl get events --field-selector reason=Evicted --sort-by=.lastTimestamp
+kubectl get vpa api-vpa -o yaml | sed -n '/updatePolicy/,+2p;/controlledResources/,+4p'
+kubectl patch vpa api-vpa --type=merge -p '{"spec":{"updatePolicy":{"updateMode":"Off"}}}'`
+    },
+    {
+      n: 3,
+      tag: "HPA behavior · selectPolicy·stabilization",
+      q: "`api` HPA(`autoscaling/v2`)의 `behavior.scaleDown` 에 `Percent 10%/60s`·`Pods 4/60s` 두 정책만 지정했다(selectPolicy·stabilizationWindowSeconds 지정 없음). 레플리카 80개에서 부하가 꺾인 뒤 1분 만에 72개가 됐다. 아래 증거로 가장 정확한 설명은?",
+      code: `$ kubectl get hpa api -o jsonpath='{.spec.behavior}'; echo
+{"scaleDown":{"policies":[{"periodSeconds":60,"type":"Percent","value":10},{"periodSeconds":60,"type":"Pods","value":4}]}}
+
+$ kubectl describe hpa api | sed -n '/Events:/,$p' | tail -3
+  Normal  SuccessfulRescale  2m   horizontal-pod-autoscaler  New size: 88; reason: All metrics below target
+  Normal  SuccessfulRescale  90s  horizontal-pod-autoscaler  New size: 80; reason: All metrics below target
+  Normal  SuccessfulRescale  30s  horizontal-pod-autoscaler  New size: 72; reason: All metrics below target
+
+$ kubectl get hpa api -o jsonpath='{.status.currentReplicas} -> {.status.desiredReplicas}'; echo
+80 -> 72
+
+$ kubectl get hpa api -o jsonpath='{.status.conditions[?(@.type=="ScalingActive")].reason} {.status.conditions[?(@.type=="ScalingLimited")].reason}'; echo
+ValidMetricFound False`,
+      opts: [
+        { t: "정책이 둘일 때 기본은 **가장 작은 변화**를 허용하는 `Min` 이므로 4개가 줄어야 한다 — 8개씩 줄고 있다면 `Percent` 가 `maxReplicas` 기준으로 계산돼 200×10%=20 이 잘못 적용된 것이니 `behavior` 가 무시되고 있는지 확인한다" },
+        { t: "`Percent` 정책은 **현재 replicas 의 10%**(80→8)이고 `Pods` 정책은 4 라서 더 큰 쪽(8)이 선택된다. `selectPolicy: Min` 으로 바꾸면 4개로 제한되고 `Disabled` 는 scaleDown 자체를 끈다. `stabilizationWindowSeconds` 는 기본 300초로 축소를 늦추지만 이 증거의 8개/분 속도와는 별개다" },
+        { t: "`behavior` 필드는 `autoscaling/v2beta2` 전용이라 `autoscaling/v2` 에서는 무시된다 — `scaleDown` 이 효과를 내려면 `behavior` 대신 Deployment 의 `minReadySeconds` 를 올려야 한다" },
+        { t: "`selectPolicy` 를 지정하지 않으면 기본 **`Max`** — 가장 큰 변화를 허용하는 정책이 선택된다. 80개의 10% = 8 이 `Pods 4` 보다 크므로 8개/분이 정상이고, 40개 이하가 되면 10%(≤4)가 4보다 작아져 4개/분으로 바뀐다. 최대 4개/분으로 묶으려면 `selectPolicy: Min`. `stabilizationWindowSeconds` 의 기본값은 scaleDown 300·scaleUp 0 이고, scaleDown 창은 이전 desired 상태의 가장 큰 값을 쓰는 롤링 맥스로 진동을 막는다" }
+      ],
+      answer: 3,
+      why: "<code>selectPolicy</code> 를 지정하지 않으면 기본은 <b><code>Max</code></b> — 방향별 정책 중 <b>가장 큰 변화를 허용하는</b> 정책이 선택됩니다. 여기서는 <code>Percent 10%</code> = 80×0.1 = <b>8</b> 이 <code>Pods 4</code> 보다 크므로 8개/분이 정상이고, 증거의 88→80→72(−8)가 정확히 그 결과입니다. <code>Percent</code> 는 매 루프의 <b>현재 replicas</b> 기준(올림)이라 40개 이하가 되면 10%(≤4) < 4 가 되어 <code>Pods 4</code> 가 선택됩니다 — 4개/분으로 상한을 두려면 <code>selectPolicy: Min</code>, 축소 자체를 끄려면 <code>Disabled</code> 입니다. <code>stabilizationWindowSeconds</code> 는 기본값이 scaleDown <b>300</b>·scaleUp <b>0</b> 이고, scaleDown 창은 지난 구간의 desired 상태 중 <b>가장 큰 값</b>(롤링 맥스)을 써서 축소를 늦춥니다(그래서 80개가 부하가 꺾인 직후에도 몇 분 머물 수 있습니다 — 다만 증거의 8개/분 속도는 안정화 창이 아니라 정책 선택의 결과입니다). 1번은 <code>Min</code> 이 기본이라는 점이 틀렸고, 2번은 <code>behavior</code> 가 <code>autoscaling/v2</code> 에서 정식(stable) 기능이라는 점이 틀렸으며(<code>percent</code> 가 maxReplicas 기준이라는 말도 틀림), 3번은 <code>v2</code> 에서 동작한다는 것 자체가 근거입니다. 참고로 <code>ScalingLimited=True</code> 는 오류가 아니라 max/min 경계에 걸렸다는 표시이고, <code>ScalingActive=False</code> reason 으로 지표 배관 문제(<code>FailedGetPodsMetric</code> 등)를 구분합니다.",
+      whyCode: `kubectl get hpa api -o jsonpath='{.spec.behavior}'; echo
+kubectl get hpa api -o jsonpath='{range .status.conditions[*]}{.type}={.status}/{.reason} {end}'; echo
+kubectl patch hpa api --type=merge -p '{"spec":{"behavior":{"scaleDown":{"selectPolicy":"Min","stabilizationWindowSeconds":300,"policies":[{"type":"Percent","value":10,"periodSeconds":60},{"type":"Pods","value":4,"periodSeconds":60}]}}}}'
+kubectl describe hpa api | sed -n '/Metrics:/,/Events:/p'
+kubectl get hpa api -o jsonpath='{.status.currentMetrics}'; echo`
+    },
+    {
+      n: 4,
+      tag: "RuntimeClass · pod overhead",
+      q: "`kata-fc` RuntimeClass(`overhead.podFixed: cpu 250m, memory 120Mi`)를 쓰는 `test-pod` 이다. 컨테이너 둘은 각각 `limits: cpu 500m / memory 100Mi`, `limits: cpu 1500m / memory 100Mi` 만 지정했다. 아래 증거로 가장 정확한 설명은?",
+      code: `$ kubectl get pod test-pod -o jsonpath='{.spec.runtimeClassName} {.spec.overhead}'; echo
+kata-fc map[cpu:250m memory:120Mi]
+
+$ kubectl get pod test-pod -o jsonpath='{.spec.containers[*].resources.limits}'; echo
+map[cpu:500m memory:100Mi] map[cpu:1500m memory:100Mi]
+
+$ kubectl describe node w1 | grep -B1 -A1 test-pod
+Namespace   Name      CPU Requests  CPU Limits  Memory Requests  Memory Limits
+default     test-pod  2250m (56%)  2250m (56%) 320Mi (1%)       320Mi (1%)
+
+$ kubectl get resourcequota app -o jsonpath='{.status.used.cpu} {.status.used.memory}'; echo
+2250m 320Mi
+
+$ kubectl get events --field-selector involvedObject.name=test-pod | tail -1
+1m   Normal  Scheduled  ...  Successfully assigned default/test-pod to w1`,
+      opts: [
+        { t: "노드가 보여 주는 2250m·320Mi 는 kubelet 이 노드 전체 Pod 오버헤드를 합산해 표시한 값이다 — 파드별로는 2000m·200Mi 가 맞고 ResourceQuota 도 2000m·200Mi 만 센다" },
+        { t: "RuntimeClass 어드미션 컨트롤러가 `overhead.podFixed` 를 파드 `spec.overhead` 로 써 넣었고(파드 spec 에 이미 overhead 가 적혀 있으면 거부), 스케줄러·ResourceQuota·kubelet cgroup 상한은 컨테이너 requests/limits **위에** overhead 를 더해 2250m·320Mi 로 계산한다. requests 를 생략한 컨테이너는 limit 을 requests 로 쓰므로 둘 다 같은 값이 된다" },
+        { t: "`spec.overhead` 는 사용자가 파드 spec 에 직접 적어야 하는 값이다 — 지금 값은 클러스터에 수동으로 넣은 것이고 RuntimeClass 와는 관계가 없다" },
+        { t: "`kubectl describe node` 의 2250m 는 PodDisruptionBudget 이 예약한 몫이 더해진 것이다 — PDB 는 파드의 requests 를 바꾸지 않으므로 노드의 requests 가 컨테이너 합과 다른 것은 describe 표시 오류다" }
+      ],
+      answer: 1,
+      why: "파드에 <code>runtimeClassName: kata-fc</code> 가 있으면 <b>RuntimeClass 어드미션 컨트롤러</b>가 파드 생성 시 <code>spec.overhead</code> 를 RuntimeClass 의 <code>overhead.podFixed</code> 로 채웁니다(이미 파드 spec 에 overhead 가 적혀 있으면 거부). 이 overhead 는 컨테이너 requests/limits <b>위에 더해져</b> 계산됩니다 — 컨테이너 합계 2000m·200Mi(requests 를 생략했으므로 limit 이 requests 로 쓰임) + 250m·120Mi = <b>2250m·320Mi</b>. 같은 값이 <code>kubectl describe node</code> 의 requests/limits, <code>ResourceQuota</code> 의 used, 그리고 kubelet 이 만드는 파드 cgroup 상한(컨테이너 limit 합 + overhead)·<code>cpu.shares</code>·축출 순위에 반영됩니다. 그래서 1번(오버헤드를 노드 단위로 합산해 표시, 쿼터는 2000m)과 3번(사용자가 직접 적어야 함)은 틀리고, 4번(PDB 와 describe 오류)도 틀립니다. 실무 판독은 <code>kubectl get pod -o jsonpath='{.spec.overhead}'</code> 로 이 값을 확인하고, RuntimeClass 의 <code>scheduling.nodeSelector</code> 는 파드의 nodeSelector 와 <b>교집합</b>(충돌하면 파드 거부)·<code>tolerations</code> 는 <b>합집합</b>으로 병합된다는 점도 함께 기억합니다.",
+      whyCode: `kubectl get runtimeclass kata-fc -o jsonpath='{.handler} {.overhead.podFixed}'; echo
+kubectl get pod test-pod -o jsonpath='{.spec.overhead}'; echo
+kubectl get pod test-pod -o jsonpath='{.spec.containers[*].resources}'; echo
+kubectl describe node w1 | grep -B1 -A1 test-pod
+kubectl get resourcequota app -o jsonpath='{.status.used}'; echo
+kubectl get pod test-pod -o yaml | sed -n '/overhead/,+3p;/nodeSelector/,+3p'`
+    },
+    {
+      n: 5,
+      tag: "PDB unhealthy · matchFields · partition",
+      q: "네임스페이스 `shop` 의 PDB `web`·파드 `web-0`~`web-4`·StatefulSet `web`(`partition: 4`)이다. 아래 다섯 설명 중 **틀린 것**은?",
+      code: `$ kubectl -n shop get pdb web -o jsonpath='policy={.spec.unhealthyPodEvictionPolicy} healthy={.status.currentHealthy}/{.status.desiredHealthy} allowed={.status.disruptionsAllowed}'; echo
+policy= healthy=2/3 allowed=0
+
+$ kubectl -n shop get pods -l app=web -o wide
+NAME     READY   STATUS    RESTARTS   AGE   NODE
+web-0    0/1     Running   4          2d    w1
+web-1    1/1     Running   0          2d    w2
+web-2    1/1     Running   0          2d    w3
+web-3    1/1     Running   0          2d    w2
+web-4    1/1     Running   0          3m    w1
+
+$ kubectl -n shop get sts web -o jsonpath='{.spec.updateStrategy} | {.status.currentRevision} -> {.status.updateRevision} | {.status.updatedReplicas}/{.status.replicas}'; echo
+{"rollingUpdate":{"partition":4},"type":"RollingUpdate"} | web-7d9c -> web-8f2a | 1/5
+
+$ kubectl -n shop get pod web-0 -o jsonpath='{.spec.affinity.nodeAffinity.requiredDuringSchedulingIgnoredDuringExecution.nodeSelectorTerms[0].matchFields}'; echo
+[{"key":"metadata.name","operator":"In","values":["w1"]}]`,
+      opts: [
+        { t: "`unhealthyPodEvictionPolicy` 를 비워 두면 기본 `IfHealthyBudget` 이다 — `web-0` 처럼 Running 이지만 Ready 가 아닌 파드는 예산이 이미 깨진 상태(`2/3`)에서만 축출되는데 지금이 그 상태여서 `kubectl drain w1` 이 `web-0` 에서 막힌다. `AlwaysAllow` 로 바꾸면 Running·미준비 파드는 예산과 무관하게 축출할 수 있고, Pending·Succeeded·Failed phase 파드는 처음부터 항상 축출 대상이다" },
+        { t: "`matchFields` 는 Node 에서 `metadata.name` 만 지원한다 — 같은 term 의 `matchExpressions` 와는 AND, term 끼리는 OR 이며 `spec.nodeSelector` 와는 전체 AND 다. `web-0` 은 노드 이름 `w1` 으로 고정돼 있고, `spec.nodeName` 을 직접 지정하는 것과 달리 스케줄러를 거친다" },
+        { t: "`partition: 4` 는 **ordinal 0~3** 파드를 새 리비전으로 먼저 갱신하고 4 이상은 나중에 갱신하라는 뜻이다 — 지금 `updatedReplicas` 가 1 인 것은 컨트롤러가 `web-0` 을 새 리비전으로 바꿨다는 의미다" },
+        { t: "`partition: 4` 는 ordinal 4 이상(`web-4`)만 새 리비전으로 갱신하고 그보다 작은 ordinal 은 이전 리비전에 남는다. 남은 파드는 `partition` 을 0 으로 내려야 갱신되고 갱신은 높은 ordinal 부터 하나씩 진행된다(현재 `updatedReplicas` 1/5). N 미만 파드를 지워도 이전 리비전으로 재생성된다" }
+      ],
+      answer: 2,
+      why: "틀린 것은 3번입니다. StatefulSet 의 <code>updateStrategy.rollingUpdate.partition: N</code> 은 <b>ordinal 이 N 이상인 파드</b>만 새 리비전으로 갱신합니다 — N <b>미만</b>은 이전 리비전에 그대로 남습니다(0 이 기본값이라 전부 갱신). 그래서 지금 <code>updatedReplicas: 1/5</code> 는 <code>web-4</code> 하나가 새 리비전(<code>updateRevision web-8f2a</code>)이라는 뜻이고, <code>web-0</code> 은 아직 옛 리비전입니다. 나머지는 맞습니다: PDB 의 <code>unhealthyPodEvictionPolicy</code> 기본값은 <code>IfHealthyBudget</code> 이고, Running 이지만 Ready 가 아닌 파드는 <code>currentHealthy(2) &lt; desiredHealthy(3)</code> 인 상태에서 축출이 거부되어 drain 을 막습니다. <code>AlwaysAllow</code> 는 그런 파드를 예산과 무관하게 축출하고, <code>Pending</code>·<code>Succeeded</code>·<code>Failed</code> phase 파드는 정책과 무관하게 항상 축출 대상입니다. <code>matchFields</code> 는 Node 에서 <code>metadata.name</code> 한 키만 지원하며 term 안에서 <code>matchExpressions</code> 와 AND, term 끼리는 OR, <code>nodeSelector</code> 와는 전체 AND 입니다. <code>partition</code> 을 0 으로 내리면 남은 파드가 높은 ordinal 부터 차례로 갱신됩니다.",
+      whyCode: `kubectl -n shop get pdb web -o jsonpath='{.spec.unhealthyPodEvictionPolicy} {.status.currentHealthy}/{.status.desiredHealthy} {.status.disruptionsAllowed}'; echo
+kubectl -n shop patch pdb web --type=merge -p '{"spec":{"unhealthyPodEvictionPolicy":"AlwaysAllow"}}'
+kubectl -n shop get pod web-0 -o jsonpath='{.status.phase} {.status.conditions[?(@.type=="Ready")].status}'; echo
+kubectl -n shop get sts web -o jsonpath='{.spec.updateStrategy.rollingUpdate.partition} {.status.updatedReplicas}/{.status.replicas} {.status.currentRevision} {.status.updateRevision}'; echo
+kubectl -n shop patch sts web -p '{"spec":{"updateStrategy":{"rollingUpdate":{"partition":0}}}}'
+kubectl -n shop rollout status sts/web`
+    }
+  ];
+
+  var LETTER = ["A", "B", "C", "D", "E"];
+  var queue = [];
+  var idx = 0;
+  var picks = {};
+
+  var el = {
+    quizCard: document.getElementById("quizCard"),
+    qCount: document.getElementById("qCount"),
+    qTag: document.getElementById("qTag"),
+    bar: document.getElementById("bar"),
+    qText: document.getElementById("qText"),
+    qCodeWrap: document.getElementById("qCodeWrap"),
+    opts: document.getElementById("opts"),
+    explainWrap: document.getElementById("explainWrap"),
+    footWrap: document.getElementById("footWrap"),
+    nextBtn: document.getElementById("nextBtn"),
+    result: document.getElementById("result"),
+    ring: document.getElementById("ring"),
+    scoreNum: document.getElementById("scoreNum"),
+    scoreOf: document.getElementById("scoreOf"),
+    resTitle: document.getElementById("resTitle"),
+    resSub: document.getElementById("resSub"),
+    tRight: document.getElementById("tRight"),
+    tWrong: document.getElementById("tWrong"),
+    tScore: document.getElementById("tScore"),
+    revList: document.getElementById("revList"),
+    retryWrong: document.getElementById("retryWrong"),
+    retryAll: document.getElementById("retryAll"),
+    toggleAll: document.getElementById("toggleAll")
+  };
+
+  var allShown = false;
+
+  function esc(s) {
+    return String(s).replace(/[&<>"']/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+    });
+  }
+
+  function md(s) {
+    var out = esc(s);
+    out = out.replace(/&lt;b&gt;/g, "<b>").replace(/&lt;\/b&gt;/g, "</b>");
+    out = out.replace(/&lt;code&gt;/g, "<code>").replace(/&lt;\/code&gt;/g, "</code>");
+    out = out.replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>");
+    return out.replace(/`([^`]+)`/g, function (m, code) {
+      return "<code>" + code + "</code>";
+    });
+  }
+
+  function byId(n) {
+    for (var i = 0; i < QS.length; i++) { if (QS[i].n === n) { return QS[i]; } }
+    return null;
+  }
+
+  function start(ids) {
+    queue = ids.slice();
+    idx = 0;
+    picks = {};
+    allShown = false;
+    if (el.toggleAll) { el.toggleAll.textContent = "전체 해설 보기"; }
+    el.result.hidden = true;
+    el.quizCard.hidden = false;
+    render();
+    el.quizCard.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
+  function render() {
+    var q = byId(queue[idx]);
+    var picked = picks[q.n];
+    var answered = typeof picked === "number";
+
+    el.qCount.textContent = (idx + 1) + " / " + queue.length;
+    el.qTag.textContent = q.tag + " · Q" + q.n;
+    el.bar.style.width = (((idx + 1) / queue.length) * 100) + "%";
+    el.qText.innerHTML = md(q.q);
+    el.qCodeWrap.innerHTML = q.code ? "<pre><code>" + esc(q.code) + "</code></pre>" : "";
+
+    var html = "";
+    for (var i = 0; i < q.opts.length; i++) {
+      html += "<button class=\"opt\" type=\"button\" data-i=\"" + i + "\">" +
+        "<span class=\"k\">" + LETTER[i] + "</span>" +
+        "<span class=\"txt\">" + md(q.opts[i].t) + "</span>" +
+        "<span class=\"mk\"></span></button>";
+    }
+    el.opts.innerHTML = html;
+    el.opts.className = "opts";
+
+    if (answered) {
+      paint(q, picked);
+    } else {
+      el.explainWrap.innerHTML = "";
+      el.footWrap.hidden = true;
+    }
+  }
+
+  function paint(q, picked) {
+    var nodes = el.opts.querySelectorAll(".opt");
+    for (var i = 0; i < nodes.length; i++) {
+      var b = nodes[i];
+      b.classList.remove("correct", "wrong", "dim");
+      var mk = b.querySelector(".mk");
+      if (i === q.answer) {
+        b.classList.add("correct");
+        if (mk) { mk.textContent = "✓"; }
+      } else if (i === picked) {
+        b.classList.add("wrong");
+        if (mk) { mk.textContent = "✕"; }
+      } else {
+        b.classList.add("dim");
+      }
+    }
+    el.opts.classList.add("locked");
+
+    var ok = picked === q.answer;
+    var ex = "<div class=\"explain\">" +
+      "<div class=\"verdict " + (ok ? "ok" : "no") + "\">" +
+      (ok ? "✓ 정답입니다" : "✕ 오답 — 정답은 " + LETTER[q.answer]) +
+      "</div>" +
+      "<p>" + md(q.why) + "</p>";
+    if (q.whyCode) {
+      ex += "<div class=\"lbl\">명령 흐름</div><pre><code>" + esc(q.whyCode) + "</code></pre>";
+    }
+    ex += "</div>";
+    el.explainWrap.innerHTML = ex;
+
+    el.footWrap.hidden = false;
+    el.nextBtn.textContent = (idx + 1 < queue.length) ? "다음 문제 →" : "결과 보기 →";
+  }
+
+  el.opts.addEventListener("click", function (ev) {
+    var btn = ev.target.closest(".opt");
+    if (!btn) { return; }
+    var q = byId(queue[idx]);
+    if (typeof picks[q.n] === "number") { return; }
+    var i = parseInt(btn.getAttribute("data-i"), 10);
+    picks[q.n] = i;
+    paint(q, i);
+    setTimeout(function () {
+      if (el.footWrap.hidden) { return; }
+      el.footWrap.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    }, 90);
+  });
+
+  el.nextBtn.addEventListener("click", function () {
+    if (idx + 1 < queue.length) {
+      idx += 1;
+      render();
+      el.quizCard.scrollIntoView({ behavior: "smooth", block: "start" });
+    } else {
+      showResult();
+    }
+  });
+
+  function showResult() {
+    var total = queue.length;
+    var right = 0;
+    for (var i = 0; i < queue.length; i++) {
+      var q = byId(queue[i]);
+      if (picks[q.n] === q.answer) { right += 1; }
+    }
+    var wrong = total - right;
+    var score = Math.round((right / total) * 100);
+
+    el.quizCard.hidden = true;
+    el.result.hidden = false;
+
+    el.scoreNum.textContent = score;
+    el.scoreOf.textContent = right + " / " + total;
+    var deg = (score / 100) * 360;
+    var color = score >= 80 ? "#39d3a2" : (score >= 60 ? "#ffc457" : "#ff6b6b");
+    el.scoreNum.style.color = color;
+    el.ring.style.background = "conic-gradient(" + color + " 0deg, " + color + " " + deg + "deg, #1c2735 " + deg + "deg)";
+
+    el.tRight.textContent = String(right);
+    el.tWrong.textContent = String(wrong);
+    el.tScore.textContent = score + "점";
+
+    if (score === 100) {
+      el.resTitle.textContent = "만점입니다 🎯";
+      el.resSub.textContent = "Indexed Job 은 인덱스별 실패(failedIndexes)가 다른 인덱스를 멈추지 않고 maxFailedIndexes 초과 시에만 전체가 중단됩니다. HPA 의 사용률은 requests 가 분모라 VPA 와 같은 축을 쓰면 진동하고, HPA behavior 의 selectPolicy 기본은 Max·stabilization 기본은 scaleDown 300 / scaleUp 0 입니다. Descheduler 는 Eviction API 로 PDB 를 지키고 DaemonSet·로컬 스토리지 파드는 기본 보호, RuntimeClass overhead 는 requests·limits 위에 더해지고, partition: N 은 ordinal N 이상 갱신입니다 — 이 여섯 줄이면 충분합니다.";
+    } else if (score >= 80) {
+      el.resTitle.textContent = "합격선 통과 (" + score + "점)";
+      el.resSub.textContent = "CKA 합격선 66%를 넘었습니다. 틀린 " + wrong + "문항의 판단 기준 한 줄(누가 requests 를 쓰는가 — VPA/HPA · 무엇이 계산에 더해지는가 — overhead · 누가 축출을 막는가 — PDB·보호 파드)만 다시 확인하면 충분합니다.";
+    } else if (score >= 60) {
+      el.resTitle.textContent = "조금만 더 (" + score + "점)";
+      el.resSub.textContent = "합격선 근처입니다. 오답 " + wrong + "문항이 'Job Indexed(1)' · 'VPA vs HPA(2)' · 'HPA behavior(3)' · 'RuntimeClass overhead(4)' · 'PDB unhealthy·matchFields·partition(5)' 중 어디서 갈렸는지 찾고 오답만 다시 풀어 보세요.";
+    } else {
+      el.resTitle.textContent = "다시 한 번 (" + score + "점)";
+      el.resSub.textContent = "이론 1(Job 병렬성·Indexed·per-index backoff)과 2(VPA 는 requests·HPA 는 replicas)를 먼저 펼쳐 보세요. '누가 어떤 필드를 쓰는가'로 보면 답이 좁혀집니다.";
+    }
+
+    var html = "";
+    for (var j = 0; j < queue.length; j++) {
+      var qq = byId(queue[j]);
+      var p = picks[qq.n];
+      var good = p === qq.answer;
+      html += "<div class=\"rev " + (good ? "ok" : "no") + "\">" +
+        "<div class=\"rev-top\">" +
+        "<span class=\"rev-no\">Q" + qq.n + "</span>" +
+        "<span class=\"" + (good ? "mark-ok" : "mark-no") + "\">" + (good ? "정답" : "오답") + "</span>" +
+        "</div>" +
+        "<p class=\"rev-q\">" + md(qq.q) + "</p>" +
+        "<p class=\"rev-ans\">내 답 <b>" + (typeof p === "number" ? LETTER[p] : "-") + "</b> · 정답 <b>" + LETTER[qq.answer] + "</b></p>" +
+        "<div class=\"rev-why\"" + (good ? " hidden" : "") + "><span class=\"lbl\">" + (good ? "해설" : "오답 풀이") + "</span>" + md(qq.why) + "</div>" +
+        "</div>";
+    }
+    el.revList.innerHTML = html;
+
+    el.retryWrong.style.display = wrong > 0 ? "" : "none";
+    el.retryWrong.textContent = "오답만 다시 풀기 (" + wrong + "문항)";
+    el.toggleAll.textContent = "전체 해설 보기";
+    el.toggleAll.style.display = "";
+    allShown = false;
+
+    el.result.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
+  el.toggleAll.addEventListener("click", function () {
+    allShown = !allShown;
+    var boxes = el.revList.querySelectorAll(".rev-why");
+    for (var i = 0; i < boxes.length; i++) {
+      boxes[i].hidden = !allShown;
+    }
+    el.toggleAll.textContent = allShown ? "전체 해설 접기" : "전체 해설 보기";
+  });
+
+  el.retryWrong.addEventListener("click", function () {
+    var ids = [];
+    for (var i = 0; i < queue.length; i++) {
+      var q = byId(queue[i]);
+      if (picks[q.n] !== q.answer) { ids.push(q.n); }
+    }
+    if (!ids.length) { return; }
+    start(ids);
+  });
+
+  el.retryAll.addEventListener("click", function () {
+    var ids = [];
+    for (var i = 0; i < QS.length; i++) { ids.push(QS[i].n); }
+    start(ids);
+  });
+
+  // 시작
+  var all = [];
+  for (var i = 0; i < QS.length; i++) { all.push(QS[i].n); }
+  start(all);
+})();
+</script>
+</body>
+</html>
