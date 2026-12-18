@@ -153,37 +153,46 @@
         <p>매일 아침 10분 · 5문항</p>
       </div>
     </div>
-    <div class="streak">Day 30</div>
+    <div class="streak">Day 31</div>
   </header>
 
   <!-- 오늘의 퀴즈 -->
   <section class="today">
-    <div class="kicker"><span class="dot"></span>오늘의 퀴즈 · 2026-12-18 (금)</div>
-    <h2>Storage 심화<br>VolumeAttributesClass · CSIDriver(fsGroupPolicy·volumeLifecycleModes) · VolumePopulator·dataSourceRef · allowedTopologies·local PV nodeAffinity · mountPropagation·Projected</h2>
-    <p class="sub">CKA 출제 비중 10% — <b>볼륨의 등급과 위치</b>를 다룹니다. <code>storageClassName</code> 은 생성 후 불변이지만 <code>volumeAttributesClassName</code> 은 <b>바뀝니다</b> — CSI 가 <code>ModifyVolume</code> 을 구현해야 하고, 결과는 <code>status.modifyVolumeStatus</code>(<code>Pending</code>/<code>InProgress</code>/<code>Infeasible</code>)로 읽으며 <code>Infeasible</code> 은 이전 값으로 되돌려 취소합니다. <code>CSIDriver</code> 는 <b>능력 선언</b>이라 <code>fsGroupPolicy: None</code> 이면 kubelet 이 소유권을 바꾸지 않고, <code>volumeLifecycleModes</code> 에 <code>Ephemeral</code> 이 없으면 인라인 <code>csi:</code> 볼륨이 거부됩니다. 크로스 네임스페이스 <code>dataSourceRef</code> 는 소스 네임스페이스의 <code>ReferenceGrant</code> 가 필요하고, <code>local</code> PV 는 <code>nodeAffinity</code> 로 노드에 고정되어 옮길 수 없으며(<code>Retain</code>·수동 정리), <code>Bidirectional</code> 전파는 privileged 필수·<code>subPath</code> 는 갱신이 안 됩니다 — 5문항입니다.</p>
+    <div class="kicker"><span class="dot"></span>오늘의 퀴즈 · 2026-12-19 (토)</div>
+    <h2>Cluster Architecture 심화<br>ValidatingAdmissionPolicy(CEL)·Binding · TokenRequest·Projected ServiceAccount Token·audience·TokenReview · ClusterRole aggregationRule · kube-apiserver 감사 로그·어드미션 플러그인 · kubeadm·etcd learner·member promote</h2>
+    <p class="sub">CKA 출제 비중 25% — <b>kube-apiserver 의 문</b>을 다룹니다. <code>ValidatingAdmissionPolicy</code>(CEL)는 정책과 <code>ValidatingAdmissionPolicyBinding</code> 이 한 쌍이고, 차단은 바인딩의 <code>validationActions</code> 에 <code>Deny</code> 가 있을 때만 일어납니다(<code>Warn</code>·<code>Audit</code> 만 있으면 통과). <code>TokenRequest</code>·<code>Projected</code> 토큰은 <code>aud</code> 가 맞아야 kube-apiserver 가 인증하고(아니면 401), 기본 3600초·kubelet 이 80%·24h 기준으로 회전하며 Secret 에 저장되지 않습니다. <code>edit</code>·<code>admin</code>·<code>view</code> 는 <code>aggregationRule</code> 로 라벨을 단 기여 ClusterRole 을 합치므로 집계 대상 <code>rules</code> 를 직접 고치면 덮어써집니다. 감사 정책은 첫 매칭 규칙이 이기고 <code>omitStages: [RequestReceived]</code> 로 중복을 줄이며, 정적 파드 매니페스트에는 <code>hostPath</code> 볼륨·<code>volumeMounts</code> 가 필수입니다. <code>etcd</code> learner 는 정족수에 포함되지 않고 <code>member promote</code> 로 승격합니다 — 5문항입니다.</p>
     <div class="chips">
       <span class="chip">5문항</span>
       <span class="chip">약 15분</span>
       <span class="chip">이론 7카드</span>
       <span class="chip">오답만 다시 풀기 · 전체 해설</span>
     </div>
-    <a class="go" href="./2026-12-18.html">Day 30 퀴즈 시작 <span class="arrow">→</span></a>
+    <a class="go" href="./2026-12-19.html">Day 31 퀴즈 시작 <span class="arrow">→</span></a>
   </section>
 
   <!-- 회차 목록 -->
   <section class="sec">
     <div class="sec-head">
       <h3>회차별 학습</h3>
-      <span>30 / 31 회차 공개</span>
+      <span>31 / 32 회차 공개</span>
     </div>
     <div class="list">
-      <a class="row active" href="./2026-12-18.html">
+      <a class="row active" href="./2026-12-19.html">
+        <div class="day">31</div>
+        <div class="body">
+          <p class="title">Cluster Architecture 심화 — ValidatingAdmissionPolicy(CEL)·ValidatingAdmissionPolicyBinding(admissionregistration.k8s.io/v1 1.30 GA · matchConstraints · paramKind·paramRef.parameterNotFoundAction · validationActions Deny/Warn/Audit · failurePolicy Fail/Ignore · messageExpression · validations) · TokenRequest·Projected ServiceAccount Token·audience(kubectl create token --audience --duration · expirationSeconds 기본 3600·최소 600 · kubelet 80%·24h 회전 · automountServiceAccountToken Pod &gt; SA · TokenReview · 레거시 Secret 토큰과 차이) · ClusterRole aggregationRule(aggregate-to-admin/edit/view 라벨 · 집계 대상 rules 직접 수정 금지 · kubectl auth can-i --as/--as-group) · kube-apiserver 감사 로그(--audit-policy-file · None/Metadata/Request/RequestResponse · 첫 매칭 규칙 · omitStages RequestReceived · --audit-log-maxage · static pod hostPath+volumeMounts) · 어드미션 플러그인(--enable-admission-plugins) · kubeadm·etcd(member add --learner → member promote · move-leader · upload-certs 2시간 TTL · reset 주의)</p>
+          <div class="date">2026-12-19 · 5문항 · 25% 영역</div>
+        </div>
+        <span class="tag">오늘</span>
+      </a>
+
+      <a class="row done" href="./2026-12-18.html">
         <div class="day">30</div>
         <div class="body">
           <p class="title">Storage 심화 — VolumeAttributesClass(volumeAttributesClassName 가변·parameters 불변·modifyVolumeStatus Pending/InProgress/Infeasible·currentVolumeAttributesClassName·Infeasible 이면 이전 값으로 되돌려 취소·CSI ModifyVolume) · CSIDriver(attachRequired 기본 true·불변 · podInfoOnMount · fsGroupPolicy ReadWriteOnceWithFSType/File/None · volumeLifecycleModes Persistent/Ephemeral) · VolumePopulator·dataSourceRef(dataSource 는 PVC·VolumeSnapshot 만 · 두 필드 동기화·불변 · 크로스 네임스페이스는 CrossNamespaceVolumeDataSource+ReferenceGrant) · StorageClass allowedTopologies·WaitForFirstConsumer · local PV nodeAffinity(Retain·수동 정리) · mountPropagation(None/HostToContainer/Bidirectional+privileged) · Projected(subPath 갱신 없음)</p>
           <div class="date">2026-12-18 · 5문항 · 10% 영역</div>
         </div>
-        <span class="tag">오늘</span>
+        <span class="tag">지난 회차</span>
       </a>
 
       <a class="row done" href="./2026-12-17.html">
@@ -448,10 +457,10 @@
       </a>
 
       <div class="row locked">
-        <div class="day">31</div>
+        <div class="day">32</div>
         <div class="body">
-          <p class="title">다음 회차 — Cluster Architecture 심화 (25%)</p>
-          <div class="date">2026-12-19 · 준비 중</div>
+          <p class="title">다음 회차 — Troubleshooting 심화 (30%)</p>
+          <div class="date">2026-12-20 · 준비 중</div>
         </div>
         <span class="tag">예정</span>
       </div>
