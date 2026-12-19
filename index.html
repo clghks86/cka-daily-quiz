@@ -153,37 +153,46 @@
         <p>매일 아침 10분 · 5문항</p>
       </div>
     </div>
-    <div class="streak">Day 31</div>
+    <div class="streak">Day 32</div>
   </header>
 
   <!-- 오늘의 퀴즈 -->
   <section class="today">
-    <div class="kicker"><span class="dot"></span>오늘의 퀴즈 · 2026-12-19 (토)</div>
-    <h2>Cluster Architecture 심화<br>ValidatingAdmissionPolicy(CEL)·Binding · TokenRequest·Projected ServiceAccount Token·audience·TokenReview · ClusterRole aggregationRule · kube-apiserver 감사 로그·어드미션 플러그인 · kubeadm·etcd learner·member promote</h2>
-    <p class="sub">CKA 출제 비중 25% — <b>kube-apiserver 의 문</b>을 다룹니다. <code>ValidatingAdmissionPolicy</code>(CEL)는 정책과 <code>ValidatingAdmissionPolicyBinding</code> 이 한 쌍이고, 차단은 바인딩의 <code>validationActions</code> 에 <code>Deny</code> 가 있을 때만 일어납니다(<code>Warn</code>·<code>Audit</code> 만 있으면 통과). <code>TokenRequest</code>·<code>Projected</code> 토큰은 <code>aud</code> 가 맞아야 kube-apiserver 가 인증하고(아니면 401), 기본 3600초·kubelet 이 80%·24h 기준으로 회전하며 Secret 에 저장되지 않습니다. <code>edit</code>·<code>admin</code>·<code>view</code> 는 <code>aggregationRule</code> 로 라벨을 단 기여 ClusterRole 을 합치므로 집계 대상 <code>rules</code> 를 직접 고치면 덮어써집니다. 감사 정책은 첫 매칭 규칙이 이기고 <code>omitStages: [RequestReceived]</code> 로 중복을 줄이며, 정적 파드 매니페스트에는 <code>hostPath</code> 볼륨·<code>volumeMounts</code> 가 필수입니다. <code>etcd</code> learner 는 정족수에 포함되지 않고 <code>member promote</code> 로 승격합니다 — 5문항입니다.</p>
+    <div class="kicker"><span class="dot"></span>오늘의 퀴즈 · 2026-12-20 (일)</div>
+    <h2>Troubleshooting 심화<br>kubectl drain 막힘(PDB·unhealthyPodEvictionPolicy·DaemonSet·emptyDir·standalone) · kubelet 인증서 회전(rotateCertificates·serverTLSBootstrap·CSR) · 401/403 RBAC·PSA 갈래 · CoreDNS ndots·NodeLocal DNSCache · DiskPressure nodefs vs imagefs</h2>
+    <p class="sub">CKA 출제 비중 30% — <b>운영 중 가장 자주 멈추는 다섯 곳</b>을 다룹니다. <code>kubectl drain</code> 은 오류 문장이 갈래를 말합니다 — PDB(<code>IfHealthyBudget</code> 은 <code>currentHealthy &gt;= desiredHealthy</code> 일 때만 unhealthy 파드 축출)·DaemonSet(<code>--ignore-daemonsets</code>)·emptyDir(<code>--delete-emptydir-data</code>)·standalone(<code>--force</code>)·mirror 자동 무시. kubelet 은 클라이언트 인증서(<code>rotateCertificates</code>·자동 승인)와 달리 서빙 CSR(<code>kubernetes.io/kubelet-serving</code>)은 <code>kubectl certificate approve</code> 수동 승인이 필요합니다. 401 인증 · 403 RBAC · 403 PodSecurity Admission(<code>violates PodSecurity</code>, Pod 에만, Deployment <code>FailedCreate</code>)을 가르고, <code>ndots:5</code> 가 외부 도메인마다 search 도메인 NXDOMAIN 을 먼저 보내는 것과 <code>DiskPressure</code> 의 nodefs(<code>/var/lib/kubelet</code> emptyDir·로그) vs imagefs(<code>/var/lib/containerd</code> 이미지)를 구분합니다 — 5문항입니다.</p>
     <div class="chips">
       <span class="chip">5문항</span>
       <span class="chip">약 15분</span>
       <span class="chip">이론 7카드</span>
       <span class="chip">오답만 다시 풀기 · 전체 해설</span>
     </div>
-    <a class="go" href="./2026-12-19.html">Day 31 퀴즈 시작 <span class="arrow">→</span></a>
+    <a class="go" href="./2026-12-20.html">Day 32 퀴즈 시작 <span class="arrow">→</span></a>
   </section>
 
   <!-- 회차 목록 -->
   <section class="sec">
     <div class="sec-head">
       <h3>회차별 학습</h3>
-      <span>31 / 32 회차 공개</span>
+      <span>32 / 33 회차 공개</span>
     </div>
     <div class="list">
-      <a class="row active" href="./2026-12-19.html">
+      <a class="row active" href="./2026-12-20.html">
+        <div class="day">32</div>
+        <div class="body">
+          <p class="title">Troubleshooting 심화 — kubectl drain 막힘(PDB minAvailable/maxUnavailable·unhealthyPodEvictionPolicy IfHealthyBudget vs AlwaysAllow·DaemonSet --ignore-daemonsets·emptyDir --delete-emptydir-data·standalone --force·mirror 자동 무시·--disable-eviction) · kubelet 인증서 회전(rotateCertificates·serverTLSBootstrap·kubernetes.io/kube-apiserver-client-kubelet 자동 승인 vs kubernetes.io/kubelet-serving certificate approve·kubeadm certs renew all 은 컨트롤 플레인만) · 401/403 갈래(401 인증·403 RBAC pods/log get·pods/exec create·resourceNames list 함정·403 PodSecurity Admission violates PodSecurity·Deployment FailedCreate·restricted 조건) · CoreDNS ndots:5·NodeLocal DNSCache·hosts fallthrough·loop·ClusterFirstWithHostNet·NetworkPolicy UDP+TCP 53 · DiskPressure nodefs vs imagefs(crictl rmi --prune·evictionHard·evictionPressureTransitionPeriod 5분)</p>
+          <div class="date">2026-12-20 · 5문항 · 30% 영역</div>
+        </div>
+        <span class="tag">오늘</span>
+      </a>
+
+      <a class="row done" href="./2026-12-19.html">
         <div class="day">31</div>
         <div class="body">
           <p class="title">Cluster Architecture 심화 — ValidatingAdmissionPolicy(CEL)·ValidatingAdmissionPolicyBinding(admissionregistration.k8s.io/v1 1.30 GA · matchConstraints · paramKind·paramRef.parameterNotFoundAction · validationActions Deny/Warn/Audit · failurePolicy Fail/Ignore · messageExpression · validations) · TokenRequest·Projected ServiceAccount Token·audience(kubectl create token --audience --duration · expirationSeconds 기본 3600·최소 600 · kubelet 80%·24h 회전 · automountServiceAccountToken Pod &gt; SA · TokenReview · 레거시 Secret 토큰과 차이) · ClusterRole aggregationRule(aggregate-to-admin/edit/view 라벨 · 집계 대상 rules 직접 수정 금지 · kubectl auth can-i --as/--as-group) · kube-apiserver 감사 로그(--audit-policy-file · None/Metadata/Request/RequestResponse · 첫 매칭 규칙 · omitStages RequestReceived · --audit-log-maxage · static pod hostPath+volumeMounts) · 어드미션 플러그인(--enable-admission-plugins) · kubeadm·etcd(member add --learner → member promote · move-leader · upload-certs 2시간 TTL · reset 주의)</p>
           <div class="date">2026-12-19 · 5문항 · 25% 영역</div>
         </div>
-        <span class="tag">오늘</span>
+        <span class="tag">지난 회차</span>
       </a>
 
       <a class="row done" href="./2026-12-18.html">
@@ -457,10 +466,10 @@
       </a>
 
       <div class="row locked">
-        <div class="day">32</div>
+        <div class="day">33</div>
         <div class="body">
-          <p class="title">다음 회차 — Troubleshooting 심화 (30%)</p>
-          <div class="date">2026-12-20 · 준비 중</div>
+          <p class="title">다음 회차 — Services &amp; Networking 심화 (20%)</p>
+          <div class="date">2026-12-21 · 준비 중</div>
         </div>
         <span class="tag">예정</span>
       </div>
