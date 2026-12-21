@@ -153,37 +153,46 @@
         <p>매일 아침 10분 · 5문항</p>
       </div>
     </div>
-    <div class="streak">Day 33</div>
+    <div class="streak">Day 34</div>
   </header>
 
   <!-- 오늘의 퀴즈 -->
   <section class="today">
-    <div class="kicker"><span class="dot"></span>오늘의 퀴즈 · 2026-12-21 (월)</div>
-    <h2>Services &amp; Networking 심화<br>Gateway API HTTPRoute 필터(URLRewrite·RequestRedirect·RequestHeaderModifier·RequestMirror·GRPCRoute) · Dual-Stack &amp; LoadBalancer(ipFamilyPolicy·ipFamilies·EndpointSlice addressType·allocateLoadBalancerNodePorts·loadBalancerSourceRanges) · Service 노출 경계(externalIPs·NodePort·externalTrafficPolicy Local·healthCheckNodePort·internalTrafficPolicy vs trafficDistribution) · CoreDNS Corefile(autopath·cache·forward·ready/health) · NetworkPolicy 심화(policyTypes·named port·ipBlock except·endPort)</h2>
-    <p class="sub">CKA 출제 비중 20% — <b>필터와 경계</b>를 다룹니다. <code>HTTPRoute</code> 필터는 <code>URLRewrite</code>(<code>ReplacePrefixMatch</code>·<code>hostname</code>)와 <code>RequestRedirect</code>(301/302)가 같은 rule 에 상호 배타이고, <code>RequestMirror</code> 의 응답은 무시됩니다. <code>ipFamilies</code> 는 primary 불변·secondary 가변, dual-stack Service 는 <code>addressType</code> 별 EndpointSlice 2개 이상. <code>externalTrafficPolicy: Local</code> 은 소스 IP 보존·로컬 없으면 드롭 + <code>healthCheckNodePort</code>(200/503), <code>internalTrafficPolicy: Local</code> 은 드롭, <code>trafficDistribution</code> 은 힌트. CoreDNS <code>autopath @kubernetes</code> 는 <code>pods verified</code> 에서만 동작하고, <code>cache</code> success/denial TTL·<code>forward</code> <code>max_concurrent</code>·<code>ready</code> :8181 vs <code>health</code> :8080 을 가릅니다. NetworkPolicy 는 <code>policyTypes</code> 추론·규칙 안 빈 <code>from</code>/<code>to</code>(허용) vs 규칙 없음(차단)·목적지 파드 named port·<code>endPort</code> 까지 — 5문항입니다.</p>
+    <div class="kicker"><span class="dot"></span>오늘의 퀴즈 · 2026-12-22 (화)</div>
+    <h2>Workloads &amp; Scheduling 심화<br>PriorityClass preemptionPolicy Never·선점/nominatedNodeName·PDB best-effort · Pod(anti)Affinity namespaces·namespaceSelector·matchLabelKeys/mismatchLabelKeys(1.33 GA) · SecurityContext capabilities·allowPrivilegeEscalation·readOnlyRootFilesystem+emptyDir·runAsNonRoot 숫자 runAsUser·fsGroup·seccompProfile·PSA restricted · CronJob startingDeadlineSeconds·TooManyMissedTimes·concurrencyPolicy·suspend · Job activeDeadlineSeconds·ttlSecondsAfterFinished 0·podReplacementPolicy(1.34 GA)</h2>
+    <p class="sub">CKA 출제 비중 15% — <b>우선순위에서 종료까지</b>를 다룹니다. <code>preemptionPolicy: Never</code> 는 큐에서 먼저 시도하지만 선점하지 않고(그래서 <code>nominatedNodeName</code> 이 빔), PDB 는 선점에서도 best-effort, <code>globalDefault: true</code> 는 클러스터당 1개. Pod(anti)affinity 는 <code>namespaces</code>∪<code>namespaceSelector</code>·둘 다 비우면 자기 ns·<code>namespaceSelector: {}</code> 는 전체 ns, <code>matchLabelKeys</code>(1.33 GA)로 롤링 중 같은 리비전끼리만 셉니다. SecurityContext 는 컨테이너 레벨이 Pod 레벨을 덮어쓰고, PSA <code>restricted</code> 를 통과했는데도 <code>runAsNonRoot</code>+문자열 이미지 USER 는 kubelet 이 <code>CreateContainerConfigError</code> 로 막습니다(숫자 <code>runAsUser</code> 로 해결). CronJob 은 v1.23+ 에서 100회 초과 시 <code>TooManyMissedTimes</code> 후 최신 1개만 catch-up, <code>suspend</code> 는 실행 중 Job 보호, <code>Forbid</code> 는 <code>JobAlreadyActive</code>. Job 은 <code>activeDeadlineSeconds</code> 가 <code>backoffLimit</code> 보다 우선(<code>DeadlineExceeded</code>), <code>ttlSecondsAfterFinished: 0</code> 은 즉시 삭제, <code>podReplacementPolicy</code> 는 1.34 GA — 5문항입니다.</p>
     <div class="chips">
       <span class="chip">5문항</span>
       <span class="chip">약 15분</span>
       <span class="chip">이론 7카드</span>
       <span class="chip">오답만 다시 풀기 · 전체 해설</span>
     </div>
-    <a class="go" href="./2026-12-21.html">Day 33 퀴즈 시작 <span class="arrow">→</span></a>
+    <a class="go" href="./2026-12-22.html">Day 34 퀴즈 시작 <span class="arrow">→</span></a>
   </section>
 
   <!-- 회차 목록 -->
   <section class="sec">
     <div class="sec-head">
       <h3>회차별 학습</h3>
-      <span>33 / 34 회차 공개</span>
+      <span>34 / 35 회차 공개</span>
     </div>
     <div class="list">
-      <a class="row active" href="./2026-12-21.html">
+      <a class="row active" href="./2026-12-22.html">
+        <div class="day">34</div>
+        <div class="body">
+          <p class="title">Workloads &amp; Scheduling 심화 — PriorityClass preemptionPolicy Never·선점/nominatedNodeName·PDB best-effort·globalDefault 1개 · PodAffinity/PodAntiAffinity namespaces∪namespaceSelector·matchLabelKeys/mismatchLabelKeys(1.33 GA)·required vs preferred(weight 1–100) · SecurityContext Pod vs Container(컨테이너 우선)·capabilities drop ALL/add NET_BIND_SERVICE·allowPrivilegeEscalation false·readOnlyRootFilesystem+emptyDir·runAsNonRoot 숫자 runAsUser·fsGroup·seccompProfile·PSA restricted · CronJob startingDeadlineSeconds·TooManyMissedTimes(v1.23+ 최신 1개 catch-up)·concurrencyPolicy Allow/Forbid/Replace·suspend·history 3/1 · Job activeDeadlineSeconds&gt;backoffLimit(DeadlineExceeded)·ttlSecondsAfterFinished 0·podReplacementPolicy TerminatingOrFailed/Failed(1.34 GA)</p>
+          <div class="date">2026-12-22 · 5문항 · 15% 영역</div>
+        </div>
+        <span class="tag">오늘</span>
+      </a>
+
+      <a class="row done" href="./2026-12-21.html">
         <div class="day">33</div>
         <div class="body">
           <p class="title">Services &amp; Networking 심화 — Gateway API HTTPRoute 필터(URLRewrite ReplacePrefixMatch·hostname, RequestHeaderModifier set/add/remove, RequestRedirect statusCode 301/302, RequestMirror 비동기 복제·응답 무시, GRPCRoute service/method 매칭) · Dual-Stack &amp; LoadBalancer(ipFamilyPolicy SingleStack/PreferDualStack/RequireDualStack, ipFamilies primary 불변·secondary 가변, clusterIPs/status.podIPs, EndpointSlice addressType IPv4/IPv6, allocateLoadBalancerNodePorts false, loadBalancerSourceRanges) · Service 노출 경계(externalIPs 미관리, NodePort 30000–32767, externalTrafficPolicy Local + healthCheckNodePort 200/503, internalTrafficPolicy Local vs trafficDistribution PreferSameZone/PreferSameNode) · CoreDNS Corefile(autopath @kubernetes·pods verified, cache success/denial TTL, forward policy/random·max_concurrent REFUSED, health :8080 vs ready :8181) · NetworkPolicy 심화(policyTypes 자동 추론, from/to 빈 배열 vs 생략, named port, ipBlock except/endPort)</p>
           <div class="date">2026-12-21 · 5문항 · 20% 영역</div>
         </div>
-        <span class="tag">오늘</span>
+        <span class="tag">지난 회차</span>
       </a>
 
       <a class="row done" href="./2026-12-20.html">
@@ -475,10 +484,10 @@
       </a>
 
       <div class="row locked">
-        <div class="day">34</div>
+        <div class="day">35</div>
         <div class="body">
-          <p class="title">다음 회차 — Workloads &amp; Scheduling 심화 (15%)</p>
-          <div class="date">2026-12-22 · 준비 중</div>
+          <p class="title">다음 회차 — Storage 심화 (10%)</p>
+          <div class="date">2026-12-23 · 준비 중</div>
         </div>
         <span class="tag">예정</span>
       </div>
