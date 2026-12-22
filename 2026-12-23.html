@@ -1,0 +1,1057 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b0f14">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='88'%3E%E2%98%B8%EF%B8%8F%3C/text%3E%3C/svg%3E">
+<title>Day 35 · Storage 심화 — CSIStorageCapacity(capacity·maximumVolumeSize·nodeTopology·CSIDriver.spec.storageCapacity·WFFC) · emptyDir sizeLimit·medium Memory(tmpfs)·ephemeral-storage requests/limits·nodefs 압박 · StatefulSet volumeClaimTemplates 불변·PVC 확장·--cascade=orphan·persistentVolumeClaimRetentionPolicy · hostPath type 8값·FileOrCreate·PSA baseline/restricted · PV 정적 바인딩 volumeName/claimRef/selector/storageClassName ""·Retain Released→Available·pvc-protection/pv-protection·VolumeAttachment</title>
+<style>
+  :root{
+    --bg:#0b0f14; --bg-soft:#111823; --card:#151d29; --card-2:#1b2532;
+    --line:#243040; --line-soft:#1d2735;
+    --text:#e8eef7; --muted:#8fa1b8;
+    --accent:#4f9dff; --accent-2:#39d3a2; --accent-ink:#06121f;
+    --red:#ff6b6b; --red-soft:rgba(255,107,107,.12);
+    --green:#39d3a2; --green-soft:rgba(57,211,162,.12);
+    --amber:#ffc457;
+    --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html{-webkit-text-size-adjust:100%;scroll-behavior:smooth}
+  [hidden]{display:none !important}
+  body{
+    margin:0;
+    background:radial-gradient(1000px 460px at 50% -200px, rgba(79,157,255,.18), transparent 60%), var(--bg);
+    color:var(--text);
+    font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Pretendard","Malgun Gothic",system-ui,sans-serif;
+    font-size:16px;line-height:1.65;letter-spacing:-.01em;
+    padding:0 16px calc(48px + env(safe-area-inset-bottom));
+  }
+  a{color:var(--accent);text-decoration:none}
+  .wrap{max-width:640px;margin:0 auto}
+
+  /* 상단바 */
+  .topbar{
+    position:sticky;top:0;z-index:20;
+    display:flex;align-items:center;justify-content:space-between;gap:10px;
+    margin:0 -16px 4px;padding:12px 16px;
+    background:rgba(11,15,20,.78);
+    -webkit-backdrop-filter:saturate(180%) blur(14px);backdrop-filter:saturate(180%) blur(14px);
+    border-bottom:1px solid rgba(36,48,64,.6);
+  }
+  .back{font-size:14.5px;font-weight:600;color:#c3d2e6;min-height:44px;display:flex;align-items:center;gap:4px;padding-right:8px}
+  .badge{
+    font-size:12px;font-weight:700;letter-spacing:.03em;
+    padding:6px 11px;border-radius:999px;
+    background:rgba(79,157,255,.13);color:#8ec2ff;border:1px solid rgba(79,157,255,.3);
+  }
+
+  /* 히어로 */
+  .hero{padding:20px 2px 4px}
+  .eyebrow{display:flex;align-items:center;gap:8px;margin:0;font-size:11.5px;font-weight:700;letter-spacing:.09em;text-transform:uppercase;color:var(--accent-2)}
+  .eyebrow .dot{width:6px;height:6px;border-radius:50%;background:var(--accent-2);box-shadow:0 0 0 3px rgba(57,211,162,.18)}
+  .hero h1{margin:10px 0 6px;font-size:26px;line-height:1.3;font-weight:780;letter-spacing:-.03em}
+  .hero h1 span{display:block;font-size:15px;font-weight:600;color:#b9c9dd;letter-spacing:-.01em;margin-top:8px;line-height:1.5}
+  .hero h1 span code{font-family:var(--mono);font-size:13.2px;background:rgba(120,160,220,.14);color:#a9d0ff;padding:1px 5px;border-radius:5px;overflow-wrap:anywhere;word-break:break-word}
+  .metaline{display:flex;flex-wrap:wrap;gap:7px;margin-top:14px}
+  .metaline span{font-size:12px;color:#c3d2e6;background:rgba(255,255,255,.055);border:1px solid var(--line);padding:5px 10px;border-radius:999px}
+  .cta-row{display:flex;gap:10px;margin-top:18px}
+  .btn{
+    display:inline-flex;align-items:center;justify-content:center;gap:7px;
+    min-height:54px;padding:0 18px;border-radius:14px;border:1px solid transparent;
+    font-size:15.5px;font-weight:750;font-family:inherit;letter-spacing:-.01em;
+    cursor:pointer;transition:transform .12s ease,filter .12s ease,background .15s ease;
+  }
+  .btn:active{transform:scale(.985)}
+  .btn.primary{flex:1;background:linear-gradient(180deg,#5aa7ff,#3d86e8);color:var(--accent-ink);box-shadow:0 8px 22px rgba(61,134,232,.32)}
+  .btn.ghost{background:rgba(255,255,255,.05);color:#c3d2e6;border-color:var(--line)}
+  .btn.ghost:active{background:rgba(255,255,255,.09)}
+
+  /* 섹션 공통 */
+  .sec{margin-top:34px}
+  .sec-head{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin-bottom:12px;padding:0 2px}
+  .sec-head h2{margin:0;font-size:17px;font-weight:750;letter-spacing:-.02em}
+  .sec-head .hint{font-size:12px;color:var(--muted)}
+
+  /* 접이식 이론 */
+  details.acc{
+    background:var(--card);border:1px solid var(--line-soft);border-radius:16px;
+    margin-bottom:10px;overflow:hidden;
+  }
+  details.acc[open]{background:var(--card-2);border-color:#2a3b53}
+  details.acc summary{
+    list-style:none;cursor:pointer;
+    display:flex;align-items:center;gap:12px;
+    min-height:60px;padding:14px 16px;
+    font-size:15px;font-weight:700;letter-spacing:-.01em;
+  }
+  details.acc summary::-webkit-details-marker{display:none}
+  details.acc summary .num{
+    flex:none;width:26px;height:26px;border-radius:8px;display:grid;place-items:center;
+    font-size:12.5px;font-weight:800;background:#1e2a3a;color:#9db2cc;border:1px solid var(--line);
+  }
+  details.acc[open] summary .num{background:linear-gradient(145deg,#2f7be8,#39d3a2);color:#06121f;border-color:transparent}
+  details.acc summary .t{flex:1;min-width:0}
+  details.acc summary .t code{overflow-wrap:anywhere;word-break:break-word}
+  details.acc summary .arrow{color:#5d7590;font-size:13px;transition:transform .2s ease}
+  details.acc[open] summary .arrow{transform:rotate(180deg)}
+  .acc-body{padding:2px 16px 18px;font-size:14.5px;color:#cfdcec}
+  .acc-body p{margin:10px 0}
+  .acc-body ul{margin:10px 0;padding-left:19px}
+  .acc-body ol{margin:10px 0;padding-left:20px}
+  .acc-body li{margin:6px 0}
+  .acc-body strong{color:#fff;font-weight:700}
+  .acc-body code{
+    font-family:var(--mono);font-size:12.8px;
+    background:rgba(120,160,220,.14);color:#a9d0ff;
+    padding:1.5px 6px;border-radius:6px;
+    overflow-wrap:anywhere;
+  }
+  .acc-body h4{margin:16px 0 6px;font-size:13px;font-weight:800;letter-spacing:.02em;color:var(--accent-2);text-transform:uppercase}
+
+  /* 코드 블록: 가로 스크롤 */
+  pre{
+    margin:10px 0;padding:13px 14px;
+    background:#0a0f16;border:1px solid #1e2a38;border-radius:12px;
+    overflow-x:auto;-webkit-overflow-scrolling:touch;
+    font-family:var(--mono);font-size:12.6px;line-height:1.7;color:#cfe4ff;
+    white-space:pre;
+  }
+  pre code{background:none;color:inherit;padding:0;font-size:inherit}
+  pre::-webkit-scrollbar{height:5px}
+  pre::-webkit-scrollbar-thumb{background:#2a3a4d;border-radius:99px}
+
+  /* 표 */
+  .tbl{width:100%;border-collapse:collapse;margin:12px 0;font-size:13.2px}
+  .tbl th,.tbl td{border:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top}
+  .tbl th{background:rgba(255,255,255,.045);font-weight:700;color:#dbe7f5;white-space:nowrap}
+  .tbl td{color:#c2d1e2}
+  .tbl td code,.tbl th code{font-family:var(--mono);font-size:12px;background:rgba(120,160,220,.14);color:#a9d0ff;padding:1px 5px;border-radius:5px;overflow-wrap:anywhere}
+  br.mb{display:none}
+  @media (max-width:480px){
+    .tbl{font-size:12.4px}
+    .tbl th{white-space:normal}
+    .tbl th,.tbl td{padding:7px 8px}
+    .tbl td,.tbl th{overflow-wrap:anywhere;word-break:keep-all}
+    br.mb{display:inline}
+    /* 짧은 키워드 열은 단어 중간에서 끊기지 않게 폭을 주고 글자를 줄인다 */
+    .tbl td code,.tbl th code{font-size:11.2px;letter-spacing:-.02em}
+    .tbl-key col.k{width:38%}
+    .tbl-rule col.k{width:53%}
+    .tbl-cmp col.c1{width:26%}
+    .tbl-cmp col.c2{width:37%}
+    .tbl-cmp col.c3{width:37%}
+    .tbl-mx col.c1{width:30%}
+    .tbl-mx col.c2{width:35%}
+    .tbl-mx col.c3{width:35%}
+  }
+
+  .callout{
+    margin:12px 0;padding:12px 14px;border-radius:12px;
+    background:rgba(255,196,87,.08);border:1px solid rgba(255,196,87,.28);
+    font-size:13.4px;color:#ffe3ac;
+  }
+  .callout b{color:#ffd27e}
+
+  /* 퀴즈 */
+  .quiz-card{
+    background:var(--card);border:1px solid var(--line);border-radius:20px;
+    padding:18px 16px 20px;box-shadow:0 14px 40px rgba(0,0,0,.35);
+  }
+  .qtop{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px}
+  .qcount{font-size:12.5px;font-weight:700;color:var(--muted);letter-spacing:.04em}
+  .qtag{font-size:11.5px;font-weight:700;color:#8ec2ff;background:rgba(79,157,255,.12);border:1px solid rgba(79,157,255,.28);padding:4px 9px;border-radius:8px}
+  .bar{height:5px;border-radius:99px;background:#1c2735;overflow:hidden;margin-bottom:18px}
+  .bar > i{display:block;height:100%;width:0;border-radius:99px;background:linear-gradient(90deg,#4f9dff,#39d3a2);transition:width .3s ease}
+  .qtext{margin:0 0 12px;font-size:17px;line-height:1.55;font-weight:700;letter-spacing:-.02em}
+  .qtext code{font-family:var(--mono);font-size:14px;background:rgba(120,160,220,.14);color:#a9d0ff;padding:1.5px 6px;border-radius:6px;overflow-wrap:anywhere}
+  .qcard pre{margin:0 0 14px}
+
+  .opts{display:flex;flex-direction:column;gap:9px;margin-top:4px}
+  .opt{
+    display:flex;align-items:flex-start;gap:11px;width:100%;
+    min-height:58px;padding:13px 14px;border-radius:13px;
+    background:#101825;border:1.5px solid #26313f;color:var(--text);
+    font-family:inherit;font-size:14.6px;line-height:1.5;text-align:left;letter-spacing:-.01em;
+    cursor:pointer;transition:background .14s ease,border-color .14s ease,transform .1s ease;
+  }
+  .opt:active{transform:scale(.994)}
+  .opt .k{
+    flex:none;width:24px;height:24px;border-radius:7px;display:grid;place-items:center;
+    font-family:var(--mono);font-size:12px;font-weight:800;
+    background:#1c2836;color:#93a9c2;border:1px solid #2b3949;margin-top:1px;
+  }
+  .opt .txt{flex:1;min-width:0;overflow-wrap:anywhere}
+  .opt .txt code{font-family:var(--mono);font-size:12.6px;background:rgba(120,160,220,.14);color:#a9d0ff;padding:1px 5px;border-radius:5px}
+  .opt .mk{flex:none;font-size:15px;font-weight:800;margin-top:1px;opacity:0}
+
+  .opt.correct{background:var(--green-soft);border-color:rgba(57,211,162,.55)}
+  .opt.correct .k{background:rgba(57,211,162,.2);color:#7dffcf;border-color:rgba(57,211,162,.45)}
+  .opt.correct .mk{opacity:1;color:#4ff0bb}
+  .opt.wrong{background:var(--red-soft);border-color:rgba(255,107,107,.55)}
+  .opt.wrong .k{background:rgba(255,107,107,.18);color:#ffa9a9;border-color:rgba(255,107,107,.42)}
+  .opt.wrong .mk{opacity:1;color:#ff8f8f}
+  .opt.dim{opacity:.52}
+  .opts.locked .opt{cursor:default}
+  .opts.locked .opt:active{transform:none}
+
+  .explain{
+    margin-top:14px;padding:14px;border-radius:13px;
+    background:#0e1622;border:1px solid #22303f;
+    animation:fade .22s ease;
+  }
+  @keyframes fade{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+  .verdict{display:flex;align-items:center;gap:8px;font-size:14px;font-weight:800;margin-bottom:8px}
+  .verdict.ok{color:#4ff0bb}
+  .verdict.no{color:#ff9b9b}
+  .explain p{margin:0 0 8px;font-size:13.9px;line-height:1.72;color:#c6d5e6}
+  .explain p:last-child{margin-bottom:0}
+  .explain pre{margin:10px 0 0}
+  .explain .lbl{font-size:11.5px;font-weight:800;letter-spacing:.07em;text-transform:uppercase;color:#7f93aa;margin:12px 0 4px}
+
+  .qfoot{margin-top:16px}
+  .quiz-card,.result{scroll-margin-top:76px}
+  .next{
+    width:100%;min-height:56px;border-radius:14px;border:none;
+    background:linear-gradient(180deg,#5aa7ff,#3d86e8);color:var(--accent-ink);
+    font-family:inherit;font-size:16px;font-weight:800;letter-spacing:-.01em;cursor:pointer;
+    box-shadow:0 8px 20px rgba(61,134,232,.3);
+    transition:transform .12s ease,filter .12s ease;
+  }
+  .next:active{transform:scale(.985);filter:brightness(.95)}
+
+  /* 결과 */
+  .result{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:22px 18px;box-shadow:0 14px 40px rgba(0,0,0,.35)}
+  .ring{
+    width:132px;height:132px;border-radius:50%;margin:4px auto 14px;
+    display:grid;place-items:center;position:relative;
+    background:conic-gradient(var(--accent-2) 0deg, var(--accent-2) 0deg, #1c2735 0deg);
+    transition:background .6s ease;
+  }
+  .ring::before{content:"";position:absolute;inset:9px;border-radius:50%;background:#121a25}
+  .ring .in{position:relative;text-align:center}
+  .ring .score{display:block;font-size:33px;font-weight:800;line-height:1;letter-spacing:-.03em}
+  .ring .of{display:block;font-size:11.5px;color:var(--muted);margin-top:4px;letter-spacing:.04em}
+  .res-title{margin:0 0 6px;text-align:center;font-size:19px;font-weight:780;letter-spacing:-.02em}
+  .res-sub{margin:0;text-align:center;font-size:13.5px;color:var(--muted);line-height:1.6}
+
+  .tally{display:flex;gap:9px;margin:18px 0 4px}
+  .tally div{flex:1;text-align:center;padding:11px 8px;border-radius:12px;background:#101825;border:1px solid var(--line-soft)}
+  .tally .n{display:block;font-size:19px;font-weight:800;line-height:1.2}
+  .tally .l{display:block;font-size:11.5px;color:var(--muted);margin-top:2px}
+  .tally .n.g{color:#4ff0bb}
+  .tally .n.r{color:#ff9b9b}
+
+  .rev-head{margin:22px 0 10px;font-size:13px;font-weight:800;letter-spacing:.05em;text-transform:uppercase;color:#7f93aa}
+  .rev{padding:13px 14px;border-radius:13px;background:#101825;border:1px solid var(--line-soft);margin-bottom:9px}
+  .rev.no{border-color:rgba(255,107,107,.34);background:rgba(255,107,107,.055)}
+  .rev-top{display:flex;align-items:center;gap:8px;margin-bottom:7px}
+  .rev-no{font-family:var(--mono);font-size:11.5px;font-weight:800;color:#93a9c2}
+  .mark-ok,.mark-no{font-size:11px;font-weight:800;padding:3px 8px;border-radius:7px;letter-spacing:.02em}
+  .mark-ok{color:#4ff0bb;background:rgba(57,211,162,.14);border:1px solid rgba(57,211,162,.3)}
+  .mark-no{color:#ff9b9b;background:rgba(255,107,107,.14);border:1px solid rgba(255,107,107,.32)}
+  .rev-q{margin:0 0 7px;font-size:13.6px;line-height:1.6;color:#d5e2f1;font-weight:600}
+  .rev-ans{margin:0;font-size:12.8px;color:#9fb2c8}
+  .rev-ans b{color:#e8eef7;font-weight:700}
+  .rev-why{margin:9px 0 0;padding-top:9px;border-top:1px dashed #24303f;font-size:13.2px;line-height:1.7;color:#bfd0e3}
+  .rev-why .lbl{display:block;font-size:11px;font-weight:800;letter-spacing:.07em;text-transform:uppercase;color:#7f93aa;margin-bottom:3px}
+  .rev-why code,.rev-q code,.rev-ans code,.explain code{overflow-wrap:anywhere;word-break:break-word;font-family:var(--mono);font-size:12.4px;background:rgba(120,160,220,.14);color:#a9d0ff;padding:1px 5px;border-radius:5px}
+
+  .actions{display:flex;flex-direction:column;gap:9px;margin-top:20px}
+  .actions .btn{width:100%;min-height:54px}
+  .btn.dark{background:#16202d;color:#c3d2e6;border:1px solid var(--line)}
+
+  footer{margin-top:36px;text-align:center;font-size:12px;color:#61758c;line-height:1.8}
+  footer a{color:#8fa1b8;text-decoration:underline;text-underline-offset:3px}
+  footer code{font-family:var(--mono);font-size:11.2px;overflow-wrap:anywhere;word-break:break-word}
+
+  /* Day 35: 긴 식별자 토큰이 가로 스크롤을 만들지 않도록 (overflow-wrap: anywhere) */
+  .acc-body p, .acc-body li, .acc-body td, .explain p, .rev-q, .rev-ans, .rev-why, .opt .txt, .qtext, .res-sub { overflow-wrap: anywhere; }
+  .acc-body code, .explain p code { overflow-wrap: anywhere; }
+</style>
+
+
+<div class="wrap">
+
+  <div class="topbar">
+    <a class="back" href="./index.html">‹ 대시보드</a>
+    <span class="badge">Day 35 · 2026-12-23</span>
+  </div>
+
+  <section class="hero">
+    <p class="eyebrow"><span class="dot"></span>CKA 10% · Storage 심화</p>
+    <h1>저장소의 경계 — CSIStorageCapacity · emptyDir·ephemeral-storage · StatefulSet PVC · hostPath type · PV 정적 바인딩
+      <span>Day 05·10·15·25·30 에서 PV·StorageClass·스냅샷·CSI·스케줄링의 기본을 본 다음은 <b>심화 각도</b>입니다 — <code>CSIStorageCapacity</code> 용량 기반 필터링(<code>CSIDriver.spec.storageCapacity</code>·<code>maximumVolumeSize</code>·<code>nodeTopology</code>), <code>emptyDir</code> <code>sizeLimit</code>·<code>medium: Memory</code>(tmpfs)·<code>ephemeral-storage</code> requests/limits, <code>StatefulSet</code> <code>volumeClaimTemplates</code> 수명·확장·<code>persistentVolumeClaimRetentionPolicy</code>, <code>hostPath</code> <code>type</code> 8값과 PSA 경계, PV 정적 바인딩·<code>Released</code>→<code>Available</code>·<code>pvc-protection</code>/<code>pv-protection</code>·<code>VolumeAttachment</code> 까지 5문항입니다.</span>
+    </h1>
+    <div class="metaline">
+      <span>이론 18분</span>
+      <span>퀴즈 5문항</span>
+      <span>단일 HTML · 오프라인 가능</span>
+    </div>
+    <div class="cta-row">
+      <a class="btn primary" href="#quiz">퀴즈 바로 시작 →</a>
+      <a class="btn ghost" href="#theory">이론 먼저</a>
+    </div>
+  </section>
+
+  <!-- ===== 이론 ===== -->
+  <section class="sec" id="theory">
+    <div class="sec-head">
+      <h2>이론 요약</h2>
+      <span class="hint">접어 두고 필요할 때 펼치기</span>
+    </div>
+
+    <details class="acc" open>
+      <summary><span class="num">1</span><span class="t"><code>CSIStorageCapacity</code> — <b>WFFC + CSI + <code>storageCapacity: true</code> 일 때만 용량 필터 · <code>maximumVolumeSize</code> 우선 → <code>capacity</code> 폴백 · <code>nodeTopology</code> 생략/{} · 오브젝트 없음 = 용량 없음</b></span><span class="arrow">▾</span></summary>
+      <div class="acc-body">
+        <p><code>CSIStorageCapacity</code>(<code>storage.k8s.io/v1</code>, <b>네임스페이스 범위</b>, v1.24 Stable)는 CSI 드라이버가 <b>드라이버가 설치된 네임스페이스</b>에 게시하는 오브젝트로, 한 StorageClass 의 한 토폴로지 구간(topology segment)에 남은 용량을 알립니다. 스케줄러는 이 정보로 “이 노드에서 새 볼륨을 만들 만큼 용량이 있는가”를 <b>스케줄 단계에서</b> 거릅니다.</p>
+
+        <table class="tbl tbl-key">
+          <colgroup><col class="k"><col></colgroup>
+          <tr><th>필드 · 개념</th><th>의미 · 규칙</th></tr>
+          <tr><td><code>CSIDriver.spec.storageCapacity</code></td><td>기본 <code>false</code>. <b><code>true</code></b> 일 때만 스케줄러가 그 드라이버의 볼륨에 대해 용량을 고려합니다(드라이버가 용량 추적을 지원·옵트인). <code>false</code>·CSIDriver 없음 → 용량 체크 자체를 건너뜀</td></tr>
+          <tr><td><code>storageClassName</code></td><td>이 용량이 어느 StorageClass 에 대한 것인지. <b>불변</b>. 해당 StorageClass 가 사라졌으면 오브젝트도 낡은 것</td></tr>
+          <tr><td><code>nodeTopology</code></td><td>이 저장소에 접근 가능한 노드를 고르는 <code>LabelSelector</code>(예: <code>topology.kubernetes.io/zone: ap-northeast-2a</code>·<code>kubernetes.io/hostname</code>). <b><code>nil</code> = 어느 노드에서도 접근 불가</b>, <b><code>{}</code> = 모든 노드에서 접근 가능</b>. <b>불변</b></td></tr>
+          <tr><td><code>maximumVolumeSize</code></td><td>CSI spec 1.4 — 그 조건에서 <b>한 볼륨이 가질 수 있는 최대 크기</b>. 스케줄러는 이 값을 <b><code>capacity</code> 보다 먼저(우선)</b> 비교합니다</td></tr>
+          <tr><td><code>capacity</code></td><td>CSI spec 1.2 — <b>남은 가용 용량</b>. <code>maximumVolumeSize</code> 가 없을 때만 폴백. 둘 다 없으면 “용량 불충분”으로 판정</td></tr>
+        </table>
+
+        <p><b>용량 체크가 적용되는 조건 (세 가지 모두)</b></p>
+        <ul>
+          <li>Pod 가 쓰는 볼륨이 <b>아직 만들어지지 않았고</b>(지연 바인딩),</li>
+          <li>그 StorageClass 가 <b>CSI 드라이버</b>를 참조하며 <code>volumeBindingMode: WaitForFirstConsumer</code> 이고,</li>
+          <li>그 드라이버의 <b><code>CSIDriver.spec.storageCapacity: true</code></b> 일 때.</li>
+        </ul>
+        <p>이때 스케줄러는 <code>storageClassName</code> 이 같고 <code>nodeTopology</code> 가 노드 라벨과 맞으며 요청 크기를 수용하는 <code>CSIStorageCapacity</code> 가 <b>하나도 없으면 그 노드를 거절</b>합니다(<code>FailedScheduling: node(s) did not have enough free storage</code>). <b>오브젝트가 없는 것은 “용량 없음”</b>이라는 뜻(용량 unset·0 도 마찬가지)이고, <b>체크를 건너뛰는 것</b>은 <code>storageCapacity</code> 가 true 가 아니거나 CSIDriver 가 없거나, PVC 에 storage 요청이 없거나, <code>Immediate</code> 바인딩이거나(드라이버가 위치를 정함) <b>CSI ephemeral</b> 볼륨일 때입니다.</p>
+
+        <pre><code>apiVersion: storage.k8s.io/v1
+kind: CSIDriver
+metadata:
+  name: ebs.csi.aws.com
+spec:
+  attachRequired: true
+  storageCapacity: true          # false(기본)면 스케줄러가 용량을 고려하지 않음
+---
+apiVersion: storage.k8s.io/v1
+kind: CSIStorageCapacity
+metadata:
+  name: csisc-zone-a             # 이름에 의미 없음(csisc-&lt;hash&gt; 권장)
+  namespace: kube-system         # 드라이버가 설치된 네임스페이스
+storageClassName: fast-ssd
+nodeTopology:                    # 생략(nil) = 어느 노드도 아님 / {} = 모든 노드
+  matchLabels:
+    topology.kubernetes.io/zone: ap-northeast-2a
+capacity: 800Gi                  # 남은 가용 용량(CSI 1.2)
+maximumVolumeSize: 50Gi          # 볼륨 하나의 최대 크기(CSI 1.4) — 먼저 비교됨
+
+$ kubectl get csidriver ebs.csi.aws.com -o jsonpath='{.spec.storageCapacity}{"\n"}'
+$ kubectl get csistoragecapacities -A -o wide
+$ kubectl get storageclass fast-ssd -o jsonpath='{.provisioner} {.volumeBindingMode}{"\n"}'
+$ kubectl get events -A --field-selector reason=FailedScheduling --sort-by=.lastTimestamp | tail -3</code></pre>
+
+        <p>노드가 골라진 뒤에도 결정은 잠정적입니다 — 드라이버에 그 노드를 힌트로 볼륨 생성을 요청하는데, 용량 정보가 낡아 실제 생성이 실패하면 그 노드 선택을 되돌리고 스케줄러가 다시 시도합니다. 다만 Pod 가 <b>볼륨 여러 개</b>를 쓰고 그중 하나가 이미 용량이 없는 토폴로지 구간에 만들어졌다면 영구히 막힐 수 있어 수동 조치(용량 증설·볼륨 삭제)가 필요합니다.</p>
+
+        <div class="callout"><b>시험 포인트</b> — 용량 체크는 <b><code>WaitForFirstConsumer</code> + CSI + <code>storageCapacity: true</code></b> 세 조건 모두일 때만. 비교는 <b><code>maximumVolumeSize</code> 우선, 없으면 <code>capacity</code></b>. <b>일치하는 <code>CSIStorageCapacity</code> 가 없으면 체크 생략이 아니라 “용량 없음”</b>으로 노드를 필터합니다. <code>nodeTopology</code> 생략은 어느 노드도 아님, <code>{}</code> 는 모든 노드.</div>
+      </div>
+    </details>
+
+    <details class="acc">
+      <summary><span class="num">2</span><span class="t"><code>emptyDir</code> &amp; <code>ephemeral-storage</code> — <b>디스크 <code>sizeLimit</code> 초과 = <code>Evicted</code> · <code>medium: Memory</code>(tmpfs) 는 컨테이너 memory limit 합산 → <code>OOMKilled 137</code> · 컨테이너 <code>requests/limits.ephemeral-storage</code> · <code>nodefs</code> 압박</b></span><span class="arrow">▾</span></summary>
+      <div class="acc-body">
+        <p><code>emptyDir</code> 은 Pod 가 노드에 배정될 때 만들어지고 <b>Pod 가 그 노드에서 제거되면 삭제</b>됩니다(컨테이너가 재시작돼도 데이터는 남음). 어디에 저장되는지와 “무엇으로 계산되는지”가 핵심입니다.</p>
+
+        <table class="tbl tbl-key">
+          <colgroup><col class="k"><col></colgroup>
+          <tr><th>구분</th><th>동작 · 규칙</th></tr>
+          <tr><td><code>emptyDir</code> 기본(<code>medium: ""</code>)</td><td>노드의 kubelet 루트 디렉터리를 담은 파일시스템(디스크) 사용 → <b>노드 local ephemeral storage</b> 로 계산. <code>sizeLimit</code> 을 넘으면 kubelet 이 <b>Pod 를 <code>Evicted</code></b>(phase <code>Failed</code>, 메시지 <code>Usage of EmptyDir volume "cache" exceeds the limit "500Mi".</code>). 용량은 노드 ephemeral storage 에서 나오므로 로그·이미지가 이미 채우고 있으면 <code>sizeLimit</code> 전에 노드가 터질 수 있음. <code>hostPath</code> 사용량은 이 계산에 들어가지 않음</td></tr>
+          <tr><td><code>emptyDir.medium: Memory</code></td><td><b>tmpfs(RAM)</b>. 쓰기 바이트가 그 컨테이너의 <b>memory limit</b> 에 합산됩니다 — 메모리 limit 을 넘기면 커널 OOM 으로 컨테이너 <b><code>OOMKilled</code>, 종료 코드 <code>137</code>(128+SIGKILL, 9)</b>. kubelet 은 tmpfs emptyDir 를 <b>local ephemeral storage 가 아니라 컨테이너 메모리 사용</b>으로 계산(그래서 <code>ephemeral-storage</code> limit·<code>sizeLimit</code> 초과 Evicted 와는 다른 경로). memory limit 을 정했으면 그 값까지, 안 정했으면 노드 allocatable 메모리까지 커질 수 있음</td></tr>
+          <tr><td><code>resources.requests.ephemeral-storage</code></td><td>컨테이너별 바이트 단위 요청. <b>Pod 합계 = 컨테이너들의 합</b>. 스케줄러는 노드 <code>allocatable</code> 의 <code>ephemeral-storage</code>(capacity − reserved − hard eviction)에서 Pod requests 합이 들어가는지로 노드를 고름</td></tr>
+          <tr><td><code>resources.limits.ephemeral-storage</code></td><td>컨테이너별 한도. kubelet 이 측정하는 대상: <b>쓰기 가능한 컨테이너 레이어(rootfs) · 노드 레벨 컨테이너 로그 · 디스크 기반 <code>emptyDir</code></b>(tmpfs emptyDir 제외). <b>컨테이너 레벨</b>: 그 컨테이너의 쓰기 레이어+로그가 한도를 넘으면 Pod 를 eviction(<code>Container app exceeded its local ephemeral storage limit "2Gi".</code>). <b>Pod 레벨</b>: 모든 컨테이너 사용량(레이어+로그) + emptyDir 사용량이 <b>컨테이너 limit 합</b>을 넘으면 eviction(<code>Pod ephemeral local storage usage exceeds the total limit of containers ...</code>). limit 을 안 적으면 request 는 0</td></tr>
+          <tr><td>노드 압박(<code>nodefs</code>/<code>imagefs</code>)</td><td>노드 파일시스템이 마르면 kubelet 이 eviction 신호(<code>nodefs.available</code>·<code>nodefs.inodesFree</code>, 이미지가 별도면 <code>imagefs.available</code>)로 <b><code>DiskPressure</code></b> taint 를 세우고 eviction. 기본 hard 임계값 <code>nodefs.available&lt;10%</code>·<code>imagefs.available&lt;15%</code>. 선택 순서는 <b>requests 초과 Pod</b> → 우선순위 → 사용량. <code>ephemeral-storage</code> limit 을 넘긴 Pod eviction 과는 별개의 경로</td></tr>
+        </table>
+
+        <pre><code>apiVersion: v1
+kind: Pod
+metadata:
+  name: scrape
+spec:
+  containers:
+  - name: app
+    image: busybox:1.36
+    resources:
+      requests:
+        ephemeral-storage: "256Mi"
+      limits:
+        memory: 256Mi
+        ephemeral-storage: 512Mi       # Pod 합계 = 컨테이너 limits 합
+    volumeMounts:
+    - { name: cache, mountPath: /var/cache }
+    - { name: tmp,   mountPath: /tmp }
+  volumes:
+  - name: cache
+    emptyDir:
+      sizeLimit: 100Mi                 # 디스크 기반 — 넘으면 Pod Evicted
+  - name: tmp
+    emptyDir:
+      medium: Memory                   # tmpfs — memory limit 에 합산, 넘으면 OOMKilled 137
+
+$ kubectl get pod scrape -o jsonpath='{.status.phase} {.status.reason}{"\n"}{.status.message}{"\n"}'
+Failed Evicted
+Usage of EmptyDir volume "cache" exceeds the limit "100Mi".
+$ kubectl get pod scrape -o jsonpath='{range .status.containerStatuses[*]}{.lastState.terminated.reason} {.lastState.terminated.exitCode}{"\n"}{end}'
+$ kubectl get node worker-1 -o jsonpath='{.status.allocatable.ephemeral-storage}{"\n"}'
+$ kubectl describe node worker-1 | grep -A6 'Allocated resources'</code></pre>
+
+        <div class="callout"><b>시험 포인트</b> — 디스크 <code>emptyDir</code> 의 <code>sizeLimit</code> 초과 = <b>Pod <code>Evicted</code></b>. <code>medium: Memory</code>(tmpfs) 초과 = 컨테이너 <b>memory limit</b> 합산이라 <b><code>OOMKilled</code>·exit <code>137</code></b>, <code>ephemeral-storage</code> 로는 세지 않음. 컨테이너 <code>ephemeral-storage</code> limit 초과·Pod 합계 초과·노드 <code>nodefs</code> 압박도 모두 <code>Evicted</code> 지만 각각 다른 계산식입니다.</div>
+      </div>
+    </details>
+
+    <details class="acc">
+      <summary><span class="num">3</span><span class="t"><code>StatefulSet</code> <code>volumeClaimTemplates</code> — <b>생성 후 불변(<code>Forbidden: updates to statefulset spec ...</code>) · 기존 PVC 개별 <code>patch</code>(<code>allowVolumeExpansion</code> 필요·축소 불가) · 템플릿 변경은 <code>--cascade=orphan</code> 삭제 후 재생성 · <code>persistentVolumeClaimRetentionPolicy</code> <code>whenDeleted</code>/<code>whenScaled</code></b></span><span class="arrow">▾</span></summary>
+      <div class="acc-body">
+        <p><code>.spec.volumeClaimTemplates</code> 는 ordinal 마다 PVC 하나를 만듭니다 — 이름 <code>&lt;template&gt;-&lt;statefulset&gt;-&lt;ordinal&gt;</code>(예: <code>data-db-0</code>). Pod 가 다른 노드로 재생성돼도 <b>같은 PVC 를 다시 붙이고</b>, Pod·StatefulSet 을 지워도 <b>PVC(와 PV)는 함께 지워지지 않는 것이 기본</b>입니다.</p>
+
+        <table class="tbl tbl-key">
+          <colgroup><col class="k"><col></colgroup>
+          <tr><th>항목</th><th>규칙</th></tr>
+          <tr><td>불변 필드</td><td><code>volumeClaimTemplates</code> 는 <b>생성 후 변경 불가</b> — 크기·StorageClass·accessModes·템플릿 이름 무엇도 안 됨. <code>kubectl apply</code> 하면 <code>Forbidden: updates to statefulset spec for fields other than 'replicas', 'ordinals', 'template', 'updateStrategy', 'revisionHistoryLimit', 'persistentVolumeClaimRetentionPolicy' and 'minReadySeconds' are forbidden</code>. 바꿀 수 있는 건 나열된 필드뿐</td></tr>
+          <tr><td>기존 PVC 확장</td><td>StorageClass 에 <code>allowVolumeExpansion: true</code>(+ CSI 드라이버 지원)가 있어야 하고, <b>PVC 마다 직접</b> <code>kubectl patch pvc data-db-0 -p '{"spec":{"resources":{"requests":{"storage":"20Gi"}}}}'</code>. PVC 는 <b>늘리기만</b> 가능(축소 불가). 파일시스템 리사이즈는 Pod 가 ReadWrite 로 다시 시작할 때(또는 드라이버가 온라인 지원 시 실행 중) 진행. 템플릿만 고쳐도 기존 PVC 는 안 커지고, 새 ordinal 만 새 크기로 만들어짐</td></tr>
+          <tr><td>템플릿을 새 크기로 만들기</td><td>① <code>kubectl get sts db -o yaml &gt; sts-backup.yaml</code> 로 백업·템플릿 수정 → ② <code>kubectl delete sts db --cascade=orphan</code> — <b>Pod 와 PVC 는 남고 StatefulSet 만</b> 사라짐(Pod 는 계속 Running, 고아가 됨) → ③ 수정한 매니페스트로 <code>kubectl apply -f</code> 재생성(기존 Pod/PVC 를 그대로 채택). 단 기존 PVC 크기는 컨트롤러가 템플릿에 맞춰 늘려주지 않으므로 ②에서 기존 PVC 도 patch 해 둔다. <b><code>--cascade=orphan</code> 없이 지우면 기본 cascade(background)로 Pod 까지 삭제</b></td></tr>
+          <tr><td><code>persistentVolumeClaimRetentionPolicy</code><br>(<code>StatefulSetAutoDeletePVC</code>, <b>v1.32 Stable</b>, v1.23 도입)</td><td><code>whenDeleted</code> — StatefulSet 삭제 시 템플릿 PVC 를 지울지(<code>Delete</code>) / 남길지(<code>Retain</code>, <b>둘 다 기본</b>). <code>whenScaled</code> — <b>스케일 다운</b>으로 사라지는 ordinal 의 PVC 를 지울지(<code>Delete</code>)/남길지(<code>Retain</code>). <code>Delete</code> 는 Pod 가 종료된 뒤 GC(ownerReference)가 PVC 를 삭제 — PV 는 PV 의 reclaim policy 대로(Retain 이면 <code>Released</code>). 정책은 <b>volumeClaimTemplates 로 만든 PVC 에만</b>, <b>StatefulSet 삭제·스케일 다운</b>에만 적용(노드 장애로 Pod 가 재생성될 때는 PVC 유지·직접 만든 PVC 는 무관)</td></tr>
+        </table>
+
+        <pre><code>apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: db
+spec:
+  serviceName: db
+  replicas: 3
+  persistentVolumeClaimRetentionPolicy:
+    whenDeleted: Retain         # 기본 Retain | Delete
+    whenScaled: Delete          # 스케일 다운한 ordinal 의 PVC 만 삭제
+  selector:
+    matchLabels: { app: db }
+  template:
+    metadata:
+      labels: { app: db }
+    spec:
+      containers:
+      - name: db
+        image: postgres:16
+        volumeMounts:
+        - { name: data, mountPath: /var/lib/postgresql/data }
+  volumeClaimTemplates:        # 생성 후 변경 불가
+  - metadata:
+      name: data
+    spec:
+      accessModes: ["ReadWriteOnce"]
+      storageClassName: fast-ssd   # allowVolumeExpansion: true 여야 확장 가능
+      resources:
+        requests:
+          storage: 10Gi
+
+$ kubectl get sts db -o jsonpath='{.spec.volumeClaimTemplates[0].spec.resources.requests.storage}{"\n"}'
+$ kubectl patch pvc data-db-0 -n prod -p '{"spec":{"resources":{"requests":{"storage":"20Gi"}}}}'
+$ kubectl get pvc -n prod -l app=db
+$ kubectl delete sts db -n prod --cascade=orphan
+$ kubectl apply -f sts-backup.yaml</code></pre>
+
+        <div class="callout"><b>시험 포인트</b> — <code>volumeClaimTemplates</code> 는 <b>불변</b>(오류 메시지가 곧 힌트). 기존 PVC 확장은 <b>PVC 개별 patch</b>(<code>allowVolumeExpansion</code> 필요, 축소 불가). 템플릿을 바꾸려면 <b><code>--cascade=orphan</code></b> 으로 StatefulSet 만 지우고 재생성. <code>persistentVolumeClaimRetentionPolicy</code> 기본은 둘 다 <b>Retain</b>, <code>whenScaled: Delete</code> 는 <b>스케일 다운된 ordinal 만</b>, v1.32 GA.</div>
+      </div>
+    </details>
+
+    <details class="acc">
+      <summary><span class="num">4</span><span class="t"><code>hostPath</code> <code>type</code> 8값(빈 문자열 포함) — <b><code>Directory</code>/<code>File</code>/<code>Socket</code>/<code>CharDevice</code>/<code>BlockDevice</code> 는 존재·타입 필수 · <code>*OrCreate</code> 는 생성하되 <code>FileOrCreate</code> 는 부모 디렉터리를 만들지 않음 · PSA <code>baseline</code>/<code>restricted</code> 에서 차단</b></span><span class="arrow">▾</span></summary>
+      <div class="acc-body">
+        <p><code>hostPath</code> 는 노드 파일시스템의 파일·디렉터리를 Pod 에 그대로 마운트합니다. <code>type</code> 은 “마운트 전에 무엇을 확인/생성할지”이고 <code>path</code> 가 필수입니다.</p>
+
+        <table class="tbl tbl-key">
+          <colgroup><col class="k"><col></colgroup>
+          <tr><th><code>type</code></th><th>마운트 전 동작 · 실패 조건</th></tr>
+          <tr><td><code>""</code>(기본, 생략)</td><td><b>검사 없음</b>(하위 호환). 존재하지 않으면 런타임 바인드 마운트가 실패(<code>ContainerCreating</code>·<code>FailedMount</code>)</td></tr>
+          <tr><td><code>DirectoryOrCreate</code></td><td>없으면 <b>빈 디렉터리를 0755</b> 로 생성(kubelet 의 그룹·소유권). 있으면 <code>Directory</code> 처럼 확인 → 디렉터리가 아니면 <code>hostPath type check failed: /path is not a directory</code></td></tr>
+          <tr><td><code>Directory</code></td><td>디렉터리가 <b>이미 있어야</b> 함 — 없거나 다른 타입이면 <code>hostPath type check failed: /path is not a directory</code></td></tr>
+          <tr><td><code>FileOrCreate</code></td><td>없으면 <b>빈 파일을 0644</b> 로 생성. <b>부모 디렉터리는 만들지 않음</b> — 부모가 없으면 <code>open /…: no such file or directory</code> 로 Pod 시작 실패. 해결: 부모 경로에 <code>DirectoryOrCreate</code> 볼륨을 따로 만들고 파일 볼륨과 나눠 마운트. 있으면 <code>File</code> 처럼 확인 → 파일이 아니면 <code>... is not a file</code></td></tr>
+          <tr><td><code>File</code></td><td>파일이 <b>이미 있어야</b> 함 — 없으면 <code>hostPath type check failed: /path is not a file</code></td></tr>
+          <tr><td><code>Socket</code></td><td>UNIX 소켓이 있어야 함 — 아니면 <code>... is not a socket file</code></td></tr>
+          <tr><td><code>CharDevice</code> · <code>BlockDevice</code></td><td>문자/블록 디바이스가 있어야 함(Linux 노드 전용) — 아니면 <code>... is not a character device</code> / <code>... is not a block device</code></td></tr>
+        </table>
+
+        <p><b>보안 경계</b> — hostPath 는 노드 파일시스템 접근이라 Privileged 컨테이너와 함께 사실상 노드 장악(컨테이너 탈출) 경로가 됩니다. 같은 매니페스트도 노드마다 다른 내용을 마운트할 수 있고, <b>hostPath 사용량은 ephemeral-storage 로 계산되지 않아</b> 디스크 압박의 주범이 될 수 있습니다. 노드 로그 수집·정적 Pod(<code>/etc/kubernetes/manifests</code> 를 읽는 kubelet)처럼 꼭 필요한 곳에 <code>readOnly: true</code> 로 쓰고, 일반 워크로드는 <code>local</code> PersistentVolume 으로 대체하는 것이 권장입니다.</p>
+
+        <ul>
+          <li><b>PSA <code>baseline</code></b>: <code>spec.volumes[*].hostPath</code> 는 <code>Undefined/nil</code> 이어야 함 → <b>hostPath 금지</b>(<code>privileged</code>·hostNetwork/PID/IPC·hostPort·seccomp <code>Unconfined</code> 금지와 같은 묶음).</li>
+          <li><b>PSA <code>restricted</code></b>: baseline 전체 + <b>볼륨 유형을 <code>configMap</code>·<code>csi</code>·<code>downwardAPI</code>·<code>emptyDir</code>·<code>ephemeral</code>·<code>persistentVolumeClaim</code>·<code>projected</code>·<code>secret</code> 8종만</b> 허용 → hostPath 금지.</li>
+          <li>즉 hostPath 는 <b><code>privileged</code> 정책에서만</b> 통과 — <code>baseline</code>·<code>restricted</code> 네임스페이스에선 어드미션(Pod 생성) 단계에서 거부됩니다.</li>
+        </ul>
+
+        <pre><code>apiVersion: v1
+kind: Pod
+metadata:
+  name: agent
+  namespace: ops
+spec:
+  containers:
+  - name: agent
+    image: busybox:1.36
+    command: ["sh", "-c", "sleep 3600"]
+    volumeMounts:
+    - { name: dir,  mountPath: /var/log/agent }       # 부모 디렉터리 — 만들어 줌
+    - { name: file, mountPath: /var/log/agent/agent.log, subPath: agent.log }
+  volumes:
+  - name: dir
+    hostPath:
+      path: /var/log/agent
+      type: DirectoryOrCreate          # 0755 디렉터리 생성
+  - name: file
+    hostPath:
+      path: /var/log/agent/agent.log
+      type: FileOrCreate               # 0644 파일 생성, 부모는 만들지 않음
+
+$ kubectl get pod -n ops agent -o jsonpath='{.spec.volumes[*].hostPath.type}{"\n"}'
+$ kubectl describe pod -n ops agent | sed -n '/Events:/,$p'
+$ kubectl get ns ops --show-labels | grep pod-security
+$ ls -ld /var/log/agent                # 노드에서 확인</code></pre>
+
+        <div class="callout"><b>시험 포인트</b> — <code>FileOrCreate</code> 는 <b>부모 디렉터리를 만들지 않는다</b> → 부모에 <code>DirectoryOrCreate</code> 를 둔다. 타입 불일치·미존재는 <code>hostPath type check failed: ... is not a directory/file</code> 로 ContainerCreating 정체. <code>""</code> 는 검사 없음. hostPath 는 <b><code>baseline</code>·<code>restricted</code> 모두에서 차단</b>, ephemeral-storage 로 집계되지 않음.</div>
+      </div>
+    </details>
+
+    <details class="acc">
+      <summary><span class="num">5</span><span class="t">PV 정적 바인딩 · Stuck Volume 진단 — <b><code>volumeName</code>·<code>claimRef</code> 사전 바인딩 · <code>selector</code>·<code>storageClassName: ""</code> 명시 · <code>Retain</code> PV <code>Released</code> → <code>claimRef</code> 제거로 <code>Available</code> · <code>pvc-protection</code>/<code>pv-protection</code> finalizer · <code>VolumeAttachment</code></b></span><span class="arrow">▾</span></summary>
+      <div class="acc-body">
+        <p>정적 바인딩은 “PVC 와 PV 의 조건이 서로 맞으면 컨트롤러가 1:1 로 묶는 것”입니다(양방향 <code>claimRef</code>). 바인딩 조건은 <b>저장 용량(PV ≥ 요청) · accessModes · 같은 <code>storageClassName</code> · 상태 <code>Available</code></b>, 그리고 선택적으로 <code>selector</code>·<code>volumeMode</code> 일치입니다.</p>
+
+        <table class="tbl tbl-key">
+          <colgroup><col class="k"><col></colgroup>
+          <tr><th>항목</th><th>규칙</th></tr>
+          <tr><td><code>storageClassName: ""</code> (명시)</td><td>PVC 에 <code>storageClassName</code> 을 <b>비워 두면</b> 기본 StorageClass(<code>DefaultStorageClass</code> 어드미션)가 채워져 <b>class 없는 PV 와는 못 붙습니다</b>. class 없는 PV 에 정적 바인딩하려면 PVC 에 <b><code>storageClassName: ""</code> 를 명시</b>해야 합니다. 반대로 class 없는 PV 는 <code>storageClassName</code> 이 <code>""</code> 인 PVC 와만 붙습니다. <code>""</code> 는 나중에 기본 class 가 생겨도 덮이지 않음(생략은 v1.28 Stable 소급 기본값이 덮음)</td></tr>
+          <tr><td><code>selector</code> (PVC)</td><td>PV 라벨로 후보를 좁힘(<code>matchLabels</code>·<code>matchExpressions</code> — 모두 AND). StorageClass 요청과 함께 쓰면 둘 다 AND. <b><code>selector</code> 가 비어 있지 않은 PVC 는 동적 프로비저닝을 받지 못함</b></td></tr>
+          <tr><td><code>volumeName</code> (PVC) · <code>claimRef</code> (PV)</td><td><b>사전 바인딩(pre-binding)</b>. PVC 의 <code>volumeName</code> 은 그 PV 에만 붙게 하며 <code>selector</code>·node affinity 같은 일부 매칭을 건너뜀(다만 StorageClass·accessModes·요청 크기는 계속 검사; 그 PV 가 이미 다른 PVC 에 묶였거나 <code>claimRef</code> 가 다른 PVC 를 예약했으면 PVC 는 <code>Pending</code>). PV 의 <code>claimRef</code>(namespace·name)는 그 PVC 만 쓰도록 <b>다른 PVC 를 막는 예약</b> — <code>Retain</code> PV 재사용에 유용</td></tr>
+          <tr><td>reclaim policy · <code>Released</code></td><td>정적 PV 기본은 <b><code>Retain</code></b>, 동적 PV 는 StorageClass 정책을 상속(기본 <code>Delete</code>). <b><code>Retain</code></b> PV 는 PVC 를 지우면 <b><code>Released</code></b> — 데이터가 남아 있어 다른 claim 이 못 붙습니다. <b><code>spec.claimRef</code> 를 제거</b>(<code>kubectl patch pv pv-archive --type=json -p='[{"op":"remove","path":"/spec/claimRef"}]'</code>, 또는 <code>{"spec":{"claimRef":null}}</code>)하면 <b><code>Available</code></b> 로 돌아가 새 PVC 가 붙을 수 있습니다(데이터 정리는 관리자 책임 — 삭제·재생성도 한 방법)</td></tr>
+          <tr><td>Stuck <code>Terminating</code> — <b>finalizer</b></td><td><b>Storage Object in Use Protection</b>. PVC 에 <code>kubernetes.io/pvc-protection</code> finalizer: <b>PVC 를 참조하는 Pod 오브젝트가 하나라도 있으면</b>(Pending 이어도 셈) 삭제해도 <code>Terminating</code> 으로 남는다. PV 에 <code>kubernetes.io/pv-protection</code> finalizer: <b>PVC 와 바인딩돼 있는 동안</b> PV 를 지울 수 없다. 진단: <code>kubectl get pvc/pv -o jsonpath='{.metadata.finalizers}'</code> 와 그 PVC 를 쓰는 Pod·이벤트 확인. finalizer 를 손으로 지우는 건 데이터 손실 위험의 최후 수단. (CSI <code>Delete</code> PV 는 <code>external-provisioner.volume.kubernetes.io/finalizer</code> 로 백엔드 볼륨 삭제가 끝날 때까지 남음 · v1.33 Stable)</td></tr>
+          <tr><td><code>VolumeAttachment</code></td><td>CSI <b>attach/detach</b> 상태 오브젝트(<code>storage.k8s.io/v1</code>). <code>kubectl get volumeattachment</code> 열: <code>ATTACHER</code>(드라이버)·<code>PV</code>·<code>NODE</code>·<code>ATTACHED</code>. <code>spec.attacher</code>·<code>spec.nodeName</code>·<code>spec.source.persistentVolumeName</code>, <code>status.attached</code>·<code>attachError</code>/<code>detachError</code>. 옛 노드가 죽어 detach 가 안 끝난 attachment 가 남으면 RWO 볼륨이 새 노드에 붙지 못해 Pod 이 Pending/<code>ContainerCreating</code>, 이벤트 <b><code>Multi-Attach error for volume ... Volume is already attached to node ...</code></b> — <code>kubectl describe volumeattachment &lt;name&gt;</code> 의 <code>Status</code> 오류부터 본다(무작정 삭제하지 말고 노드·드라이버 확인)</td></tr>
+        </table>
+
+        <pre><code>apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: pv-archive
+  labels: { tier: archive }
+spec:
+  capacity: { storage: 5Gi }
+  accessModes: ["ReadWriteOnce"]
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: ""            # class 없는 PV ("" 와 같음)
+  claimRef:                       # 이 PVC 만 쓰도록 예약
+    namespace: default
+    name: archive
+  hostPath: { path: /mnt/archive, type: DirectoryOrCreate }
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: archive
+spec:
+  storageClassName: ""            # 명시! 생략하면 기본 class 가 채워짐
+  volumeName: pv-archive          # 사전 바인딩(선택)
+  accessModes: ["ReadWriteOnce"]
+  resources:
+    requests: { storage: 5Gi }
+
+$ kubectl get pv,pvc -A
+$ kubectl get pvc archive -o jsonpath='{.status.phase} {.spec.storageClassName} {.spec.volumeName}{"\n"}'
+$ kubectl get pv pv-archive -o jsonpath='{.status.phase} {.spec.claimRef.namespace}/{.spec.claimRef.name}{"\n"}'
+$ kubectl patch pv pv-archive --type=json -p='[{"op":"remove","path":"/spec/claimRef"}]'
+$ kubectl get pvc -A -o custom-columns=NS:.metadata.namespace,NAME:.metadata.name,STATUS:.status.phase,DEL:.metadata.deletionTimestamp,FIN:.metadata.finalizers
+$ kubectl get volumeattachment
+$ kubectl describe volumeattachment &lt;name&gt; | sed -n '/Status:/,$p'
+$ kubectl get events -A --field-selector reason=FailedScheduling,FailedAttachVolume,FailedMount --sort-by=.lastTimestamp | tail -10</code></pre>
+
+        <div class="callout"><b>시험 포인트</b> — class 없는 PV 와 붙이려면 <b><code>storageClassName: ""</code> 명시</b>(생략은 기본 class). <code>Retain</code> PV 의 <code>Released</code> 는 <b><code>claimRef</code> 제거 → <code>Available</code></b>. PVC <code>Terminating</code> 정체 = <code>pvc-protection</code>(Pod 이 아직 참조), PV <code>Terminating</code> 정체 = <code>pv-protection</code>(PVC 와 바인딩). <code>Multi-Attach error</code> 는 <b><code>volumeattachment</code></b> 와 <code>detachError</code> 부터.</div>
+      </div>
+    </details>
+
+    <details class="acc">
+      <summary><span class="num">6</span><span class="t">실전 <code>kubectl</code> — <b>Storage 5축 판독 흐름</b></span><span class="arrow">▾</span></summary>
+      <div class="acc-body">
+        <p>오늘의 다섯 축은 모두 <b>필드·상태 하나</b>로 갈립니다 — 용량은 <code>csistoragecapacities</code> 의 <code>maximumVolumeSize</code>/<code>capacity</code>/<code>nodeTopology</code> 와 <code>csidriver</code> 의 <code>storageCapacity</code>, emptyDir 는 <code>status.reason=Evicted</code> vs <code>lastState.terminated.reason=OOMKilled 137</code>, StatefulSet 은 <code>volumeClaimTemplates</code> 변조 시도 오류·PVC 크기, hostPath 는 <code>type</code> 과 Events, PV 는 <code>status.phase</code>·<code>claimRef</code>·finalizer·<code>volumeattachment</code>.</p>
+        <pre><code># 1) CSIStorageCapacity — 드라이버 옵트인·모드·용량 오브젝트
+kubectl get csidriver -o custom-columns=NAME:.metadata.name,STORAGECAPACITY:.spec.storageCapacity
+kubectl get storageclass &lt;sc&gt; -o jsonpath='{.provisioner} {.volumeBindingMode}{"\n"}'
+kubectl get csistoragecapacities -A -o yaml | grep -E 'namespace:|name:|storageClassName:|zone:|hostname:|capacity:|maximumVolumeSize:'
+# 2) emptyDir·ephemeral-storage — Evicted 사유 vs OOMKilled 137
+kubectl get pod &lt;pod&gt; -o jsonpath='{.status.reason} {.status.message}{"\n"}'
+kubectl get pod &lt;pod&gt; -o jsonpath='{range .status.containerStatuses[*]}{.lastState.terminated.reason} {.lastState.terminated.exitCode}{"\n"}{end}'
+kubectl get pod &lt;pod&gt; -o jsonpath='{range .spec.volumes[*].emptyDir}{.medium} {.sizeLimit}{"\n"}{end}'
+# 3) StatefulSet — 템플릿 크기·PVC·retention policy
+kubectl get sts &lt;sts&gt; -o jsonpath='{.spec.volumeClaimTemplates[*].spec.resources.requests.storage} {.spec.persistentVolumeClaimRetentionPolicy}{"\n"}'
+kubectl get pvc -l app=&lt;app&gt; -o custom-columns=NAME:.metadata.name,CAP:.status.capacity.storage,SC:.spec.storageClassName,PHASE:.status.phase
+# 4) hostPath — type·Event·PSA 라벨
+kubectl get pod &lt;pod&gt; -o jsonpath='{range .spec.volumes[*]}{.name} {.hostPath.path} {.hostPath.type}{"\n"}{end}'
+kubectl describe pod &lt;pod&gt; | sed -n '/Events:/,$p'; kubectl get ns &lt;ns&gt; --show-labels | grep pod-security
+# 5) PV·PVC — phase·claimRef·finalizer·VolumeAttachment
+kubectl get pv -o custom-columns=NAME:.metadata.name,CAP:.spec.capacity.storage,RECLAIM:.spec.persistentVolumeReclaimPolicy,STATUS:.status.phase,CLAIM:.spec.claimRef.name
+kubectl get pvc -A -o custom-columns=NS:.metadata.namespace,NAME:.metadata.name,STATUS:.status.phase,DEL:.metadata.deletionTimestamp,FIN:.metadata.finalizers
+kubectl get volumeattachment; kubectl describe volumeattachment &lt;name&gt; | sed -n '/Status:/,$p'</code></pre>
+        <div class="callout"><b>시간 절약</b> — 용량 불가는 <code>csistoragecapacities</code> + <code>volumeBindingMode</code> + <code>storageCapacity</code> 셋. Evicted 메시지에 <code>EmptyDir</code>/<code>ephemeral local storage</code>/<code>low on resource</code> 가 있고 OOMKilled 137 은 메모리. StatefulSet 은 <code>Forbidden</code> 이면 <code>--cascade=orphan</code>. hostPath 는 <code>type</code>. PV 는 <code>phase</code>·<code>claimRef</code>·finalizer.</div>
+      </div>
+    </details>
+
+    <details class="acc">
+      <summary><span class="num">7</span><span class="t">보너스 — <b>다섯 축을 증상 → 첫 증거 → 판정으로 한눈에</b></span><span class="arrow">▾</span></summary>
+      <div class="acc-body">
+        <p>운영에서 “WFFC PVC 쓰는 Pod 이 Pending · Pod 이 Evicted / 컨테이너 OOMKilled 137 · StatefulSet 템플릿 수정이 거부됨 · Pod 이 ContainerCreating · PV 가 Released 인데 새 PVC 가 Pending / 삭제가 Terminating 에서 안 끝난다” 신고를 받았을 때, 증거 하나로 축을 가르는 표입니다.</p>
+        <table class="tbl tbl-key">
+          <colgroup><col class="k"><col></colgroup>
+          <tr><th>축 · 증상</th><th>먼저 보는 증거 → 판정 · 조치</th></tr>
+          <tr><td><b>CSIStorageCapacity</b><br>WFFC PVC Pod Pending · <code>node(s) did not have enough free storage</code></td><td><code>CSIDriver.spec.storageCapacity: true</code>·StorageClass 가 CSI + <code>WaitForFirstConsumer</code> 인지 확인. <code>csistoragecapacities</code> 에서 <code>storageClassName</code> 이 같고 <code>nodeTopology</code> 가 노드를 포함하며 <code>maximumVolumeSize</code>(없으면 <code>capacity</code>) ≥ PVC 요청인 오브젝트가 노드마다 있어야 함 — 없으면 그 노드는 탈락(검사 생략 아님). <code>nodeTopology</code> 생략=nil 은 어느 노드도 아님, <code>{}</code> 는 모든 노드</td></tr>
+          <tr><td><b>emptyDir · ephemeral-storage</b><br>Evicted · OOMKilled 137 · DiskPressure</td><td><code>status.message</code> <code>Usage of EmptyDir volume ... exceeds the limit</code> → 디스크 emptyDir <code>sizeLimit</code> 초과(Evicted). <code>lastState.terminated.reason=OOMKilled</code>·137 → <code>medium: Memory</code>(tmpfs)가 컨테이너 memory limit 합산 초과. <code>Container ... exceeded its local ephemeral storage limit</code> / <code>Pod ephemeral local storage usage exceeds...</code> → container/Pod 레벨 ephemeral-storage limit. <code>The node was low on resource: ephemeral-storage</code> → nodefs 압박</td></tr>
+          <tr><td><b>StatefulSet</b><br>apply 하면 Forbidden · 새 ordinal 만 다른 크기 · 스케일 다운 후 PVC 가 남거나 사라짐</td><td><code>volumeClaimTemplates</code> 는 불변 → 기존 PVC 개별 <code>patch</code> + 템플릿은 <code>--cascade=orphan</code> 후 재생성. <code>allowVolumeExpansion: true</code>, 축소 불가. <code>persistentVolumeClaimRetentionPolicy</code> 기본 Retain — <code>whenScaled: Delete</code> 는 스케일 다운된 ordinal 만</td></tr>
+          <tr><td><b>hostPath</b><br>ContainerCreating · <code>hostPath type check failed</code> / <code>no such file or directory</code> · baseline 네임스페이스에서 Pod 생성 거부</td><td><code>type</code> 별 확인 — <code>Directory</code>/<code>File</code>/<code>Socket</code>/<code>CharDevice</code>/<code>BlockDevice</code> 존재 필수, <code>*OrCreate</code> 는 생성하되 <code>FileOrCreate</code> 는 부모 디렉터리 미생성 → 부모에 <code>DirectoryOrCreate</code>. PSA <code>baseline</code>·<code>restricted</code> 모두 hostPath 금지</td></tr>
+          <tr><td><b>PV · Stuck</b><br>PV Released 인데 새 PVC Pending · PVC/PV Terminating 정체 · Multi-Attach error</td><td>PVC <code>storageClassName</code>(생략→기본 class) vs PV <code>""</code> — <code>""</code> 명시. <code>Released</code> → <code>claimRef</code> 제거 → <code>Available</code>. <code>pvc-protection</code>(Pod 참조)/<code>pv-protection</code>(바인딩) 확인. <code>volumeattachment</code> 의 <code>detachError</code></td></tr>
+        </table>
+        <pre><code># 한 화면 요약
+kubectl get csistoragecapacities -A; kubectl get csidriver
+kubectl get pod -A --field-selector=status.phase=Failed -o wide
+kubectl get sts -A -o wide; kubectl get pvc -A
+kubectl get pv; kubectl get volumeattachment
+kubectl get events -A --sort-by=.lastTimestamp | tail -15</code></pre>
+        <div class="callout"><b>한 줄 요약</b> — 용량은 <b>WFFC+CSI+storageCapacity: true·maximumVolumeSize 우선·오브젝트 없음=용량 없음</b>, emptyDir 는 <b>디스크 sizeLimit=Evicted vs tmpfs=메모리 합산 OOMKilled 137</b>, StatefulSet 은 <b>템플릿 불변·PVC 개별 patch·--cascade=orphan</b>, hostPath 는 <b>FileOrCreate 부모 미생성·PSA baseline/restricted 차단</b>, PV 는 <b>storageClassName "" 명시·Retain Released→claimRef 제거·protection finalizer</b> 가 가릅니다.</div>
+      </div>
+    </details>
+  </section>
+
+  <!-- ===== 퀴즈 ===== -->
+  <section class="sec" id="quiz">
+    <div class="sec-head">
+      <h2>인터랙티브 퀴즈</h2>
+      <span class="hint">한 문항씩 · 고르면 바로 해설</span>
+    </div>
+
+    <div class="quiz-card" id="quizCard">
+      <div class="qtop">
+        <span class="qcount" id="qCount">1 / 5</span>
+        <span class="qtag" id="qTag">Workloads &amp; Scheduling</span>
+      </div>
+      <div class="bar"><i id="bar"></i></div>
+
+      <h3 class="qtext" id="qText"></h3>
+      <div id="qCodeWrap"></div>
+      <div class="opts" id="opts"></div>
+
+      <div id="explainWrap"></div>
+
+      <div class="qfoot" id="footWrap" hidden>
+        <button class="next" id="nextBtn" type="button">다음 문제 →</button>
+      </div>
+    </div>
+
+    <div class="result" id="result" hidden>
+      <div class="ring" id="ring">
+        <div class="in">
+          <span class="score" id="scoreNum">0</span>
+          <span class="of" id="scoreOf">0 / 5</span>
+        </div>
+      </div>
+      <h3 class="res-title" id="resTitle">결과</h3>
+      <p class="res-sub" id="resSub"></p>
+
+      <div class="tally">
+        <div><span class="n g" id="tRight">0</span><span class="l">정답</span></div>
+        <div><span class="n r" id="tWrong">0</span><span class="l">오답</span></div>
+        <div><span class="n" id="tScore">0점</span><span class="l">환산 점수</span></div>
+      </div>
+
+      <div class="rev-head">문제별 정오표</div>
+      <div id="revList"></div>
+
+      <div class="actions">
+        <button class="btn dark" id="toggleAll" type="button">전체 해설 보기</button>
+        <button class="btn primary" id="retryWrong" type="button">오답만 다시 풀기</button>
+        <button class="btn dark" id="retryAll" type="button">전체 다시 풀기</button>
+        <a class="btn ghost" href="./index.html" style="width:100%;min-height:54px">대시보드로</a>
+      </div>
+    </div>
+  </section>
+
+  <footer>
+    Day 35 · Storage 심화 — CSIStorageCapacity(WFFC·CSI·<code>storageCapacity: true</code> · <code>maximumVolumeSize</code>→<code>capacity</code> · <code>nodeTopology</code> 생략=nil/{}=전체 · 오브젝트 없음=용량 없음 · v1.24 Stable) · emptyDir(<code>sizeLimit</code> 초과 = <code>Evicted</code> · <code>medium: Memory</code> = tmpfs·컨테이너 memory limit 합산 → <code>OOMKilled</code> 137) · ephemeral-storage(requests/limits · 컨테이너/Pod 합계 · <code>nodefs</code>/<code>imagefs</code> DiskPressure) · StatefulSet(<code>volumeClaimTemplates</code> 불변 · 기존 PVC 개별 patch·<code>allowVolumeExpansion</code> · <code>--cascade=orphan</code> 재생성 · <code>persistentVolumeClaimRetentionPolicy</code> <code>whenDeleted</code>/<code>whenScaled</code> v1.32 Stable) · hostPath(type 8값 · <code>FileOrCreate</code> 부모 미생성 · PSA <code>baseline</code>/<code>restricted</code> 차단) · PV 정적 바인딩(<code>volumeName</code>·<code>claimRef</code>·<code>selector</code>·<code>storageClassName: ""</code> 명시 · Retain Released→<code>claimRef</code> 제거 Available · <code>pvc-protection</code>/<code>pv-protection</code> · <code>VolumeAttachment</code>)<br>
+    용량 없음 = 노드 필터 / tmpfs 는 메모리 / 템플릿은 불변 / OrCreate 는 부모를 안 만든다 / Released 는 claimRef 를 지워야 Available<br>
+    CKA Daily Study · <a href="./index.html">전체 회차 보기</a>
+  </footer>
+</div>
+<script>
+(function () {
+  "use strict";
+
+  var QS = [
+  {
+    "n": 1,
+    "tag": "CSIStorageCapacity · WFFC · maximumVolumeSize",
+    "q": "StorageClass `fast-ssd`(`provisioner: ebs.csi.aws.com`, `volumeBindingMode: WaitForFirstConsumer`)로 만든 PVC `data`(100Gi)의 Pod 이 Pending 이고 `FailedScheduling: 0/2 nodes are available: 2 node(s) did not have enough free storage.` 가 보인다. 아래 증거에서 가장 정확한 원인과 조치·설명은?",
+    "code": "$ kubectl get csidriver ebs.csi.aws.com -o jsonpath='{.spec.storageCapacity}'; echo\ntrue\n\n$ kubectl get pvc data -o jsonpath='{.spec.resources.requests.storage} {.status.phase}'; echo\n100Gi Pending\n\n$ kubectl get csistoragecapacities -A -o yaml | grep -E 'namespace:|name:|storageClassName:|zone:|capacity:|maximumVolumeSize:'\n  namespace: kube-system\n  name: csisc-zone-a\n  storageClassName: fast-ssd\n    topology.kubernetes.io/zone: ap-northeast-2a\n  capacity: 800Gi\n  maximumVolumeSize: 50Gi\n\n$ kubectl get nodes -L topology.kubernetes.io/zone\nNAME       STATUS   ROLES    AGE   ZONE\nworker-1   Ready    <none>   12d   ap-northeast-2a\nworker-2   Ready    <none>   12d   ap-northeast-2b",
+    "opts": [
+      {
+        "t": "`worker-2`(zone-b)는 `CSIStorageCapacity` 가 없으므로 스케줄러가 용량 확인을 건너뛰고 스케줄되어야 한다 — Pending 의 원인은 `maximumVolumeSize: 50Gi` 가 100Gi 보다 작은 `worker-1` 뿐이므로 `capacity` 를 100Gi 이상으로 올리면 해결된다"
+      },
+      {
+        "t": "스케줄러는 `maximumVolumeSize`(50Gi)를 `capacity`(800Gi)보다 우선해 요청 100Gi 와 비교하므로 `worker-1` 은 거절되고, `worker-2` 는 일치하는 `CSIStorageCapacity` 오브젝트가 없어(용량 없음) 역시 거절된다 — 드라이버가 zone-b 구간의 `CSIStorageCapacity` 를 게시하거나 `maximumVolumeSize` 를 100Gi 이상으로 보고해야 스케줄된다. `capacity` 를 아무리 올려도 `maximumVolumeSize` 가 있으면 그 값이 쓰인다"
+      },
+      {
+        "t": "`capacity: 800Gi` 가 100Gi 보다 크므로 `worker-1` 은 통과하고, `nodeTopology` 가 없는 오브젝트를 모든 노드에 접근 가능한 것으로 보아 `worker-2` 도 통과해야 한다 — Pending 은 `storageCapacity: true` 가 용량 필터를 꺼 버리는 옵트아웃이라서다"
+      },
+      {
+        "t": "`CSIStorageCapacity` 는 클러스터 범위 오브젝트라 `-A` 없이 조회하며 이름이 겹칠 수 없고, 스케줄러는 `Immediate` 바인딩에서도 이 용량을 본다 — `volumeBindingMode` 를 `Immediate` 로 바꾸면 용량 필터를 피할 수 있다"
+      }
+    ],
+    "answer": 1,
+    "why": "`CSIStorageCapacity`(`storage.k8s.io/v1`, **네임스페이스 범위**, v1.24 Stable)는 CSI 드라이버가 드라이버 설치 네임스페이스에 게시하는 “StorageClass × 토폴로지 구간”의 용량입니다. 스케줄러는 ① 아직 만들어지지 않은 볼륨이고 ② StorageClass 가 CSI 드라이버 + `volumeBindingMode: WaitForFirstConsumer` 이며 ③ `CSIDriver.spec.storageCapacity: true` 일 때만 이 정보로 노드를 거릅니다. 비교는 **`maximumVolumeSize` 를 먼저**(한 볼륨의 최대 크기, CSI spec 1.4), 없으면 **`capacity`**(남은 가용 용량, CSI 1.2)로 하며, `storageClassName` 이 같고 `nodeTopology` 가 노드 라벨을 포함하며 요청을 수용하는 오브젝트가 **하나도 없으면 그 노드를 거절**합니다 — `FailedScheduling: node(s) did not have enough free storage` 가 그 결과입니다. 여기서는 `worker-1`(zone-a)이 `maximumVolumeSize: 50Gi < 100Gi` 로 거절되고, `worker-2`(zone-b)는 일치하는 오브젝트가 없어 거절됩니다. 용량 체크를 건너뛰는 것은 `storageCapacity` 가 true 가 아니거나 CSIDriver 가 없거나, PVC 에 storage 요청이 없거나, `Immediate` 바인딩(드라이버가 위치 결정)·CSI ephemeral 볼륨일 때입니다. `nodeTopology` 는 생략(nil)이면 어느 노드에서도 접근 불가, `{}` 면 모든 노드, 그리고 불변입니다.\nA 가 틀린 이유: 오브젝트가 없는 것은 체크 생략이 아니라 “용량 없음”이고, `maximumVolumeSize` 가 우선이라 `capacity` 를 올려도 소용없습니다. C 가 틀린 이유: `capacity: 800Gi` 는 크지만 `maximumVolumeSize` 가 우선하며(그래서 50Gi < 100Gi 로 거절), `storageCapacity: true` 는 옵트인이지 옵트아웃이 아닙니다. D 가 틀린 이유: `CSIStorageCapacity` 는 네임스페이스 범위이고, 스케줄러는 `Immediate` 바인딩·CSI ephemeral 볼륨에서 용량을 고려하지 않습니다(그래서 용량 필터를 “피하려고” Immediate 로 바꾸는 건 원인 해결이 아니고, 드라이버가 정한 위치에 100Gi 볼륨을 못 만들 수 있습니다).",
+    "whyCode": "kubectl get csidriver ebs.csi.aws.com -o jsonpath='{.spec.storageCapacity}{\"\\n\"}'\nkubectl get storageclass fast-ssd -o jsonpath='{.provisioner} {.volumeBindingMode}{\"\\n\"}'\nkubectl get csistoragecapacities -A -o yaml | grep -E 'namespace:|name:|storageClassName:|zone:|capacity:|maximumVolumeSize:'\nkubectl get nodes -L topology.kubernetes.io/zone\nkubectl describe pod data-0 | sed -n '/Events:/,$p'"
+  },
+  {
+    "n": 2,
+    "tag": "emptyDir sizeLimit · medium: Memory(tmpfs) · ephemeral-storage",
+    "q": "Pod `scrape` 는 `Evicted`(`Usage of EmptyDir volume \"cache\" exceeds the limit \"100Mi\".`), 다른 Pod `tmpw` 의 컨테이너는 `OOMKilled`·exit `137` 이다. 두 Pod 모두 디스크 기반 `emptyDir`(`cache`, `sizeLimit: 100Mi`)와 `medium: Memory` `emptyDir`(`tmp`), 컨테이너 `limits.memory: 256Mi`·`limits.ephemeral-storage: 512Mi` 를 가진다. 가장 정확한 설명은?",
+    "code": "$ kubectl get pod scrape -o jsonpath='{.status.phase} {.status.reason}{\"\\n\"}{.status.message}{\"\\n\"}'\nFailed Evicted\nUsage of EmptyDir volume \"cache\" exceeds the limit \"100Mi\".\n\n$ kubectl get pod tmpw -o jsonpath='{.status.containerStatuses[0].lastState.terminated.reason} {.status.containerStatuses[0].lastState.terminated.exitCode}{\"\\n\"}'\nOOMKilled 137\n\n$ kubectl get pod tmpw -o jsonpath='{.spec.volumes[0].emptyDir.medium} {.spec.containers[0].resources.limits.memory}{\"\\n\"}'\nMemory 256Mi",
+    "opts": [
+      {
+        "t": "디스크 기반 `emptyDir` 의 `sizeLimit` 초과는 커널 OOM 이라 컨테이너를 `OOMKilled`(137)로 죽이고, `medium: Memory` 의 tmpfs 초과는 노드 `nodefs` 압박으로 Pod 를 `Evicted` 시킨다"
+      },
+      {
+        "t": "두 경우 모두 노드의 `DiskPressure`(`nodefs.available<10%`)가 원인이므로 노드 디스크를 늘리거나 이미지를 정리하면 둘 다 사라진다 — 두 Pod 의 `ephemeral-storage` limit 512Mi 가 노드 한도를 넘겨 같은 eviction 경로를 탄 것이다"
+      },
+      {
+        "t": "`medium: Memory` `emptyDir` 는 RAM 이지만 kubelet 이 local ephemeral storage 로 계산하므로 `ephemeral-storage` limit 512Mi 에 포함되고, 137 은 그 limit 초과로 kubelet 이 보낸 SIGKILL 이다"
+      },
+      {
+        "t": "디스크 기반 `emptyDir` 는 사용량이 `sizeLimit` 을 넘으면 kubelet 이 그 Pod 를 `Evicted`(phase `Failed`)로 만들고, `medium: Memory` `emptyDir`(tmpfs)는 그 컨테이너의 memory limit 에 합산되므로 limit 초과 시 커널 OOM 으로 컨테이너가 `OOMKilled`·exit `137`(128+SIGKILL 9) 된다 — kubelet 은 tmpfs `emptyDir` 를 local ephemeral storage 가 아니라 컨테이너 메모리 사용으로 센다. 컨테이너 `ephemeral-storage` limit 초과도 Pod `Evicted` 이지만 이번 두 증상과는 다른 경로다"
+      }
+    ],
+    "answer": 3,
+    "why": "`emptyDir` 은 Pod 가 노드에 배정될 때 만들어지고 Pod 가 그 노드에서 제거되면 지워지며(컨테이너 재시작으로는 안 지워짐), 기본 `medium: \"\"` 는 kubelet 루트 디렉터리의 파일시스템(디스크)을 써서 **노드 local ephemeral storage** 로 계산됩니다. 디스크 기반 `emptyDir` 에 `sizeLimit` 을 넘기면 kubelet(eviction manager)이 그 Pod 를 **`Evicted`** 로 만들고 메시지는 `Usage of EmptyDir volume \"cache\" exceeds the limit \"100Mi\".` 입니다(phase `Failed`). `medium: Memory` 는 **tmpfs(RAM)** — 쓰기 바이트가 그 컨테이너의 **memory limit** 에 합산되어, 넘으면 커널 OOM 이 프로세스를 SIGKILL(9) → 종료 코드 **137**(128+9), `lastState.terminated.reason: OOMKilled` 가 됩니다. kubelet 은 tmpfs `emptyDir` 를 **local ephemeral storage 가 아니라 컨테이너 메모리 사용**으로 계산하므로 `ephemeral-storage` limit·`sizeLimit` eviction 과는 다른 경로입니다(메모리 limit 을 정했으면 그 값까지, 아니면 노드 allocatable 메모리까지 자랄 수 있음). `ephemeral-storage` 의 `requests`/`limits` 는 컨테이너별이고 Pod 합계 = 컨테이너 합입니다. kubelet 이 측정하는 것은 **컨테이너 쓰기 레이어(rootfs) · 노드 레벨 로그 · 디스크 기반 `emptyDir`**(tmpfs 제외) 세 가지이며, 컨테이너 쓰기 레이어+로그가 그 컨테이너 limit 을 넘으면 `Container app exceeded its local ephemeral storage limit \"2Gi\".`, 전체 컨테이너 사용량 + emptyDir 사용량이 **컨테이너 limit 합**을 넘으면 `Pod ephemeral local storage usage exceeds the total limit of containers ...` 로 eviction 됩니다. 스케줄러는 노드 allocatable 의 ephemeral-storage 에서 requests 합이 들어가는지로 노드를 고릅니다. 이와 별개로 노드 `nodefs`/`imagefs` 가 마르면 kubelet 이 `DiskPressure` 를 세우고 eviction(기본 hard 임계값 `nodefs.available<10%`·`imagefs.available<15%`, 메시지 `The node was low on resource: ephemeral-storage ...`) — 이때는 requests 를 초과한 Pod 부터 고릅니다.\nA 가 틀린 이유: 두 경로가 바뀌었습니다 — 디스크 emptyDir sizeLimit 초과는 OOM 이 아니라 Pod Evicted, tmpfs 초과는 nodefs 압박이 아니라 컨테이너 memory limit 합산 OOMKilled 입니다. B 가 틀린 이유: 두 증상 모두 Pod/컨테이너 리소스 한도 초과의 국소 eviction/OOM 이고 노드 DiskPressure 가 아닙니다. C 가 틀린 이유: tmpfs emptyDir 는 ephemeral-storage 로 세지 않고 메모리로 셉니다. kubelet 이 보낸 SIGKILL 이 아니라 커널 OOM killer 가 보낸 것이고 137 은 종료 코드로 보고됩니다.",
+    "whyCode": "kubectl get pod scrape -o jsonpath='{.status.phase} {.status.reason} {.status.message}{\"\\n\"}'\nkubectl get pod tmpw -o jsonpath='{.status.containerStatuses[0].lastState.terminated.reason} {.status.containerStatuses[0].lastState.terminated.exitCode}{\"\\n\"}'\nkubectl get pod tmpw -o jsonpath='{.spec.volumes[*].emptyDir}{\"\\n\"}{.spec.containers[0].resources.limits}{\"\\n\"}'\nkubectl get node worker-1 -o jsonpath='{.status.allocatable.ephemeral-storage} {.status.conditions[?(@.type==\"DiskPressure\")].status}{\"\\n\"}'\nkubectl describe node worker-1 | sed -n '/Allocated resources/,/Events/p'"
+  },
+  {
+    "n": 3,
+    "tag": "StatefulSet · volumeClaimTemplates 불변 · PVC 확장 · --cascade=orphan",
+    "q": "StatefulSet `db`(3 replicas, `volumeClaimTemplates` `data` 10Gi, StorageClass `fast-ssd` 에 `allowVolumeExpansion: true`)의 기존 PVC `data-db-0..2` 를 데이터 손실 없이 20Gi 로 키우고, 앞으로 만들어질 ordinal 도 20Gi 를 받도록 템플릿을 바꾸려 한다. `kubectl apply -f` 로 템플릿만 고치자 `Forbidden: updates to statefulset spec for fields other than 'replicas', 'ordinals', 'template', 'updateStrategy', 'revisionHistoryLimit', 'persistentVolumeClaimRetentionPolicy' and 'minReadySeconds' are forbidden` 가 났다. 가장 정확한 절차는?",
+    "code": "$ kubectl get sts db -n prod -o jsonpath='{.spec.volumeClaimTemplates[0].spec.resources.requests.storage}{\"\\n\"}'\n10Gi\n\n$ kubectl get pvc -n prod -l app=db -o custom-columns=NAME:.metadata.name,CAP:.status.capacity.storage,SC:.spec.storageClassName,PHASE:.status.phase\nNAME       CAP    SC         PHASE\ndata-db-0  10Gi   fast-ssd   Bound\ndata-db-1  10Gi   fast-ssd   Bound\ndata-db-2  10Gi   fast-ssd   Bound\n\n$ kubectl get storageclass fast-ssd -o jsonpath='{.allowVolumeExpansion}{\"\\n\"}'\ntrue\n\n$ kubectl get sts db -n prod -o jsonpath='{.spec.persistentVolumeClaimRetentionPolicy}{\"\\n\"}'\n(빈 값 — 기본 Retain/Retain)",
+    "opts": [
+      {
+        "t": "`kubectl edit statefulset db` 로 `volumeClaimTemplates` 의 크기를 20Gi 로 바꾸고 `updateStrategy: RollingUpdate` 가 PVC 를 새 템플릿으로 재생성하길 기다리면 된다 — `apply` 의 Forbidden 은 다른 필드를 함께 보냈기 때문이다"
+      },
+      {
+        "t": "`replicas` 를 0 으로 스케일 다운했다가 3 으로 올리면 컨트롤러가 새 템플릿 크기로 PVC 를 다시 만들므로, 먼저 템플릿을 20Gi 로 바꾸고(허용되는 필드) 스케일 다운·업하면 데이터까지 그대로 20Gi 가 된다"
+      },
+      {
+        "t": "`volumeClaimTemplates` 는 생성 후 불변이라 템플릿 수정은 `apply` 든 `edit` 이든 거부된다. 기존 PVC 는 각각 `kubectl patch pvc data-db-0 … requests.storage: 20Gi` 로 직접 늘리고(`allowVolumeExpansion: true` 필요·축소 불가), 템플릿을 20Gi 로 바꾸려면 `kubectl delete sts db --cascade=orphan` 으로 Pod·PVC 를 남긴 채 StatefulSet 만 지운 뒤 수정한 매니페스트로 재생성한다 — 기존 PVC 는 그대로 재사용되고 새 ordinal 만 20Gi 로 만들어지며, 컨트롤러가 기존 PVC 를 템플릿 크기에 맞춰 늘려주지는 않는다"
+      },
+      {
+        "t": "`persistentVolumeClaimRetentionPolicy.whenScaled: Delete` 로 바꾸고 스케일 다운·업을 하면 기존 PVC 가 지워지고 20Gi 새 PVC 가 생기며 데이터는 볼륨에 남아 있으니 그대로 다시 붙는다"
+      }
+    ],
+    "answer": 2,
+    "why": "`StatefulSet.spec.volumeClaimTemplates` 는 **생성 후 변경 불가**입니다 — 크기·StorageClass·accessModes·템플릿 이름 무엇도 안 되고, 업데이트 가능한 필드는 `replicas`·`ordinals`·`template`·`updateStrategy`·`revisionHistoryLimit`·`persistentVolumeClaimRetentionPolicy`·`minReadySeconds` 뿐입니다(오류 메시지가 그 목록을 그대로 보여 줍니다). ordinal 마다 PVC 는 `<template>-<sts>-<ordinal>`(여기 `data-db-0..2`)로 만들어지고 Pod 의 생명주기와 무관하게 유지되어 재스케줄에도 같은 PVC 가 다시 붙습니다. **기존 PVC 확장**은 StorageClass 에 `allowVolumeExpansion: true`(+CSI 드라이버 지원)가 있을 때 **PVC 를 하나씩 직접 patch** 합니다(`kubectl patch pvc data-db-0 -p '{\"spec\":{\"resources\":{\"requests\":{\"storage\":\"20Gi\"}}}}'`). PVC 는 늘리기만 가능하고 축소는 안 되며, 파일시스템 리사이즈는 Pod 가 ReadWrite 로 다시 시작할 때(또는 드라이버가 온라인 지원 시) 이뤄집니다. **템플릿을 새 크기로 고치려면** 원본 YAML 을 저장·수정한 뒤 `kubectl delete sts db --cascade=orphan` 으로 **Pod 와 PVC 는 남기고 StatefulSet 만** 지우고(고아가 된 Pod 는 계속 실행) 수정한 매니페스트로 `apply` 해 재생성합니다 — 새 StatefulSet 이 기존 Pod/PVC 를 채택하고 새 ordinal 만 20Gi 템플릿을 받습니다. 컨트롤러가 기존 PVC 를 템플릿 크기에 맞춰 늘려 주지는 않으므로 기존 PVC patch 도 함께 해야 합니다. `--cascade=orphan` 없이 지우면 기본 cascade(background)로 Pod 까지 삭제됩니다. `persistentVolumeClaimRetentionPolicy`(`StatefulSetAutoDeletePVC`, v1.32 Stable, v1.23 도입)의 기본은 `whenDeleted: Retain`·`whenScaled: Retain` — `whenDeleted: Delete` 는 StatefulSet 삭제 시 템플릿 PVC 를, `whenScaled: Delete` 는 **스케일 다운된 ordinal 의 PVC 만** Pod 종료 뒤 GC 로 지웁니다(볼륨 데이터도 사라지거나 Retain PV 는 `Released` 가 되어 `claimRef` 정리가 필요).\nA 가 틀린 이유: `volumeClaimTemplates` 는 어떤 방법으로도 제자리 수정이 불가하고, RollingUpdate 는 Pod 템플릿만 바꾸며 PVC 를 다시 만들지 않습니다. B 가 틀린 이유: 스케일 다운은 기본 Retain 이라 PVC 를 지우지 않으므로 크기가 그대로이고, 템플릿은 바꿀 수 없습니다. D 가 틀린 이유: `whenScaled: Delete` 는 데이터를 가진 PVC 를 삭제하고, 새 PVC 는 볼륨을 새로 프로비저닝하므로 데이터가 보존되지 않습니다.",
+    "whyCode": "kubectl get sts db -n prod -o jsonpath='{.spec.volumeClaimTemplates[0].spec.resources.requests.storage} {.spec.persistentVolumeClaimRetentionPolicy}{\"\\n\"}'\nkubectl get storageclass fast-ssd -o jsonpath='{.allowVolumeExpansion}{\"\\n\"}'\nkubectl patch pvc data-db-0 -n prod -p '{\"spec\":{\"resources\":{\"requests\":{\"storage\":\"20Gi\"}}}}'\nkubectl get pvc -n prod -l app=db -o custom-columns=NAME:.metadata.name,REQ:.spec.resources.requests.storage,CAP:.status.capacity.storage,PHASE:.status.phase\nkubectl get sts db -n prod -o yaml > sts-backup.yaml\nkubectl delete sts db -n prod --cascade=orphan\nkubectl apply -f sts-backup.yaml    # 템플릿 20Gi 로 수정한 매니페스트"
+  },
+  {
+    "n": 4,
+    "tag": "hostPath type · FileOrCreate · PSA baseline/restricted",
+    "q": "DaemonSet `agent`(네임스페이스 `ops`, PSA 라벨 없음)의 Pod 이 `ContainerCreating` 이다. 노드에 `/var/log/agent` 디렉터리는 없고, 볼륨은 `hostPath: {path: /var/log/agent/agent.log, type: FileOrCreate}` 하나다. 가장 정확한 진단과 조치(그리고 hostPath 의 보안 경계)는?",
+    "code": "$ kubectl get pod -n ops -o wide | grep agent\nagent-x2k9   0/1   ContainerCreating   0   4m\n\n$ kubectl describe pod -n ops agent-x2k9 | sed -n '/Events:/,$p'\nWarning  FailedMount  kubelet  MountVolume.SetUp failed for volume \"log\" : open /var/log/agent/agent.log: no such file or directory\n\n$ kubectl get pod -n ops agent-x2k9 -o jsonpath='{.spec.volumes[0].hostPath}{\"\\n\"}'\nmap[path:/var/log/agent/agent.log type:FileOrCreate]",
+    "opts": [
+      {
+        "t": "`FileOrCreate` 는 파일만 0644 로 만들고 **부모 디렉터리는 만들지 않는다** — `/var/log/agent` 가 없어 실패한다. 부모 경로에 `DirectoryOrCreate` 볼륨을 따로 두고(또는 노드에 디렉터리를 만들어 두거나) 파일과 디렉터리를 나눠 마운트해야 한다. 그리고 이 hostPath 는 PSA `baseline`·`restricted` 네임스페이스에서는 어드미션 단계에서 거부되며(둘 다 hostPath 금지), hostPath 사용량은 ephemeral-storage 로 집계되지 않는다"
+      },
+      {
+        "t": "`FileOrCreate` 는 부모 디렉터리까지 0755 로 만들므로 경로가 없어도 성공해야 한다 — `ContainerCreating` 은 `type` 이 `File` 로 지정돼 파일이 없어서다"
+      },
+      {
+        "t": "`type` 의 기본값 `\"\"` 는 없는 경로를 자동 생성하고, 타입 불일치는 `hostPath type check failed: /var/log/agent is not a directory` 로 나온다 — `FileOrCreate` 의 실패 메시지는 `is not a directory` 다"
+      },
+      {
+        "t": "hostPath 는 `baseline` 에서는 허용되고 `restricted` 에서만 막힌다 — 그러므로 어드미션은 통과했고 `ContainerCreating` 은 스케줄러가 노드 라벨을 못 맞춰서다"
+      }
+    ],
+    "answer": 0,
+    "why": "`hostPath.type` 은 마운트 전에 경로를 확인/생성하는데, `FileOrCreate` 는 “없으면 빈 파일을 0644(그룹·소유권은 kubelet)로 생성”하는 타입이고 **부모 디렉터리는 만들지 않습니다** — 부모가 없으면 `open /var/log/agent/agent.log: no such file or directory` 로 마운트가 실패해 Pod 이 `ContainerCreating`·`FailedMount` 에 머뭅니다. 공식 문서도 “FileOrCreate 는 파일의 부모 디렉터리를 만들지 않으므로 부모가 없으면 Pod 가 시작하지 못한다, 디렉터리와 파일을 따로 마운트하라(부모는 `DirectoryOrCreate`, 파일은 `FileOrCreate`)”고 안내합니다. `type` 8값(빈 문자열 포함): `\"\"`(검사 없음 — 없으면 런타임 마운트 실패) · `DirectoryOrCreate`(없으면 디렉터리 0755 생성) · `Directory`(디렉터리 존재 필수) · `FileOrCreate`(없으면 파일 0644 생성, 부모 미생성) · `File`(파일 존재 필수) · `Socket`(UNIX 소켓 필수) · `CharDevice`/`BlockDevice`(디바이스 필수, Linux 전용). 타입 불일치면 `hostPath type check failed: /path is not a directory|file|socket file|character device|block device` 입니다. 보안: hostPath 는 노드 파일시스템 접근이라 컨테이너 탈출 경로이며, PSA **`baseline`** 은 `spec.volumes[*].hostPath` 를 `Undefined/nil` 로 제한(금지)하고 **`restricted`** 는 baseline 전체 + 허용 볼륨 유형 8종(`configMap`·`csi`·`downwardAPI`·`emptyDir`·`ephemeral`·`persistentVolumeClaim`·`projected`·`secret`)만 허용해 역시 hostPath 를 금지합니다 — 즉 `privileged` 네임스페이스에서만 통과합니다. hostPath 사용량은 ephemeral-storage 로 계산되지 않아 모니터링도 직접 해야 합니다.\nB 가 틀린 이유: FileOrCreate 는 부모 디렉터리를 만들지 않고, 증거의 타입도 `FileOrCreate` 입니다. C 가 틀린 이유: `\"\"` 는 생성하지 않고 검사도 하지 않으며, `FileOrCreate` 의 부모 미존재 오류는 `is not a directory` 가 아니라 파일 생성 오류(`no such file or directory`)입니다. D 가 틀린 이유: baseline 도 hostPath 를 금지하고, Pod 이 이미 노드에 배정되어 ContainerCreating 이므로 스케줄링 문제가 아닙니다.",
+    "whyCode": "kubectl get pod -n ops -o wide\nkubectl describe pod -n ops agent-x2k9 | sed -n '/Events:/,$p'\nkubectl get pod -n ops agent-x2k9 -o jsonpath='{.spec.volumes[0].hostPath.path} {.spec.volumes[0].hostPath.type}{\"\\n\"}'\nkubectl get ns ops --show-labels | grep pod-security\nkubectl explain pod.spec.volumes.hostPath.type"
+  },
+  {
+    "n": 5,
+    "tag": "PV 정적 바인딩 · Released · claimRef · pvc-protection finalizer",
+    "q": "`Retain` PV `pv-archive`(5Gi, `storageClassName: \"\"`)의 이전 PVC `archive` 를 지웠더니 PV 가 `Released` 가 됐다. 새 PVC `archive-2`(5Gi, `storageClassName: \"\"`)를 만들었지만 `Pending` 이다. 클러스터에는 기본 StorageClass `standard` 가 있다. 증거로 가장 정확한 원인과 조치는?",
+    "code": "$ kubectl get pv\nNAME         CAPACITY  ACCESS MODES  RECLAIM POLICY  STATUS     CLAIM             STORAGECLASS\npv-archive   5Gi       RWO           Retain          Released   default/archive\n\n$ kubectl get storageclass\nNAME                 PROVISIONER           RECLAIMPOLICY  VOLUMEBINDINGMODE\nstandard (default)   csi.example.com/ssd   Delete         Immediate\n\n$ kubectl get pvc archive-2 -o yaml | sed -n '/spec:/,/status:/p'\nspec:\n  accessModes: [\"ReadWriteOnce\"]\n  resources:\n    requests:\n      storage: 5Gi\n  storageClassName: \"\"\n  volumeMode: Filesystem\nstatus:\n  phase: Pending\n\n$ kubectl describe pvc archive-2 | sed -n '/Events:/,$p'\nWarning  FailedBinding  persistentvolume-controller  no persistent volumes available for this claim and no storage class is set\n\n$ kubectl get pv pv-archive -o jsonpath='{.spec.claimRef.namespace} {.spec.claimRef.name} {.spec.persistentVolumeReclaimPolicy}{\"\\n\"}'\ndefault archive Retain",
+    "opts": [
+      {
+        "t": "`Released` 는 데이터가 없는 `Available` 과 같은 상태라 새 PVC 가 곧 붙는다 — `Pending` 은 `storageClassName: \"\"` 를 잘못 적은 탓이니 빈 문자열을 지워 기본 class `standard` 로 동적 프로비저닝을 받게 하면 `pv-archive` 가 아니라 새 PV 에 바인딩된다"
+      },
+      {
+        "t": "`pv-archive` 는 `Retain` 이라 PVC 삭제 후 데이터를 남긴 채 `Released` 로 남고, `spec.claimRef` 도 이전 PVC(`default/archive`)를 가리키고 있어 다른 claim 이 붙지 못한다. 관리자가 데이터를 정리하고 `claimRef` 를 제거하면(`kubectl patch pv pv-archive --type=json -p='[{\"op\":\"remove\",\"path\":\"/spec/claimRef\"}]'`) PV 가 `Available` 이 되어 `storageClassName: \"\"` 인 `archive-2` 가 바인딩된다(또는 PV 를 삭제·재생성). `storageClassName: \"\"` 를 명시한 것은 맞다 — 생략했다면 기본 class `standard` 가 채워져 class 없는 PV 와는 붙지 않았을 것이다. `Terminating` 에서 멈춘 PVC 가 있다면 `kubernetes.io/pvc-protection` finalizer 가 남아 있는 동안 그 PVC 를 참조하는 Pod(미완료 Pod 포함)를 확인해야 한다"
+      },
+      {
+        "t": "`Retain` PV 의 `Released` 는 `pv-protection` finalizer 때문에 영구히 지울 수 없고 새 PVC 도 못 붙인다 — finalizer 를 강제로 지우는 것 말고 방법이 없으며, `storageClassName` 은 생략해도 class 없는 PV 와 자동으로 바인딩된다"
+      },
+      {
+        "t": "`pvc-protection` finalizer 는 PVC 가 Pod 에 쓰이고 있어도 삭제를 막지 않는다 — PVC 가 `Terminating` 인 것은 `VolumeAttachment` 가 남아 있기 때문이므로 `volumeattachment` 를 지워야 하고, 여기서는 `volumeName` 을 지정하지 않아서 `Pending` 이다"
+      }
+    ],
+    "answer": 1,
+    "why": "정적 바인딩은 PVC 와 PV 의 조건이 맞을 때 컨트롤러가 1:1 로(양방향 `claimRef`) 묶는 것입니다 — 저장 크기(PV ≥ 요청) · accessModes · 같은 `storageClassName` · 상태 `Available`. `storageClassName` 을 **생략**하면 기본 StorageClass(`DefaultStorageClass` 어드미션)가 채워지므로 class 없는 PV 와는 못 붙고, **`storageClassName: \"\"` 를 명시**해야 class 없는 PV 와 바인딩됩니다(문서도 “Empty string must be explicitly set otherwise default StorageClass will be set” 이라고 명시). 여기서 `archive-2` 의 `storageClassName: \"\"` 는 올바릅니다. 문제는 `pv-archive` 입니다: **`Retain`** reclaim policy(정적 PV 기본)는 PVC 를 지워도 데이터를 남긴 채 **`Released`** 로 두고, `spec.claimRef` 에 이전 PVC(`default/archive`)가 남아 있어 다른 claim 을 받지 않습니다. 관리자가 데이터를 정리한 뒤 **`claimRef` 를 제거**하면 PV 가 **`Available`** 로 돌아가 `archive-2` 가 바인딩됩니다. 또는 PV 를 삭제·재생성하거나, PVC 를 다시 만들어 `volumeName: pv-archive` 로 사전 바인딩하는 방법도 있습니다(사전 바인딩은 selector·node affinity 등 일부 매칭을 건너뛰지만 StorageClass·accessModes·크기는 계속 검사). 참고로 `selector` 를 쓰는 PVC 는 동적 프로비저닝을 받지 못하고, `claimRef` 는 PV 를 특정 PVC 용으로 예약해 다른 PVC 를 막습니다. / Stuck `Terminating`: PVC 에는 **`kubernetes.io/pvc-protection`** finalizer 가 — 그 PVC 를 참조하는 Pod 오브젝트가 하나라도 있으면(**Pending 이어도**) — 삭제를 막아 `Terminating` 으로 남게 하고, PV 에는 **`kubernetes.io/pv-protection`** finalizer 가 PVC 와 바인딩된 동안 삭제를 막습니다. 진단은 `kubectl get pvc/pv -o jsonpath='{.metadata.finalizers}'` 와 그 PVC 를 쓰는 Pod·이벤트 확인, finalizer 수동 제거는 데이터 손실 위험의 최후 수단입니다. CSI `VolumeAttachment`(`spec.attacher`·`spec.nodeName`·`spec.source.persistentVolumeName`, `status.attached`·`attachError`/`detachError`)는 attach/detach 상태로, 옛 노드의 detach 가 안 끝나면 새 노드에서 `Multi-Attach error for volume ... Volume is already attached to node ...` 로 Pending/ContainerCreating 이 됩니다 — 이 문제는 `kubectl get volumeattachment`·`describe` 의 Status 오류로 진단합니다.\nA 가 틀린 이유: `Released` 는 데이터가 남아 다른 claim 이 못 붙는 상태이고, 여기서 `storageClassName: \"\"` 는 잘못이 아닙니다. C 가 틀린 이유: Released 는 finalizer 와 무관하며 claimRef 제거(또는 삭제·재생성)로 Available 이 될 수 있고, `storageClassName` 생략은 기본 class 를 받습니다. D 가 틀린 이유: `pvc-protection` 은 Pod(미완료 Pod 포함)가 PVC 를 참조하는 동안 삭제를 막는 finalizer 이고, `Terminating` 정체는 대개 `volumeattachment` 가 아니라 그 finalizer 때문입니다.",
+    "whyCode": "kubectl get pv\nkubectl get pvc -A\nkubectl get storageclass\nkubectl get pvc archive-2 -o jsonpath='{.spec.storageClassName} {.spec.volumeName} {.status.phase}{\"\\n\"}'\nkubectl get pv pv-archive -o jsonpath='{.status.phase} {.spec.claimRef.namespace}/{.spec.claimRef.name}{\"\\n\"}'\nkubectl patch pv pv-archive --type=json -p='[{\"op\":\"remove\",\"path\":\"/spec/claimRef\"}]'\nkubectl get pvc -A -o custom-columns=NS:.metadata.namespace,NAME:.metadata.name,STATUS:.status.phase,DEL:.metadata.deletionTimestamp,FIN:.metadata.finalizers\nkubectl get volumeattachment"
+  }
+];
+
+  var LETTER = ["A", "B", "C", "D", "E"];
+  var queue = [];
+  var idx = 0;
+  var picks = {};
+
+  var el = {
+    quizCard: document.getElementById("quizCard"),
+    qCount: document.getElementById("qCount"),
+    qTag: document.getElementById("qTag"),
+    bar: document.getElementById("bar"),
+    qText: document.getElementById("qText"),
+    qCodeWrap: document.getElementById("qCodeWrap"),
+    opts: document.getElementById("opts"),
+    explainWrap: document.getElementById("explainWrap"),
+    footWrap: document.getElementById("footWrap"),
+    nextBtn: document.getElementById("nextBtn"),
+    result: document.getElementById("result"),
+    ring: document.getElementById("ring"),
+    scoreNum: document.getElementById("scoreNum"),
+    scoreOf: document.getElementById("scoreOf"),
+    resTitle: document.getElementById("resTitle"),
+    resSub: document.getElementById("resSub"),
+    tRight: document.getElementById("tRight"),
+    tWrong: document.getElementById("tWrong"),
+    tScore: document.getElementById("tScore"),
+    revList: document.getElementById("revList"),
+    retryWrong: document.getElementById("retryWrong"),
+    retryAll: document.getElementById("retryAll"),
+    toggleAll: document.getElementById("toggleAll")
+  };
+
+  var allShown = false;
+
+  function esc(s) {
+    return String(s).replace(/[&<>"']/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+    });
+  }
+
+  function md(s) {
+    var out = esc(s);
+    out = out.replace(/&lt;b&gt;/g, "<b>").replace(/&lt;\/b&gt;/g, "</b>");
+    out = out.replace(/&lt;code&gt;/g, "<code>").replace(/&lt;\/code&gt;/g, "</code>");
+    out = out.replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>");
+    return out.replace(/`([^`]+)`/g, function (m, code) {
+      return "<code>" + code + "</code>";
+    });
+  }
+
+  function byId(n) {
+    for (var i = 0; i < QS.length; i++) { if (QS[i].n === n) { return QS[i]; } }
+    return null;
+  }
+
+  function start(ids) {
+    queue = ids.slice();
+    idx = 0;
+    picks = {};
+    allShown = false;
+    if (el.toggleAll) { el.toggleAll.textContent = "전체 해설 보기"; }
+    el.result.hidden = true;
+    el.quizCard.hidden = false;
+    render();
+    el.quizCard.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
+  function render() {
+    var q = byId(queue[idx]);
+    var picked = picks[q.n];
+    var answered = typeof picked === "number";
+
+    el.qCount.textContent = (idx + 1) + " / " + queue.length;
+    el.qTag.textContent = q.tag + " · Q" + q.n;
+    el.bar.style.width = (((idx + 1) / queue.length) * 100) + "%";
+    el.qText.innerHTML = md(q.q);
+    el.qCodeWrap.innerHTML = q.code ? "<pre><code>" + esc(q.code) + "</code></pre>" : "";
+
+    var html = "";
+    for (var i = 0; i < q.opts.length; i++) {
+      html += "<button class=\"opt\" type=\"button\" data-i=\"" + i + "\">" +
+        "<span class=\"k\">" + LETTER[i] + "</span>" +
+        "<span class=\"txt\">" + md(q.opts[i].t) + "</span>" +
+        "<span class=\"mk\"></span></button>";
+    }
+    el.opts.innerHTML = html;
+    el.opts.className = "opts";
+
+    if (answered) {
+      paint(q, picked);
+    } else {
+      el.explainWrap.innerHTML = "";
+      el.footWrap.hidden = true;
+    }
+  }
+
+  function paint(q, picked) {
+    var nodes = el.opts.querySelectorAll(".opt");
+    for (var i = 0; i < nodes.length; i++) {
+      var b = nodes[i];
+      b.classList.remove("correct", "wrong", "dim");
+      var mk = b.querySelector(".mk");
+      if (i === q.answer) {
+        b.classList.add("correct");
+        if (mk) { mk.textContent = "✓"; }
+      } else if (i === picked) {
+        b.classList.add("wrong");
+        if (mk) { mk.textContent = "✕"; }
+      } else {
+        b.classList.add("dim");
+      }
+    }
+    el.opts.classList.add("locked");
+
+    var ok = picked === q.answer;
+    var ex = "<div class=\"explain\">" +
+      "<div class=\"verdict " + (ok ? "ok" : "no") + "\">" +
+      (ok ? "✓ 정답입니다" : "✕ 오답 — 정답은 " + LETTER[q.answer]) +
+      "</div>" +
+      "<p>" + md(q.why) + "</p>";
+    if (q.whyCode) {
+      ex += "<div class=\"lbl\">명령 흐름</div><pre><code>" + esc(q.whyCode) + "</code></pre>";
+    }
+    ex += "</div>";
+    el.explainWrap.innerHTML = ex;
+
+    el.footWrap.hidden = false;
+    el.nextBtn.textContent = (idx + 1 < queue.length) ? "다음 문제 →" : "결과 보기 →";
+  }
+
+  el.opts.addEventListener("click", function (ev) {
+    var btn = ev.target.closest(".opt");
+    if (!btn) { return; }
+    var q = byId(queue[idx]);
+    if (typeof picks[q.n] === "number") { return; }
+    var i = parseInt(btn.getAttribute("data-i"), 10);
+    picks[q.n] = i;
+    paint(q, i);
+    setTimeout(function () {
+      if (el.footWrap.hidden) { return; }
+      el.footWrap.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    }, 90);
+  });
+
+  el.nextBtn.addEventListener("click", function () {
+    if (idx + 1 < queue.length) {
+      idx += 1;
+      render();
+      el.quizCard.scrollIntoView({ behavior: "smooth", block: "start" });
+    } else {
+      showResult();
+    }
+  });
+
+  function showResult() {
+    var total = queue.length;
+    var right = 0;
+    for (var i = 0; i < queue.length; i++) {
+      var q = byId(queue[i]);
+      if (picks[q.n] === q.answer) { right += 1; }
+    }
+    var wrong = total - right;
+    var score = Math.round((right / total) * 100);
+
+    el.quizCard.hidden = true;
+    el.result.hidden = false;
+
+    el.scoreNum.textContent = score;
+    el.scoreOf.textContent = right + " / " + total;
+    var deg = (score / 100) * 360;
+    var color = score >= 80 ? "#39d3a2" : (score >= 60 ? "#ffc457" : "#ff6b6b");
+    el.scoreNum.style.color = color;
+    el.ring.style.background = "conic-gradient(" + color + " 0deg, " + color + " " + deg + "deg, #1c2735 " + deg + "deg)";
+
+    el.tRight.textContent = String(right);
+    el.tWrong.textContent = String(wrong);
+    el.tScore.textContent = score + "점";
+
+    if (score === 100) {
+      el.resTitle.textContent = "만점입니다 🎯";
+      el.resSub.textContent = "만점 — CSIStorageCapacity 는 WaitForFirstConsumer·CSI·storageCapacity: true 일 때만 쓰이고 maximumVolumeSize 를 capacity 보다 먼저 비교하며, 오브젝트가 없으면 체크 생략이 아니라 용량 없음으로 노드를 필터합니다(nodeTopology 생략=nil 은 어느 노드도 아님, {} 는 모든 노드). 디스크 emptyDir 는 sizeLimit 초과 시 Evicted, medium: Memory(tmpfs) 는 컨테이너 메모리로 합산되어 OOMKilled 137. volumeClaimTemplates 는 불변 — 기존 PVC 는 개별 patch(allowVolumeExpansion 필요·축소 불가), 템플릿은 --cascade=orphan 삭제 후 재생성. hostPath FileOrCreate 는 부모 디렉터리를 만들지 않고 PSA baseline/restricted 에서 차단. Retain PV 는 Released 뒤 claimRef 를 지워야 Available 이 되고, pvc-protection/pv-protection finalizer 가 Terminating 을 붙듭니다. 이 다섯 축이면 충분합니다.";
+    } else if (score >= 80) {
+      el.resTitle.textContent = "합격선 통과 (" + score + "점)";
+      el.resSub.textContent = "CKA 합격선 66%를 넘었습니다. 틀린 " + wrong + "문항의 판단 기준 한 줄(CSIStorageCapacity — WFFC+storageCapacity: true·maximumVolumeSize 우선·오브젝트 없음=용량 없음 / emptyDir — sizeLimit 초과 Evicted·medium Memory 는 메모리 합산 OOMKilled 137 / StatefulSet — volumeClaimTemplates 불변·PVC 개별 patch·--cascade=orphan·retention policy / hostPath — FileOrCreate 부모 미생성·baseline/restricted 차단 / PV — storageClassName \"\" 명시·Retain Released→claimRef 제거·pvc-protection/pv-protection)만 다시 확인하면 충분합니다.";
+    } else if (score >= 60) {
+      el.resTitle.textContent = "조금만 더 (" + score + "점)";
+      el.resSub.textContent = "합격선 근처입니다. 오답 " + wrong + "문항이 'CSIStorageCapacity 용량 필터(1)' · 'emptyDir sizeLimit vs medium Memory(2)' · 'StatefulSet volumeClaimTemplates 확장(3)' · 'hostPath FileOrCreate·type(4)' · 'PV 정적 바인딩·Released·finalizer(5)' 중 어디서 갈렸는지 찾고 오답만 다시 풀어 보세요.";
+    } else {
+      el.resTitle.textContent = "다시 한 번 (" + score + "점)";
+      el.resSub.textContent = "이론 1(CSIStorageCapacity 표)과 2(emptyDir·ephemeral-storage 표)를 먼저 펼쳐 보세요. '용량 체크는 언제 하나 · maximumVolumeSize 와 capacity 중 무엇을 먼저 보나 · 용량 오브젝트가 없으면 · 디스크 emptyDir 와 tmpfs emptyDir 는 넘치면 각각 무엇이 되나 · volumeClaimTemplates 를 어떻게 바꾸나 · FileOrCreate 가 만들지 않는 것 · Retain PV 의 Released 를 어떻게 Available 로 되돌리나'로 나누면 답이 좁혀집니다.";
+    }
+
+    var html = "";
+    for (var j = 0; j < queue.length; j++) {
+      var qq = byId(queue[j]);
+      var p = picks[qq.n];
+      var good = p === qq.answer;
+      html += "<div class=\"rev " + (good ? "ok" : "no") + "\">" +
+        "<div class=\"rev-top\">" +
+        "<span class=\"rev-no\">Q" + qq.n + "</span>" +
+        "<span class=\"" + (good ? "mark-ok" : "mark-no") + "\">" + (good ? "정답" : "오답") + "</span>" +
+        "</div>" +
+        "<p class=\"rev-q\">" + md(qq.q) + "</p>" +
+        "<p class=\"rev-ans\">내 답 <b>" + (typeof p === "number" ? LETTER[p] : "-") + "</b> · 정답 <b>" + LETTER[qq.answer] + "</b></p>" +
+        "<div class=\"rev-why\"" + (good ? " hidden" : "") + "><span class=\"lbl\">" + (good ? "해설" : "오답 풀이") + "</span>" + md(qq.why) + "</div>" +
+        "</div>";
+    }
+    el.revList.innerHTML = html;
+
+    el.retryWrong.style.display = wrong > 0 ? "" : "none";
+    el.retryWrong.textContent = "오답만 다시 풀기 (" + wrong + "문항)";
+    el.toggleAll.textContent = "전체 해설 보기";
+    el.toggleAll.style.display = "";
+    allShown = false;
+
+    el.result.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
+  el.toggleAll.addEventListener("click", function () {
+    allShown = !allShown;
+    var boxes = el.revList.querySelectorAll(".rev-why");
+    for (var i = 0; i < boxes.length; i++) {
+      boxes[i].hidden = !allShown;
+    }
+    el.toggleAll.textContent = allShown ? "전체 해설 접기" : "전체 해설 보기";
+  });
+
+  el.retryWrong.addEventListener("click", function () {
+    var ids = [];
+    for (var i = 0; i < queue.length; i++) {
+      var q = byId(queue[i]);
+      if (picks[q.n] !== q.answer) { ids.push(q.n); }
+    }
+    if (!ids.length) { return; }
+    start(ids);
+  });
+
+  el.retryAll.addEventListener("click", function () {
+    var ids = [];
+    for (var i = 0; i < QS.length; i++) { ids.push(QS[i].n); }
+    start(ids);
+  });
+
+  // 시작
+  var all = [];
+  for (var i = 0; i < QS.length; i++) { all.push(QS[i].n); }
+  start(all);
+})();
+</script>
+</body>
+</html>
