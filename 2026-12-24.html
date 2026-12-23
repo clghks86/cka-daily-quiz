@@ -1,0 +1,1109 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b0f14">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='88'%3E%E2%98%B8%EF%B8%8F%3C/text%3E%3C/svg%3E">
+<title>Day 36 · Cluster Architecture 심화 — EncryptionConfiguration(providers 순서·identity 점진 전환·키 회전·Secret 재작성) · KubeletConfiguration(config.yaml vs 플래그·evictionHard 덮어쓰기·kubeReserved/systemReserved·NodeAllocatable·cgroupDriver·containerRuntimeEndpoint·staticPodPath) · kubeadm HA(controlPlaneEndpoint·stacked vs external etcd·정족수·upload-certs 2시간·super-admin.conf vs admin.conf) · API Priority & Fairness(FlowSchema·matchingPrecedence·distinguisherMethod·PriorityLevelConfiguration·Exempt/Limited·Queue/Reject) · Admission Webhook 순서(Mutating→Schema→Validating·reinvocationPolicy·failurePolicy·namespaceSelector·timeoutSeconds)</title>
+<style>
+  :root{
+    --bg:#0b0f14; --bg-soft:#111823; --card:#151d29; --card-2:#1b2532;
+    --line:#243040; --line-soft:#1d2735;
+    --text:#e8eef7; --muted:#8fa1b8;
+    --accent:#4f9dff; --accent-2:#39d3a2; --accent-ink:#06121f;
+    --red:#ff6b6b; --red-soft:rgba(255,107,107,.12);
+    --green:#39d3a2; --green-soft:rgba(57,211,162,.12);
+    --amber:#ffc457;
+    --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html{-webkit-text-size-adjust:100%;scroll-behavior:smooth}
+  [hidden]{display:none !important}
+  body{
+    margin:0;
+    background:radial-gradient(1000px 460px at 50% -200px, rgba(79,157,255,.18), transparent 60%), var(--bg);
+    color:var(--text);
+    font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Pretendard","Malgun Gothic",system-ui,sans-serif;
+    font-size:16px;line-height:1.65;letter-spacing:-.01em;
+    padding:0 16px calc(48px + env(safe-area-inset-bottom));
+  }
+  a{color:var(--accent);text-decoration:none}
+  .wrap{max-width:640px;margin:0 auto}
+
+  /* 상단바 */
+  .topbar{
+    position:sticky;top:0;z-index:20;
+    display:flex;align-items:center;justify-content:space-between;gap:10px;
+    margin:0 -16px 4px;padding:12px 16px;
+    background:rgba(11,15,20,.78);
+    -webkit-backdrop-filter:saturate(180%) blur(14px);backdrop-filter:saturate(180%) blur(14px);
+    border-bottom:1px solid rgba(36,48,64,.6);
+  }
+  .back{font-size:14.5px;font-weight:600;color:#c3d2e6;min-height:44px;display:flex;align-items:center;gap:4px;padding-right:8px}
+  .badge{
+    font-size:12px;font-weight:700;letter-spacing:.03em;
+    padding:6px 11px;border-radius:999px;
+    background:rgba(79,157,255,.13);color:#8ec2ff;border:1px solid rgba(79,157,255,.3);
+  }
+
+  /* 히어로 */
+  .hero{padding:20px 2px 4px}
+  .eyebrow{display:flex;align-items:center;gap:8px;margin:0;font-size:11.5px;font-weight:700;letter-spacing:.09em;text-transform:uppercase;color:var(--accent-2)}
+  .eyebrow .dot{width:6px;height:6px;border-radius:50%;background:var(--accent-2);box-shadow:0 0 0 3px rgba(57,211,162,.18)}
+  .hero h1{margin:10px 0 6px;font-size:26px;line-height:1.3;font-weight:780;letter-spacing:-.03em}
+  .hero h1 span{display:block;font-size:15px;font-weight:600;color:#b9c9dd;letter-spacing:-.01em;margin-top:8px;line-height:1.5}
+  .hero h1 span code{font-family:var(--mono);font-size:13.2px;background:rgba(120,160,220,.14);color:#a9d0ff;padding:1px 5px;border-radius:5px;overflow-wrap:anywhere;word-break:break-word}
+  .metaline{display:flex;flex-wrap:wrap;gap:7px;margin-top:14px}
+  .metaline span{font-size:12px;color:#c3d2e6;background:rgba(255,255,255,.055);border:1px solid var(--line);padding:5px 10px;border-radius:999px}
+  .cta-row{display:flex;gap:10px;margin-top:18px}
+  .btn{
+    display:inline-flex;align-items:center;justify-content:center;gap:7px;
+    min-height:54px;padding:0 18px;border-radius:14px;border:1px solid transparent;
+    font-size:15.5px;font-weight:750;font-family:inherit;letter-spacing:-.01em;
+    cursor:pointer;transition:transform .12s ease,filter .12s ease,background .15s ease;
+  }
+  .btn:active{transform:scale(.985)}
+  .btn.primary{flex:1;background:linear-gradient(180deg,#5aa7ff,#3d86e8);color:var(--accent-ink);box-shadow:0 8px 22px rgba(61,134,232,.32)}
+  .btn.ghost{background:rgba(255,255,255,.05);color:#c3d2e6;border-color:var(--line)}
+  .btn.ghost:active{background:rgba(255,255,255,.09)}
+
+  /* 섹션 공통 */
+  .sec{margin-top:34px}
+  .sec-head{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin-bottom:12px;padding:0 2px}
+  .sec-head h2{margin:0;font-size:17px;font-weight:750;letter-spacing:-.02em}
+  .sec-head .hint{font-size:12px;color:var(--muted)}
+
+  /* 접이식 이론 */
+  details.acc{
+    background:var(--card);border:1px solid var(--line-soft);border-radius:16px;
+    margin-bottom:10px;overflow:hidden;
+  }
+  details.acc[open]{background:var(--card-2);border-color:#2a3b53}
+  details.acc summary{
+    list-style:none;cursor:pointer;
+    display:flex;align-items:center;gap:12px;
+    min-height:60px;padding:14px 16px;
+    font-size:15px;font-weight:700;letter-spacing:-.01em;
+  }
+  details.acc summary::-webkit-details-marker{display:none}
+  details.acc summary .num{
+    flex:none;width:26px;height:26px;border-radius:8px;display:grid;place-items:center;
+    font-size:12.5px;font-weight:800;background:#1e2a3a;color:#9db2cc;border:1px solid var(--line);
+  }
+  details.acc[open] summary .num{background:linear-gradient(145deg,#2f7be8,#39d3a2);color:#06121f;border-color:transparent}
+  details.acc summary .t{flex:1;min-width:0}
+  details.acc summary .t code{overflow-wrap:anywhere;word-break:break-word}
+  details.acc summary .arrow{color:#5d7590;font-size:13px;transition:transform .2s ease}
+  details.acc[open] summary .arrow{transform:rotate(180deg)}
+  .acc-body{padding:2px 16px 18px;font-size:14.5px;color:#cfdcec}
+  .acc-body p{margin:10px 0}
+  .acc-body ul{margin:10px 0;padding-left:19px}
+  .acc-body ol{margin:10px 0;padding-left:20px}
+  .acc-body li{margin:6px 0}
+  .acc-body strong{color:#fff;font-weight:700}
+  .acc-body code{
+    font-family:var(--mono);font-size:12.8px;
+    background:rgba(120,160,220,.14);color:#a9d0ff;
+    padding:1.5px 6px;border-radius:6px;
+    overflow-wrap:anywhere;
+  }
+  .acc-body h4{margin:16px 0 6px;font-size:13px;font-weight:800;letter-spacing:.02em;color:var(--accent-2);text-transform:uppercase}
+
+  /* 코드 블록: 가로 스크롤 */
+  pre{
+    margin:10px 0;padding:13px 14px;
+    background:#0a0f16;border:1px solid #1e2a38;border-radius:12px;
+    overflow-x:auto;-webkit-overflow-scrolling:touch;
+    font-family:var(--mono);font-size:12.6px;line-height:1.7;color:#cfe4ff;
+    white-space:pre;
+  }
+  pre code{background:none;color:inherit;padding:0;font-size:inherit}
+  pre::-webkit-scrollbar{height:5px}
+  pre::-webkit-scrollbar-thumb{background:#2a3a4d;border-radius:99px}
+
+  /* 표 */
+  .tbl{width:100%;border-collapse:collapse;margin:12px 0;font-size:13.2px}
+  .tbl th,.tbl td{border:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top}
+  .tbl th{background:rgba(255,255,255,.045);font-weight:700;color:#dbe7f5;white-space:nowrap}
+  .tbl td{color:#c2d1e2}
+  .tbl td code,.tbl th code{font-family:var(--mono);font-size:12px;background:rgba(120,160,220,.14);color:#a9d0ff;padding:1px 5px;border-radius:5px;overflow-wrap:anywhere}
+  br.mb{display:none}
+  @media (max-width:480px){
+    .tbl{font-size:12.4px}
+    .tbl th{white-space:normal}
+    .tbl th,.tbl td{padding:7px 8px}
+    .tbl td,.tbl th{overflow-wrap:anywhere;word-break:keep-all}
+    br.mb{display:inline}
+    /* 짧은 키워드 열은 단어 중간에서 끊기지 않게 폭을 주고 글자를 줄인다 */
+    .tbl td code,.tbl th code{font-size:11.2px;letter-spacing:-.02em}
+    .tbl-key col.k{width:38%}
+    .tbl-rule col.k{width:53%}
+    .tbl-cmp col.c1{width:26%}
+    .tbl-cmp col.c2{width:37%}
+    .tbl-cmp col.c3{width:37%}
+    .tbl-mx col.c1{width:30%}
+    .tbl-mx col.c2{width:35%}
+    .tbl-mx col.c3{width:35%}
+  }
+
+  .callout{
+    margin:12px 0;padding:12px 14px;border-radius:12px;
+    background:rgba(255,196,87,.08);border:1px solid rgba(255,196,87,.28);
+    font-size:13.4px;color:#ffe3ac;
+  }
+  .callout b{color:#ffd27e}
+
+  /* 퀴즈 */
+  .quiz-card{
+    background:var(--card);border:1px solid var(--line);border-radius:20px;
+    padding:18px 16px 20px;box-shadow:0 14px 40px rgba(0,0,0,.35);
+  }
+  .qtop{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px}
+  .qcount{font-size:12.5px;font-weight:700;color:var(--muted);letter-spacing:.04em}
+  .qtag{font-size:11.5px;font-weight:700;color:#8ec2ff;background:rgba(79,157,255,.12);border:1px solid rgba(79,157,255,.28);padding:4px 9px;border-radius:8px}
+  .bar{height:5px;border-radius:99px;background:#1c2735;overflow:hidden;margin-bottom:18px}
+  .bar > i{display:block;height:100%;width:0;border-radius:99px;background:linear-gradient(90deg,#4f9dff,#39d3a2);transition:width .3s ease}
+  .qtext{margin:0 0 12px;font-size:17px;line-height:1.55;font-weight:700;letter-spacing:-.02em}
+  .qtext code{font-family:var(--mono);font-size:14px;background:rgba(120,160,220,.14);color:#a9d0ff;padding:1.5px 6px;border-radius:6px;overflow-wrap:anywhere}
+  .qcard pre{margin:0 0 14px}
+
+  .opts{display:flex;flex-direction:column;gap:9px;margin-top:4px}
+  .opt{
+    display:flex;align-items:flex-start;gap:11px;width:100%;
+    min-height:58px;padding:13px 14px;border-radius:13px;
+    background:#101825;border:1.5px solid #26313f;color:var(--text);
+    font-family:inherit;font-size:14.6px;line-height:1.5;text-align:left;letter-spacing:-.01em;
+    cursor:pointer;transition:background .14s ease,border-color .14s ease,transform .1s ease;
+  }
+  .opt:active{transform:scale(.994)}
+  .opt .k{
+    flex:none;width:24px;height:24px;border-radius:7px;display:grid;place-items:center;
+    font-family:var(--mono);font-size:12px;font-weight:800;
+    background:#1c2836;color:#93a9c2;border:1px solid #2b3949;margin-top:1px;
+  }
+  .opt .txt{flex:1;min-width:0;overflow-wrap:anywhere}
+  .opt .txt code{font-family:var(--mono);font-size:12.6px;background:rgba(120,160,220,.14);color:#a9d0ff;padding:1px 5px;border-radius:5px}
+  .opt .mk{flex:none;font-size:15px;font-weight:800;margin-top:1px;opacity:0}
+
+  .opt.correct{background:var(--green-soft);border-color:rgba(57,211,162,.55)}
+  .opt.correct .k{background:rgba(57,211,162,.2);color:#7dffcf;border-color:rgba(57,211,162,.45)}
+  .opt.correct .mk{opacity:1;color:#4ff0bb}
+  .opt.wrong{background:var(--red-soft);border-color:rgba(255,107,107,.55)}
+  .opt.wrong .k{background:rgba(255,107,107,.18);color:#ffa9a9;border-color:rgba(255,107,107,.42)}
+  .opt.wrong .mk{opacity:1;color:#ff8f8f}
+  .opt.dim{opacity:.52}
+  .opts.locked .opt{cursor:default}
+  .opts.locked .opt:active{transform:none}
+
+  .explain{
+    margin-top:14px;padding:14px;border-radius:13px;
+    background:#0e1622;border:1px solid #22303f;
+    animation:fade .22s ease;
+  }
+  @keyframes fade{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+  .verdict{display:flex;align-items:center;gap:8px;font-size:14px;font-weight:800;margin-bottom:8px}
+  .verdict.ok{color:#4ff0bb}
+  .verdict.no{color:#ff9b9b}
+  .explain p{margin:0 0 8px;font-size:13.9px;line-height:1.72;color:#c6d5e6}
+  .explain p:last-child{margin-bottom:0}
+  .explain pre{margin:10px 0 0}
+  .explain .lbl{font-size:11.5px;font-weight:800;letter-spacing:.07em;text-transform:uppercase;color:#7f93aa;margin:12px 0 4px}
+
+  .qfoot{margin-top:16px}
+  .quiz-card,.result{scroll-margin-top:76px}
+  .next{
+    width:100%;min-height:56px;border-radius:14px;border:none;
+    background:linear-gradient(180deg,#5aa7ff,#3d86e8);color:var(--accent-ink);
+    font-family:inherit;font-size:16px;font-weight:800;letter-spacing:-.01em;cursor:pointer;
+    box-shadow:0 8px 20px rgba(61,134,232,.3);
+    transition:transform .12s ease,filter .12s ease;
+  }
+  .next:active{transform:scale(.985);filter:brightness(.95)}
+
+  /* 결과 */
+  .result{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:22px 18px;box-shadow:0 14px 40px rgba(0,0,0,.35)}
+  .ring{
+    width:132px;height:132px;border-radius:50%;margin:4px auto 14px;
+    display:grid;place-items:center;position:relative;
+    background:conic-gradient(var(--accent-2) 0deg, var(--accent-2) 0deg, #1c2735 0deg);
+    transition:background .6s ease;
+  }
+  .ring::before{content:"";position:absolute;inset:9px;border-radius:50%;background:#121a25}
+  .ring .in{position:relative;text-align:center}
+  .ring .score{display:block;font-size:33px;font-weight:800;line-height:1;letter-spacing:-.03em}
+  .ring .of{display:block;font-size:11.5px;color:var(--muted);margin-top:4px;letter-spacing:.04em}
+  .res-title{margin:0 0 6px;text-align:center;font-size:19px;font-weight:780;letter-spacing:-.02em}
+  .res-sub{margin:0;text-align:center;font-size:13.5px;color:var(--muted);line-height:1.6}
+
+  .tally{display:flex;gap:9px;margin:18px 0 4px}
+  .tally div{flex:1;text-align:center;padding:11px 8px;border-radius:12px;background:#101825;border:1px solid var(--line-soft)}
+  .tally .n{display:block;font-size:19px;font-weight:800;line-height:1.2}
+  .tally .l{display:block;font-size:11.5px;color:var(--muted);margin-top:2px}
+  .tally .n.g{color:#4ff0bb}
+  .tally .n.r{color:#ff9b9b}
+
+  .rev-head{margin:22px 0 10px;font-size:13px;font-weight:800;letter-spacing:.05em;text-transform:uppercase;color:#7f93aa}
+  .rev{padding:13px 14px;border-radius:13px;background:#101825;border:1px solid var(--line-soft);margin-bottom:9px}
+  .rev.no{border-color:rgba(255,107,107,.34);background:rgba(255,107,107,.055)}
+  .rev-top{display:flex;align-items:center;gap:8px;margin-bottom:7px}
+  .rev-no{font-family:var(--mono);font-size:11.5px;font-weight:800;color:#93a9c2}
+  .mark-ok,.mark-no{font-size:11px;font-weight:800;padding:3px 8px;border-radius:7px;letter-spacing:.02em}
+  .mark-ok{color:#4ff0bb;background:rgba(57,211,162,.14);border:1px solid rgba(57,211,162,.3)}
+  .mark-no{color:#ff9b9b;background:rgba(255,107,107,.14);border:1px solid rgba(255,107,107,.32)}
+  .rev-q{margin:0 0 7px;font-size:13.6px;line-height:1.6;color:#d5e2f1;font-weight:600}
+  .rev-ans{margin:0;font-size:12.8px;color:#9fb2c8}
+  .rev-ans b{color:#e8eef7;font-weight:700}
+  .rev-why{margin:9px 0 0;padding-top:9px;border-top:1px dashed #24303f;font-size:13.2px;line-height:1.7;color:#bfd0e3}
+  .rev-why .lbl{display:block;font-size:11px;font-weight:800;letter-spacing:.07em;text-transform:uppercase;color:#7f93aa;margin-bottom:3px}
+  .rev-why code,.rev-q code,.rev-ans code,.explain code{overflow-wrap:anywhere;word-break:break-word;font-family:var(--mono);font-size:12.4px;background:rgba(120,160,220,.14);color:#a9d0ff;padding:1px 5px;border-radius:5px}
+
+  .actions{display:flex;flex-direction:column;gap:9px;margin-top:20px}
+  .actions .btn{width:100%;min-height:54px}
+  .btn.dark{background:#16202d;color:#c3d2e6;border:1px solid var(--line)}
+
+  footer{margin-top:36px;text-align:center;font-size:12px;color:#61758c;line-height:1.8}
+  footer a{color:#8fa1b8;text-decoration:underline;text-underline-offset:3px}
+  footer code{font-family:var(--mono);font-size:11.2px;overflow-wrap:anywhere;word-break:break-word}
+
+  /* Day 36: 긴 식별자 토큰이 가로 스크롤을 만들지 않도록 (overflow-wrap: anywhere) */
+  .acc-body p, .acc-body li, .acc-body td, .explain p, .rev-q, .rev-ans, .rev-why, .opt .txt, .qtext, .res-sub { overflow-wrap: anywhere; }
+  .acc-body code, .explain p code { overflow-wrap: anywhere; }
+</style>
+
+
+<div class="wrap">
+
+  <div class="topbar">
+    <a class="back" href="./index.html">‹ 대시보드</a>
+    <span class="badge">Day 36 · 2026-12-24</span>
+  </div>
+
+  <section class="hero">
+    <p class="eyebrow"><span class="dot"></span>CKA 25% · Cluster Architecture 심화</p>
+    <h1>컨트롤 플레인의 안쪽 — etcd 저장 암호화 · kubelet 설정 계층 · kubeadm HA · API 우선순위·공정성 · Admission Webhook
+      <span>Day 01·06·11·17·21·26·31 에서 RBAC·인증서·업그레이드·감사 로그의 기본을 본 다음은 <b>심화 각도</b>입니다 — <code>EncryptionConfiguration</code>(<code>providers</code> 순서·<code>identity</code> 점진 전환·키 회전·전체 Secret 재작성), <code>KubeletConfiguration</code>(<code>/var/lib/kubelet/config.yaml</code>·플래그 우선순위·<code>cgroupDriver</code>·<code>containerRuntimeEndpoint</code>·<code>staticPodPath</code>·<code>kubeReserved</code>/<code>systemReserved</code>/<code>evictionHard</code>·<code>NodeAllocatable</code>), <code>kubeadm</code> HA(<code>controlPlaneEndpoint</code>·stacked vs external etcd·정족수·<code>--upload-certs</code> 2시간 TTL·<code>super-admin.conf</code> vs <code>admin.conf</code>), API Priority &amp; Fairness(<code>FlowSchema</code>·<code>PriorityLevelConfiguration</code>), Admission Webhook(순서·<code>reinvocationPolicy</code>·<code>failurePolicy</code>·<code>namespaceSelector</code>·데드락 방지) 까지 5문항입니다.</span>
+    </h1>
+    <div class="metaline">
+      <span>이론 20분</span>
+      <span>퀴즈 5문항</span>
+      <span>단일 HTML · 오프라인 가능</span>
+    </div>
+    <div class="cta-row">
+      <a class="btn primary" href="#quiz">퀴즈 바로 시작 →</a>
+      <a class="btn ghost" href="#theory">이론 먼저</a>
+    </div>
+  </section>
+
+  <!-- ===== 이론 ===== -->
+  <section class="sec" id="theory">
+    <div class="sec-head">
+      <h2>이론 요약</h2>
+      <span class="hint">접어 두고 필요할 때 펼치기</span>
+    </div>
+
+    <details class="acc" open>
+      <summary><span class="num">1</span><span class="t"><code>EncryptionConfiguration</code> — <b><code>providers</code> 첫 항목 = 새 쓰기 암호화 · 나머지 = 복호화 시도 순서 · <code>identity</code> 첫 항목이면 암호화 꺼짐 · 점진 전환 <code>[aescbc, identity]</code> → Secret 재작성 → <code>identity</code> 제거 · 키 회전 순서 · <code>aescbc</code>/<code>secretbox</code>/<code>aesgcm</code>/<code>kms v2</code></b></span><span class="arrow">▾</span></summary>
+      <div class="acc-body">
+        <p>기본적으로 <code>kube-apiserver</code> 는 리소스를 <b>평문</b>으로 etcd 에 저장합니다. <code>--encryption-provider-config=&lt;path&gt;</code> 로 <code>EncryptionConfiguration</code>(<code>apiserver.config.k8s.io/v1</code>)을 넘겨야 저장 시 암호화가 켜집니다. 설정의 첫 provider 가 <code>identity</code> 면 “켜진 것처럼 보이지만” 암호화는 꺼진 상태입니다.</p>
+
+        <table class="tbl tbl-key">
+          <colgroup><col class="k"><col></colgroup>
+          <tr><th>개념</th><th>규칙</th></tr>
+          <tr><td><code>--encryption-provider-config</code></td><td>kube-apiserver 플래그. kubeadm 이면 <code>/etc/kubernetes/manifests/kube-apiserver.yaml</code> static Pod 매니페스트에 <b>hostPath 볼륨</b>(예: <code>/etc/kubernetes/enc</code>)과 <code>volumeMounts</code>, 플래그를 추가하고 파일을 바꿔 재시작. <b>모든 컨트롤 플레인에 동일한 설정</b>을 배포하고 차례로 재시작합니다(서버마다 설정이 다르면 서로 못 읽음). 기본은 기동 시 1회 로드 — <code>--encryption-provider-config-automatic-reload=true</code> 면 1분마다 파일 변경을 폴링해 재시작 없이 반영</td></tr>
+          <tr><td><code>resources[].resources</code></td><td>암호화할 리소스 목록(<code>secrets</code>·<code>configmaps</code>·<code>pandas.awesome.bears.example</code>·<code>*.apps</code>·<code>*.*</code>). 와일드카드는 v1.27+. 겹치는 와일드카드는 금지, 특정 리소스를 제외하려면 그 항목을 와일드카드보다 <b>앞에</b> 두고 <code>identity</code> provider 로</td></tr>
+          <tr><td><code>providers[]</code> 순서</td><td><b>첫 항목 = 새로 쓰는 데이터를 암호화</b>하는 provider. 읽을 때는 저장된 데이터 형식과 맞는 provider 를 <b>목록 순서대로 시도</b>해 복호화(provider 안에서 <code>keys</code> 도 순서대로 시도). 항목 하나엔 provider 타입 하나만(<code>identity</code> 와 <code>aescbc</code> 를 한 항목에 못 씀)</td></tr>
+          <tr><td><code>identity</code> 의 위치</td><td>평문(암호화 없음). <b>첫 항목이면 암호화 비활성</b>. 점진 전환 중에는 <b>끝에</b> 두어 아직 평문인 기존 데이터를 읽게 하고 새 쓰기만 첫 provider 로 암호화. 기존 데이터를 전부 다시 쓴 뒤 <code>identity</code> 를 제거하면 평문 읽기 경로가 닫힘(평문으로 남은 객체가 있으면 읽기 실패)</td></tr>
+          <tr><td>점진 전환(마이그레이션)</td><td>① <code>providers</code> 를 <code>[aescbc, identity]</code> 로 바꿔 모든 apiserver 재시작 → ② <code>kubectl get secrets -A -o json | kubectl replace -f -</code> 로 기존 Secret 을 다시 써서 암호화 → ③ <code>etcdctl</code> 로 <code>k8s:enc:</code> 접두사 확인 → ④ <code>identity</code> 제거 후 재시작. <b>기존 객체는 자동으로 바뀌지 않음</b></td></tr>
+          <tr><td>전체 Secret 재작성</td><td><code>kubectl get secrets --all-namespaces -o json | kubectl replace -f -</code>. 같은 데이터를 다시 쓰는 것이라 서버가 현재 첫 provider 로 다시 암호화해 저장(충돌 시 재시도 안전, 여러 번 실행 가능). ConfigMap 등 다른 리소스도 같은 방식</td></tr>
+          <tr><td>키 회전(무중단)</td><td>① 새 키를 <b>같은 provider 의 두 번째 키</b>로 모든 컨트롤 플레인에 추가 → ② 전부 재시작(각 서버가 새 키로도 복호화 가능) → ③ 새 키 백업 → ④ 새 키를 <b>첫 번째</b>로 옮기고 재시작(이제 새 쓰기가 새 키) → ⑤ 전체 Secret 재작성 → ⑥ 옛 키 제거 후 재시작. 옛 키를 먼저 빼면 그 키로 암호화된 객체를 못 읽음(키를 잃으면 복구 불가, 최후 수단은 etcd 에서 해당 키 직접 삭제)</td></tr>
+          <tr><td>확인</td><td><code>ETCDCTL_API=3 etcdctl ... get /registry/secrets/default/secret1 | hexdump -C</code> → 값이 <code>k8s:enc:aescbc:v1:key1:…</code> 접두사(provider·버전·키 이름). <code>kubectl get secret</code> 은 API 가 복호화한 값을 보여줌</td></tr>
+        </table>
+
+        <h4>provider 비교</h4>
+        <table class="tbl tbl-cmp">
+          <colgroup><col class="c1"><col class="c2"><col class="c3"></colgroup>
+          <tr><th>provider</th><th>방식 · 강도 · 속도</th><th>키 길이 · 비고</th></tr>
+          <tr><td><code>identity</code></td><td>암호화 없음 · N/A · N/A</td><td>기본값. 비밀성 없음</td></tr>
+          <tr><td><code>aescbc</code></td><td>AES-CBC + PKCS#7 padding · <b>Weak</b> · Fast</td><td>16/24/32바이트. padding oracle 취약으로 권장 안 함. 접두사 <code>k8s:enc:aescbc:v1:</code></td></tr>
+          <tr><td><code>aesgcm</code></td><td>AES-GCM + 랜덤 nonce · 강함 · 최고 속도</td><td>16/24/32바이트. <b>20만 회 쓰기마다 키 회전 필요</b> — 자동 회전 체계 없으면 비권장</td></tr>
+          <tr><td><code>secretbox</code></td><td>XSalsa20 + Poly1305 · <b>Strong</b> · Faster</td><td><b>32바이트</b>. 비교적 새로운 암호라 엄격한 검토 환경에선 부담</td></tr>
+          <tr><td><code>kms v1</code></td><td>봉투 암호화(리소스별 DEK) · Strongest · Slow</td><td>32바이트. <b>v1.28 부터 deprecated</b></td></tr>
+          <tr><td><code>kms v2</code></td><td>봉투 암호화(apiserver 별 DEK·secret seed, KEK 회전 시 seed 회전) · <b>Strongest</b> · Fast</td><td>32바이트. <b>v1.29 Stable</b>. 외부 KMS(HSM·클라우드)와 함께가 최선</td></tr>
+        </table>
+
+        <p><b>키 보관의 경계</b> — 로컬 키 파일(<code>aescbc</code>·<code>secretbox</code>·<code>aesgcm</code>)은 etcd 유출은 막아도 <b>호스트 장악</b>은 못 막습니다(키가 컨트롤 플레인 호스트 파일에 있음). KMS 는 키 암호화 키(KEK)가 클러스터 밖에 있어 etcd 와 KMS 를 둘 다 뚫어야 평문을 얻습니다. 설정 파일에는 복호화 키가 들어 있으므로 <b>kube-apiserver 를 실행하는 사용자만 읽게</b> 권한을 제한합니다.</p>
+
+        <pre><code>apiVersion: apiserver.config.k8s.io/v1
+kind: EncryptionConfiguration
+resources:
+  - resources:
+      - secrets
+      - configmaps
+    providers:
+      - aescbc:                       # 첫 항목 = 새 쓰기 암호화
+          keys:
+            - name: key2              # 첫 키 = 암호화에 사용
+              secret: &lt;BASE64 32바이트 키&gt;
+            - name: key1              # 두 번째 키 = 복호화 시도(회전 중)
+              secret: &lt;BASE64 32바이트 키&gt;
+      - identity: {}                  # 끝에 두어 기존 평문 읽기 허용 → 재작성 후 제거
+---
+# /etc/kubernetes/manifests/kube-apiserver.yaml (추가 부분)
+spec:
+  containers:
+  - command:
+    - kube-apiserver
+    - --encryption-provider-config=/etc/kubernetes/enc/enc.yaml
+    volumeMounts:
+    - { name: enc, mountPath: /etc/kubernetes/enc, readOnly: true }
+  volumes:
+  - name: enc
+    hostPath: { path: /etc/kubernetes/enc, type: DirectoryOrCreate }
+
+$ head -c 32 /dev/urandom | base64                     # 32바이트 키 생성
+$ sudo install -d -m 700 /etc/kubernetes/enc &amp;&amp; sudo install -m 600 enc.yaml /etc/kubernetes/enc/enc.yaml
+$ kubectl get secrets -A -o json | kubectl replace -f -   # 기존 Secret 재작성(암호화)
+$ ETCDCTL_API=3 etcdctl --cacert=/etc/kubernetes/pki/etcd/ca.crt \
+    --cert=/etc/kubernetes/pki/etcd/server.crt --key=/etc/kubernetes/pki/etcd/server.key \
+    get /registry/secrets/default/secret1 | hexdump -C | head -3
+# → k8s:enc:aescbc:v1:key2:…</code></pre>
+
+        <div class="callout"><b>시험 포인트</b> — <code>providers</code> <b>첫 항목 = 새 쓰기 암호화</b>, 나머지 = <b>복호화 시도 순서</b>. <code>identity</code> 가 첫 항목이면 암호화 꺼짐. 점진 전환 = <b><code>[aescbc, identity]</code> → 전체 Secret 재작성 → <code>identity</code> 제거</b>. 키 회전 = <b>새 키를 두 번째 → 첫 번째 → 재작성 → 옛 키 제거</b>. <code>kms v2</code> Stable v1.29, <code>kms v1</code> deprecated v1.28, <code>aesgcm</code> 은 20만 회마다 키 회전.</div>
+      </div>
+    </details>
+
+    <details class="acc">
+      <summary><span class="num">2</span><span class="t"><code>KubeletConfiguration</code> — <b><code>/var/lib/kubelet/config.yaml</code> · 우선순위: 플래그 기능 게이트 &lt; config 파일 &lt; drop-in(<code>--config-dir</code>) &lt; 명령줄 플래그 · <code>evictionHard</code> 는 맵 전체 덮어쓰기 · Allocatable = Capacity − kubeReserved − systemReserved − evictionHard · <code>cgroupDriver</code>·<code>containerRuntimeEndpoint</code>·<code>staticPodPath</code></b></span><span class="arrow">▾</span></summary>
+      <div class="acc-body">
+        <p>kubelet 설정의 일부는 명령줄 플래그 대신 <code>KubeletConfiguration</code>(<code>kubelet.config.k8s.io/v1beta1</code>) 파일로 넘깁니다. kubelet 은 <code>--config=/var/lib/kubelet/config.yaml</code> 로 기동하고, kubeadm 은 이 파일을 노드에 쓰고 같은 내용을 <code>kube-system</code> 의 <code>kubelet-config</code> ConfigMap 에 올립니다. 노드마다 다른 값(CRI 소켓·cgroup 드라이버 등)은 <code>/var/lib/kubelet/kubeadm-flags.env</code>(<code>KUBELET_KUBEADM_ARGS</code>)의 플래그로 따로 넘깁니다.</p>
+
+        <table class="tbl tbl-key">
+          <colgroup><col class="k"><col></colgroup>
+          <tr><th>계층 · 필드</th><th>규칙</th></tr>
+          <tr><td>병합 우선순위(낮음→높음)</td><td>① 명령줄의 <b>feature gates</b>(<code>--feature-gates</code>, 최저) → ② <b>kubelet configuration</b>(<code>--config</code> 파일) → ③ <b>drop-in</b> <code>--config-dir</code> 의 <code>*.conf</code>(파일명 사전순, 필드 단위 replace) → ④ 명령줄 인자(기능 게이트 제외, <b>최고</b>). config 파일과 같은 값을 플래그로 주면 <b>플래그가 이김</b>. config 파일의 상대 경로는 config 파일 위치 기준, 플래그의 상대 경로는 cwd 기준</td></tr>
+          <tr><td>kubeadm 이 쓰는 파일</td><td><code>/var/lib/kubelet/config.yaml</code>(KubeletConfiguration, <code>kubelet-config</code> ConfigMap 사본) · <code>/var/lib/kubelet/kubeadm-flags.env</code>(<code>KUBELET_KUBEADM_ARGS="--cgroup-driver=systemd --container-runtime-endpoint=..."</code>) · <code>/var/lib/kubelet/instance-config.yaml</code>(kubeadm 이 감지한 CRI 소켓) · <code>/etc/kubernetes/kubelet.conf</code>(kubeconfig) · 유닛 <code>/usr/lib/systemd/system/kubelet.service.d/10-kubeadm.conf</code> 가 <code>--config=/var/lib/kubelet/config.yaml</code> 를 넘김</td></tr>
+          <tr><td><code>cgroupDriver</code></td><td><code>cgroupfs</code>(kubelet 기본) 또는 <code>systemd</code>. <b>컨테이너 런타임의 cgroup 드라이버와 같아야</b> 함 — containerd 가 systemd 면 kubelet 도 systemd(kubeadm 은 systemd 노드에 systemd 로 씀). 불일치는 노드 불안정·기동 실패의 흔한 원인</td></tr>
+          <tr><td><code>containerRuntimeEndpoint</code></td><td>CRI 엔드포인트(예: <code>unix:///run/containerd/containerd.sock</code>). 예전 플래그 <code>--container-runtime-endpoint</code> 는 deprecated — config 필드를 씀</td></tr>
+          <tr><td><code>staticPodPath</code></td><td>kubelet 이 static Pod 매니페스트를 감시하는 디렉터리(kubeadm: <code>/etc/kubernetes/manifests</code>). 파일이 생기면 미러 Pod <code>&lt;name&gt;-&lt;node&gt;</code> 를 <code>kube-system</code> 에 등록(API 로 수정·삭제 불가, 파일을 고쳐야 함)</td></tr>
+          <tr><td><code>evictionHard</code></td><td>기본값 <code>memory.available: 100Mi</code> · <code>nodefs.available: 10%</code> · <code>nodefs.inodesFree: 5%</code> · <code>imagefs.available: 15%</code> · <code>imagefs.inodesFree: 5%</code>. <b>맵 전체를 덮어쓴다</b> — 한 키만 적으면 나머지 기본값은 상속되지 않고 <b>0</b> 이 됨(<code>mergeDefaultEvictionSettings: true</code> 면 상속). 임계 아래로 내려가면 kubelet 이 Pod 를 축출해 자원 회수</td></tr>
+          <tr><td>NodeAllocatable 계산</td><td><b>Allocatable = Capacity − kubeReserved − systemReserved − eviction 임계값</b>(메모리는 <code>memory.available</code>, 임시 스토리지는 <code>nodefs.available</code>·<code>imagefs.available</code> 등). 메모리 Capacity 는 <code>/proc/meminfo</code> 의 MemTotal 이고 pre-allocated hugepages 도 뺌. 결과는 Node 객체에 노출되고 스케줄러는 Allocatable 만 사용</td></tr>
+          <tr><td><code>kubeReserved</code></td><td>kubelet·컨테이너 런타임 등 <b>쿠버네티스 시스템 데몬</b> 몫. 예 <code>{cpu: 100m, memory: 100Mi, ephemeral-storage: 1Gi, pid: "1000"}</code>. Pod 밀도에 따라 정함</td></tr>
+          <tr><td><code>systemReserved</code></td><td>sshd·udev 등 <b>OS 데몬</b>(+ 커널 메모리) 몫. 호스트 고정 몫</td></tr>
+          <tr><td><code>enforceNodeAllocatable</code></td><td>기본 <code>["pods"]</code> — Pod 전체 사용량이 Allocatable 을 넘으면 축출. 선택으로 <code>kube-reserved</code>·<code>system-reserved</code>(+ <code>-compressible</code> 변형)를 넣으면 <b>cgroup 한도로 강제</b> — 이때 <code>kubeReservedCgroup</code>/<code>systemReservedCgroup</code> 이 있어야 함(kubelet 은 cgroup 을 만들지 않으며 없으면 기동 실패, systemd 면 이름 + <code>.slice</code>). 강제는 신중히 — <code>system-reserved</code> 강제는 시스템 서비스 OOM 위험</td></tr>
+          <tr><td><code>reservedSystemCPUs</code></td><td>명시적 cpuset 예약(v1.17 Stable). <code>kubeReservedCgroup</code>/<code>systemReservedCgroup</code> 과 함께 못 쓰고, CPU 몫은 이 값으로 대체됨</td></tr>
+        </table>
+
+        <p>실제로 적용된 최종 설정은 노드의 <code>configz</code> 로 확인합니다 — <code>kubectl proxy</code> 후 <code>curl -s http://127.0.0.1:8001/api/v1/nodes/&lt;node&gt;/proxy/configz | jq .kubeletconfig</code>.</p>
+
+        <pre><code>apiVersion: kubelet.config.k8s.io/v1beta1
+kind: KubeletConfiguration
+cgroupDriver: systemd
+containerRuntimeEndpoint: unix:///run/containerd/containerd.sock
+staticPodPath: /etc/kubernetes/manifests
+kubeReserved:                        # Capacity 에서 뺀다
+  cpu: 500m
+  memory: 1Gi
+  ephemeral-storage: 2Gi
+systemReserved:
+  cpu: 200m
+  memory: 500Mi
+evictionHard:                        # 맵 전체 덮어쓰기 — 한 키만 적으면 나머지 0
+  memory.available: 100Mi
+  nodefs.available: 10%
+  nodefs.inodesFree: 5%
+  imagefs.available: 15%
+  imagefs.inodesFree: 5%
+enforceNodeAllocatable: [pods]       # + kube-reserved, system-reserved 는 cgroup 강제(신중히)
+
+$ cat /var/lib/kubelet/config.yaml
+$ cat /var/lib/kubelet/kubeadm-flags.env        # KUBELET_KUBEADM_ARGS="--cgroup-driver=systemd ..."
+$ sudo systemctl cat kubelet | grep -- --config
+$ kubectl get node worker-2 -o jsonpath='{.status.capacity.memory} {.status.allocatable.memory}{"\n"}'
+$ kubectl get node worker-2 -o jsonpath='{.status.capacity.ephemeral-storage} {.status.allocatable.ephemeral-storage}{"\n"}'
+$ kubectl proxy &amp; curl -s localhost:8001/api/v1/nodes/worker-2/proxy/configz | jq .kubeletconfig.cgroupDriver</code></pre>
+
+        <div class="callout"><b>시험 포인트</b> — 명령줄 플래그(기능 게이트 제외) &gt; drop-in(<code>*.conf</code>) &gt; config 파일 &gt; 플래그 기능 게이트. <code>evictionHard</code> 는 <b>맵 전체 교체</b> — 한 키만 적으면 나머지 0. <code>Allocatable = Capacity − kubeReserved − systemReserved − evictionHard</code>. <code>enforceNodeAllocatable</code> 기본은 <code>[pods]</code> 이고, 예약량 자체는 강제 여부와 무관하게 Allocatable 계산에서 빠진다.</div>
+      </div>
+    </details>
+
+    <details class="acc">
+      <summary><span class="num">3</span><span class="t"><code>kubeadm</code> HA — <b><code>--control-plane-endpoint</code>(LB DNS:6443) · stacked etcd vs external etcd · 정족수 ⌊n/2⌋+1(3→1·5→2·7→3대 장애) · <code>--upload-certs</code> → <code>kubeadm-certs</code> Secret·키 2시간 TTL · <code>kubeadm init phase upload-certs --upload-certs</code> · v1.29+ <code>admin.conf</code>(RBAC kubeadm:cluster-admins) vs <code>super-admin.conf</code>(system:masters break-glass)</b></span><span class="arrow">▾</span></summary>
+      <div class="acc-body">
+        <p>HA 컨트롤 플레인은 apiserver 여러 대 <b>앞에 TCP 로드밸런서</b>(DNS 이름, 6443)를 두고 모든 노드가 그 이름으로 접속하게 만듭니다. etcd 배치는 두 가지 — <b>stacked etcd</b>(컨트롤 플레인 노드마다 etcd 멤버 공존, 인프라 적음)와 <b>external etcd</b>(etcd 를 별도 머신 3대 이상으로 분리, 컨트롤 플레인은 etcd 를 안 돌림)입니다.</p>
+
+        <table class="tbl tbl-key">
+          <colgroup><col class="k"><col></colgroup>
+          <tr><th>개념</th><th>규칙</th></tr>
+          <tr><td><code>--control-plane-endpoint</code> · <code>controlPlaneEndpoint</code></td><td>LB 주소 <code>DNS:6443</code>. 첫 노드 <code>kubeadm init</code> 에서 지정. 모든 kubeconfig 의 server 주소와 <b>apiserver 인증서 SAN</b> 에 들어감. LB 주소와 반드시 일치해야 하고 모든 컨트롤 플레인에서 같은 값</td></tr>
+          <tr><td>stacked etcd 순서</td><td>첫 노드: <code>kubeadm init --control-plane-endpoint "LB_DNS:6443" --upload-certs</code> → 추가 컨트롤 플레인: 출력된 join 명령에 <code>--control-plane --certificate-key &lt;hex&gt;</code>. etcd 멤버는 조인 과정에서 자동 합류. 새 노드 합류 후 CoreDNS 가 한 노드에 몰려 있으면 <code>kubectl -n kube-system rollout restart deployment coredns</code></td></tr>
+          <tr><td>external etcd</td><td>etcd 클러스터를 먼저 만들고 etcd CA·apiserver-etcd-client 인증서를 컨트롤 플레인 노드로 복사. <code>ClusterConfiguration.etcd.external.endpoints/caFile/certFile/keyFile</code> 지정. etcd 머신도 컨트롤 플레인처럼 <b>3대 이상 홀수</b></td></tr>
+          <tr><td>정족수(quorum)</td><td>etc/정족수 = <b>⌊n/2⌋ + 1</b>(과반). 허용 장애 = ⌊(n−1)/2⌋ — <b>3대 → 1대, 5대 → 2대, 7대 → 3대</b>. 홀수 권장(짝수는 장점 없이 비용만 늘고, 예: 4대는 과반 3이라 1대만 견뎌 3대와 같음). 과반을 잃으면 쓰기 불가</td></tr>
+          <tr><td><code>--upload-certs</code> · <code>kubeadm-certs</code></td><td>첫 컨트롤 플레인의 공유 인증서를 암호화해 <code>kube-system/kubeadm-certs</code> Secret 에 업로드. <code>--certificate-key</code> 는 32바이트 hex AES 키(<code>kubeadm certs certificate-key</code>). <b>Secret 과 복호화 키 모두 2시간 뒤 만료</b> → <code>sudo kubeadm init phase upload-certs --upload-certs</code> 로 재업로드. <code>--config</code> 와 <code>--certificate-key</code> 플래그는 섞지 말고 config 의 <code>certificateKey</code> 필드를 씀</td></tr>
+          <tr><td>토큰(부트스트랩)</td><td>bootstrap token 기본 TTL 24시간. join 명령 재생성은 <code>kubeadm token create --print-join-command</code></td></tr>
+          <tr><td><code>admin.conf</code> (v1.29+)</td><td>인증서 Subject <code>O = kubeadm:cluster-admins, CN = kubernetes-admin</code>. ClusterRoleBinding <code>kubeadm:cluster-admins</code> → ClusterRole <code>cluster-admin</code> 으로 <b>RBAC 로</b> 권한을 얻음(회수·조정 가능). 컨트롤 플레인 노드에 두고 다른 사용자와 공유 금지</td></tr>
+          <tr><td><code>super-admin.conf</code> (v1.29+)</td><td>Subject <code>O = system:masters, CN = kubernetes-super-admin</code>. <b>RBAC 를 우회</b>하는 <b>break-glass</b> 관리자 파일 — RBAC 을 잘못 건드려 잠긴 클러스터를 되살리는 비상용. 안전한 곳에 옮겨 보관. <code>kubeadm init</code>·업그레이드가 생성, <code>kubeadm join --control-plane</code> 은 <code>admin.conf</code> 만 만듦. <code>kubeadm certs renew</code> 는 파일이 있으면 갱신(없으면 다시 만들지 않고 MISSING 표기)</td></tr>
+        </table>
+
+        <pre><code>apiVersion: kubeadm.k8s.io/v1beta4
+kind: ClusterConfiguration
+kubernetesVersion: v1.34.0
+controlPlaneEndpoint: "k8s-api.example.internal:6443"   # LB DNS:port
+etcd:
+  external:                        # external etcd 토폴로지일 때만
+    endpoints:
+      - https://10.0.0.11:2379
+      - https://10.0.0.12:2379
+      - https://10.0.0.13:2379
+    caFile: /etc/kubernetes/pki/etcd/ca.crt
+    certFile: /etc/kubernetes/pki/apiserver-etcd-client.crt
+    keyFile: /etc/kubernetes/pki/apiserver-etcd-client.key
+
+$ sudo kubeadm init --control-plane-endpoint "k8s-api.example.internal:6443" --upload-certs
+$ sudo kubeadm join k8s-api.example.internal:6443 --token &lt;t&gt; --discovery-token-ca-cert-hash sha256:&lt;h&gt; \
+    --control-plane --certificate-key &lt;key&gt;           # 추가 컨트롤 플레인
+$ sudo kubeadm certs certificate-key                  # 새 certificate key 생성
+$ sudo kubeadm init phase upload-certs --upload-certs # kubeadm-certs 재업로드
+$ kubectl -n kube-system get secret kubeadm-certs -o jsonpath='{.metadata.creationTimestamp}{"\n"}'
+$ kubectl -n kube-system rollout restart deployment coredns
+$ kubeadm token create --print-join-command
+$ kubectl get nodes -o wide; kubectl -n kube-system get pods -l component=etcd -o wide</code></pre>
+
+        <div class="callout"><b>시험 포인트</b> — <code>controlPlaneEndpoint</code> = LB DNS:6443. etcd 정족수 ⌊n/2⌋+1, <b>홀수</b>, 4대는 3대와 같은 1대 장애. <code>--upload-certs</code> → <code>kubeadm-certs</code> Secret·키 <b>2시간 만료</b> → <code>kubeadm init phase upload-certs --upload-certs</code>. <code>admin.conf</code> 는 <code>kubeadm:cluster-admins</code>(RBAC), <code>super-admin.conf</code> 는 <code>system:masters</code>(RBAC 우회 break-glass) — v1.29+.</div>
+      </div>
+    </details>
+
+    <details class="acc">
+      <summary><span class="num">4</span><span class="t">API Priority &amp; Fairness — <b><code>FlowSchema</code>·<code>PriorityLevelConfiguration</code> · <code>matchingPrecedence</code> 작을수록 우선(1~10000, 기본 1000) 첫 매칭 · <code>distinguisherMethod</code> <code>ByUser</code>/<code>ByNamespace</code>/생략 · <code>Exempt</code>(무제한·무큐) vs <code>Limited</code>(<code>nominalConcurrencyShares</code> 비율·<code>lendablePercent</code>·<code>borrowingLimitPercent</code>·<code>limitResponse.type</code> <code>Queue</code>/<code>Reject</code>) · HTTP 429</b></span><span class="arrow">▾</span></summary>
+      <div class="acc-body">
+        <p>APF 는 <code>flowcontrol.apiserver.k8s.io/v1</code>(<b>v1.29 Stable</b>)로 요청을 <b>FlowSchema</b> 로 분류해 <b>PriorityLevelConfiguration</b> 에 배정합니다. 서버 전체 동시성 한도는 <code>--max-requests-inflight</code> + <code>--max-mutating-requests-inflight</code> 의 합이고, 이 합을 <code>nominalConcurrencyShares</code> 비율로 레벨에 나눠 줍니다(이제 쓰기·읽기 구분 없음 — 필요하면 FlowSchema 를 따로). <code>exec</code>·로그 tail 같은 <b>장시간(long-running) 요청은 대상 밖</b>, watch 는 대상. 목록 요청은 예상 객체 수에 비례해 <b>좌석을 여러 개</b> 차지할 수 있습니다. 플래그 <code>--enable-priority-and-fairness</code> 는 기본 켜짐.</p>
+
+        <h4>FlowSchema</h4>
+        <table class="tbl tbl-key">
+          <colgroup><col class="k"><col></colgroup>
+          <tr><th>필드</th><th>규칙</th></tr>
+          <tr><td><code>matchingPrecedence</code></td><td>정수 <b>1~10000</b>, 생략 시 1000. <b>수치가 작을수록 논리적 우선순위가 높다</b> — 작은 것부터 평가하고 <b>첫 매칭이 이김</b>. 같은 값이면 이름이 사전순으로 앞선 쪽이 이기지만 의존하지 말고 겹치지 않게 둘 것</td></tr>
+          <tr><td><code>distinguisherMethod.type</code></td><td><code>ByUser</code> — 요청한 사용자별로 다른 flow(한 사용자가 남을 굶기지 못함) · <code>ByNamespace</code> — 대상 리소스의 네임스페이스별 · 생략/빈 값 — distinguisher 없음(매칭된 전부가 한 flow)</td></tr>
+          <tr><td><code>priorityLevelConfiguration.name</code></td><td>매칭되면 이 레벨로. 참조가 없으면 FlowSchema 는 무시되고 status 가 invalid/<code>Dangling</code></td></tr>
+          <tr><td><code>rules[]</code></td><td>규칙 하나는 <code>subjects</code> 최소 하나 <b>그리고</b> <code>resourceRules</code>/<code>nonResourceRules</code> 최소 하나가 맞아야 매칭. subjects 는 <code>User</code>·<code>Group</code>·<code>ServiceAccount</code>. <code>verbs</code>·<code>apiGroups</code>·<code>resources</code>·<code>namespaces</code>·<code>nonResourceURLs</code> 에 <code>*</code> 가능. <code>rules</code> 가 비면 아무것도 매칭 안 함</td></tr>
+        </table>
+
+        <h4>PriorityLevelConfiguration</h4>
+        <table class="tbl tbl-key">
+          <colgroup><col class="k"><col></colgroup>
+          <tr><th>필드</th><th>규칙</th></tr>
+          <tr><td><code>type</code></td><td><code>Exempt</code> — 한도 없음·큐잉 없음·즉시 디스패치, 다른 레벨 용량을 잡아먹지 않음. <code>Limited</code> — 한도·큐잉 적용, 서버 용량 일부를 이 레벨에 배정</td></tr>
+          <tr><td><code>nominalConcurrencyShares</code></td><td>Limited. <b>절대 좌석 수가 아니라 비율</b> — NominalCL = ceil(ServerCL × NCS / ΣNCS). 기본 30, <b>0 은 “jail”</b>(좌석 0, 일부러 막아 두는 레벨). Exempt 에선 0</td></tr>
+          <tr><td><code>lendablePercent</code></td><td>0~100, 기본 0. 이 레벨의 NominalCL 중 <b>다른 레벨이 빌려갈 수 있는</b> 비율 — 하한 = NominalCL − LendableCL</td></tr>
+          <tr><td><code>borrowingLimitPercent</code></td><td>이 레벨이 다른 레벨에서 <b>빌릴 수 있는</b> 상한(비율, 100 초과 가능). nil 이면 사실상 무한(남는 좌석 범위에서)</td></tr>
+          <tr><td><code>limitResponse.type</code></td><td><code>Reject</code> — 한도 초과분 즉시 <b>HTTP 429</b>. <code>Queue</code> — 초과분을 큐에 넣고 <b>공정 큐잉(shuffle sharding)</b>으로 디스패치, 큐 한도에 닿으면 429</td></tr>
+          <tr><td><code>limitResponse.queuing</code></td><td><code>queues</code> 기본 64(1 이면 shuffle sharding 이 사실상 꺼져 distinguisher 가 무의미) · <code>handSize</code> 기본 8(≤ queues) · <code>queueLengthLimit</code> 기본 50. 한 flow 최대 대기 수 = <b>handSize × queueLengthLimit</b></td></tr>
+        </table>
+
+        <p><b>기본 객체</b> — kube-apiserver 가 만드는 <b>mandatory</b> 는 <code>exempt</code> 레벨 + <code>exempt</code> FlowSchema(<code>system:masters</code> 그룹을 무제한으로), <code>catch-all</code> 레벨·FlowSchema(아주 작은 shares, 큐 없음). <b>suggested</b> 는 <code>node-high</code>(노드 헬스) · <code>system</code>(kubelet 의 비헬스) · <code>leader-election</code>(내장 컨트롤러 리더 선출) · <code>workload-high</code>(내장 컨트롤러의 나머지) · <code>workload-low</code>(그 밖의 ServiceAccount = Pod 컨트롤러들) · <code>global-default</code>(일반 kubectl). 서버가 <b>1분마다</b> 관리 — mandatory 는 spec 강제, suggested 는 annotation <code>apf.kubernetes.io/autoupdate-spec: "true"</code> 면 서버가 spec 유지(사용자가 소유하려면 <code>false</code>), 삭제해도 복원됩니다. <code>system:masters</code> 는 첫 매칭을 거쳐 <b>exempt</b> 로 갑니다.</p>
+
+        <p><b>재귀 서버 시나리오</b> — apiserver 가 admission webhook 을 부르고 그 서버가 다시 apiserver 를 콜백하면(또는 APIService aggregation) 원래 요청과 보조 요청이 서로의 좌석을 기다리는 <b>우선순위 역전·데드락</b>이 생길 수 있습니다. 보조 요청을 exempt 또는 더 높은 레벨로 두거나, 보조 서버에서 APF 를 끕니다.</p>
+
+        <pre><code>apiVersion: flowcontrol.apiserver.k8s.io/v1
+kind: PriorityLevelConfiguration
+metadata:
+  name: batch-reports
+spec:
+  type: Limited
+  limited:
+    nominalConcurrencyShares: 10      # 서버 한도 중 비율(절대 좌석 아님)
+    lendablePercent: 20               # NominalCL 의 20% 까지 남에게 내줌
+    borrowingLimitPercent: 50         # NominalCL 의 50% 까지만 빌림(nil=무한)
+    limitResponse:
+      type: Queue                     # Reject(즉시 429) | Queue
+      queuing: { queues: 64, handSize: 8, queueLengthLimit: 50 }
+---
+apiVersion: flowcontrol.apiserver.k8s.io/v1
+kind: FlowSchema
+metadata:
+  name: batch-reports-jobs
+spec:
+  matchingPrecedence: 800             # 작을수록 우선(1~10000, 기본 1000)
+  distinguisherMethod: { type: ByNamespace }   # ByUser | ByNamespace | 생략
+  priorityLevelConfiguration: { name: batch-reports }
+  rules:
+    - subjects:
+        - kind: Group
+          group: { name: system:serviceaccounts }
+      resourceRules:
+        - verbs: ["get", "list"]
+          apiGroups: [""]
+          resources: ["pods", "jobs"]
+          namespaces: ["batch"]
+
+$ kubectl get flowschemas -o custom-columns=NAME:.metadata.name,LEVEL:.spec.priorityLevelConfiguration.name,PREC:.spec.matchingPrecedence
+$ kubectl get prioritylevelconfigurations
+$ kubectl get prioritylevelconfiguration workload-low -o yaml
+$ curl -s localhost:8001/metrics | grep -E 'apiserver_flowcontrol_(rejected_requests_total|current_inqueue_requests)'
+# rejected_requests_total reason: queue-full | concurrency-limit | time-out</code></pre>
+
+        <div class="callout"><b>시험 포인트</b> — <code>matchingPrecedence</code> 는 <b>작을수록 우선</b>, 첫 매칭이 이김. <code>distinguisherMethod</code> <code>ByUser</code>/<code>ByNamespace</code>/생략. <code>nominalConcurrencyShares</code> 는 <b>비율</b>(기본 30), <code>Exempt</code> 는 무제한·무큐·용량 비소모. <code>limitResponse.type</code> <code>Reject</code>=즉시 429, <code>Queue</code>=shuffle sharding. <code>system:masters</code> → <code>exempt</code>.</div>
+      </div>
+    </details>
+
+    <details class="acc">
+      <summary><span class="num">5</span><span class="t">Admission Webhook — <b>Mutating(직렬) → 스키마 검증 → Validating(병렬) · <code>reinvocationPolicy</code> <code>Never</code> 기본/<code>IfNeeded</code>(mutating 전용) · <code>failurePolicy</code> <code>Fail</code> 기본/<code>Ignore</code> · <code>timeoutSeconds</code> 기본 10초(1~30) · <code>namespaceSelector</code> 로 <code>kube-system</code>·웹훅 네임스페이스 제외 · <code>allowed: false</code> 는 failurePolicy 무관 · 데드락 방지</b></span><span class="arrow">▾</span></summary>
+      <div class="acc-body">
+        <p>요청이 API 서버에 들어오면 <b>Mutating 어드미션</b>(내장 mutating 플러그인 + MutatingAdmissionWebhook)이 개체를 바꾸고 → API 서버 <b>스키마 검증</b> → <b>Validating 어드미션</b>(ValidatingAdmissionWebhook + validating 플러그인)이 거절 여부를 봅니다. <b>mutating webhook 은 직렬</b>(하나씩 호출, 호출마다 지연 누적), <b>validating webhook 은 병렬</b> 호출입니다. mutating webhook 은 뒤에서 다른 플러그인이 또 바꿀 수 있는 상태를 보므로, <b>최종 상태로 정책을 판단하려면 validating webhook</b> 을 씁니다.</p>
+
+        <table class="tbl tbl-key">
+          <colgroup><col class="k"><col></colgroup>
+          <tr><th>필드</th><th>규칙</th></tr>
+          <tr><td><code>rules</code></td><td><code>operations</code>(CREATE/UPDATE/DELETE/CONNECT/*) · <code>apiGroups</code>(<code>""</code> core, <code>*</code>) · <code>apiVersions</code>(<code>*</code>) · <code>resources</code>(<code>*</code>=리소스만, <code>*/*</code>=하위 리소스 포함, <code>pods/*</code>, <code>*/status</code>) · <code>scope</code> <code>Cluster</code>/<code>Namespaced</code>/<code>*</code></td></tr>
+          <tr><td><code>namespaceSelector</code></td><td>네임스페이스 리소스 요청(또는 Namespace 객체 자체)을 <b>네임스페이스 라벨</b>로 거름 — Namespace 객체면 그 객체의 라벨, <b>Namespace 가 아닌 클러스터 범위 리소스에는 효과 없음</b>. <code>kubernetes.io/metadata.name: &lt;ns&gt;</code> 라벨로 특정 ns 를 뺄 수 있음. <b><code>kube-system</code>·웹훅 자신의 네임스페이스는 자동 제외되지 않음</b></td></tr>
+          <tr><td><code>objectSelector</code></td><td>개체·oldObject 라벨로 거름(둘 중 하나라도 맞으면 매칭). opt-in 이라 사용자가 라벨을 빼 우회할 수 있음</td></tr>
+          <tr><td><code>matchPolicy</code></td><td><code>Exact</code> 또는 <code>Equivalent</code>(<b>기본</b>) — 다른 API 그룹/버전으로 들어온 같은 리소스도 변환해 매칭</td></tr>
+          <tr><td><code>matchConditions</code></td><td>CEL 식 최대 64개(<b>v1.30 Stable</b>). 하나라도 <code>false</code> 면 웹훅 스킵. 평가 오류가 나면 <code>failurePolicy: Fail</code> → 웹훅을 부르지 않고 거절, <code>Ignore</code> → 스킵하고 통과</td></tr>
+          <tr><td><code>reinvocationPolicy</code></td><td><b>MutatingWebhookConfiguration 전용</b>. 기본 <code>Never</code>(한 어드미션 평가에서 1회만). <code>IfNeeded</code> — 나중에 다른 플러그인이 개체를 바꾸면 <b>다시 호출될 수 있음</b>(추가 호출 횟수는 보장되지 않음). 그래서 mutating webhook 은 <b>멱등</b>해야 하고, 최종 상태 검증은 validating webhook 에 맡김</td></tr>
+          <tr><td><code>failurePolicy</code></td><td>기본 <b><code>Fail</code></b>. <code>Ignore</code> 는 실패해도 요청을 계속. <b>호출 오류</b>(네트워크·타임아웃·비 2xx·잘못된 응답)에만 적용 — 웹훅이 정상 응답으로 <code>allowed: false</code> 를 보내면 failurePolicy 와 무관하게 거부</td></tr>
+          <tr><td><code>timeoutSeconds</code></td><td>기본 <b>10초</b>, 범위 <b>1~30초</b>. 시간이 지나면 failurePolicy 대로 처리. 웹훅은 밀리초 단위로 빨라야 함</td></tr>
+          <tr><td><code>sideEffects</code></td><td><code>None</code> / <code>NoneOnDryRun</code>(dry-run 에선 부작용 억제). 부작용 있는 웹훅이 <code>sideEffects: None</code> 이 아니면 dryRun 요청은 웹훅을 부르지 않고 실패</td></tr>
+          <tr><td><code>clientConfig</code> · <code>admissionReviewVersions</code></td><td><code>service</code>(namespace·name 필수, port 기본 443·path 기본 /, 서버 인증서는 <code>&lt;svc&gt;.&lt;ns&gt;.svc</code> 이름이어야 함) 또는 https <code>url</code> + <code>caBundle</code>(PEM CA 의 base64). <code>admissionReviewVersions</code> 에 최소 하나는 API 서버가 지원하는 버전(<code>v1</code>) 포함</td></tr>
+        </table>
+
+        <p><b>데드락 방지</b> — <code>failurePolicy: Fail</code> 이고 <code>namespaceSelector</code> 없이 모든 리소스를 가로채는 웹훅이 있으면, 웹훅 서버 Pod 자체가 뜨지 못할 때 그 Pod 생성 요청이 웹훅 호출 → 실패 → 거절 → 영원히 못 뜨는 고리가 생깁니다. <code>kube-system</code> 의 Lease·노드 하트비트까지 막으면 클러스터 전체가 멈춥니다. 대책: ① <code>namespaceSelector</code> 로 <b>웹훅 자신의 네임스페이스와 <code>kube-system</code> 제외</b> ② 규칙을 필요한 리소스·operations 로 좁힘 ③ 가용성이 더 중요하면 <code>failurePolicy: Ignore</code>(fail-open) + validating 으로 최종 상태 검증 ④ <code>matchConditions</code> 로 Lease·<code>system:nodes</code> 요청 제외 ⑤ 웹훅은 다중 replica + ClusterIP 로 HA ⑥ <code>timeoutSeconds</code> 짧게. <b>자기 유발 루프</b>: 웹훅이 바꾼 라벨을 다른 컨트롤러가 되돌리면 다시 호출되는 무한 루프 — 감사 로그를 <code>RequestResponse</code>+<code>verbs: ["patch"]</code>+<code>omitStages: [RequestReceived]</code> 로 켜고 같은 패치 반복을 확인합니다.</p>
+
+        <pre><code>apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingWebhookConfiguration
+metadata:
+  name: policy.example.com
+webhooks:
+- name: policy.example.com
+  admissionReviewVersions: ["v1"]
+  sideEffects: None
+  failurePolicy: Fail              # 기본 Fail | Ignore(fail-open)
+  timeoutSeconds: 3                # 기본 10, 1~30
+  matchPolicy: Equivalent          # 기본 Equivalent
+  namespaceSelector:
+    matchExpressions:
+    - key: kubernetes.io/metadata.name
+      operator: NotIn
+      values: [kube-system, policy-system]   # 웹훅 자신 ns 제외 — 데드락 방지
+  rules:
+  - operations: ["CREATE", "UPDATE"]
+    apiGroups: [""]
+    apiVersions: ["v1"]
+    resources: ["pods"]
+    scope: Namespaced
+  clientConfig:
+    service: { namespace: policy-system, name: policy-webhook, path: /validate, port: 443 }
+    caBundle: &lt;BASE64 PEM CA&gt;
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: MutatingWebhookConfiguration
+metadata:
+  name: defaults.example.com
+webhooks:
+- name: defaults.example.com
+  admissionReviewVersions: ["v1"]
+  sideEffects: None
+  reinvocationPolicy: IfNeeded     # Never(기본) | IfNeeded — 멱등해야 함
+  rules:
+  - operations: ["CREATE"]
+    apiGroups: [""]
+    apiVersions: ["v1"]
+    resources: ["pods"]
+  clientConfig:
+    service: { namespace: policy-system, name: policy-webhook, path: /mutate, port: 443 }
+    caBundle: &lt;BASE64 PEM CA&gt;
+
+$ kubectl get mutatingwebhookconfigurations,validatingwebhookconfigurations
+$ kubectl get validatingwebhookconfiguration policy.example.com -o yaml | sed -n '/webhooks:/,$p'
+$ kubectl create ns policy-system --dry-run=server -o yaml
+$ kubectl get --raw '/metrics' | grep apiserver_admission_webhook_rejection_count
+$ kubectl get events -A --field-selector reason=FailedCreate --sort-by=.lastTimestamp | tail -5</code></pre>
+
+        <div class="callout"><b>시험 포인트</b> — Mutating(직렬) → 스키마 검증 → Validating(병렬). <code>reinvocationPolicy</code> 는 mutating 전용·기본 <code>Never</code>. <code>failurePolicy</code> 기본 <code>Fail</code>, 호출 오류에만 적용(<code>allowed: false</code> 는 항상 거부). <code>timeoutSeconds</code> 기본 10(1~30). <code>namespaceSelector</code> 는 Namespace 아닌 클러스터 범위 리소스엔 무효. <code>kube-system</code>·웹훅 ns 는 자동 제외가 아니므로 직접 빼야 데드락을 피한다.</div>
+      </div>
+    </details>
+
+    <details class="acc">
+      <summary><span class="num">6</span><span class="t">실전 <code>kubectl</code>·<code>kubeadm</code> — <b>Cluster Architecture 5축 판독 흐름</b></span><span class="arrow">▾</span></summary>
+      <div class="acc-body">
+        <p>오늘의 다섯 축은 모두 <b>필드·상태 하나</b>로 갈립니다 — etcd 값의 <code>k8s:enc:</code> 접두사, kubelet <code>config.yaml</code>/<code>kubeadm-flags.env</code>/<code>Allocatable</code>, kubeadm <code>controlPlaneEndpoint</code>·<code>kubeadm-certs</code>·<code>admin.conf</code> 신원, FlowSchema <code>matchingPrecedence</code>·PriorityLevelConfiguration <code>type</code>, webhook <code>failurePolicy</code>·<code>namespaceSelector</code>.</p>
+        <pre><code># 1) etcd 저장 암호화 — 플래그·설정·접두사
+ps aux | grep kube-apiserver | grep -o -- '--encryption-provider-config[^ ]*'
+sudo cat /etc/kubernetes/enc/enc.yaml
+ETCDCTL_API=3 etcdctl --cacert=/etc/kubernetes/pki/etcd/ca.crt --cert=/etc/kubernetes/pki/etcd/server.crt \
+  --key=/etc/kubernetes/pki/etcd/server.key get /registry/secrets/default/secret1 | hexdump -C | head -3
+kubectl get secrets -A -o json | kubectl replace -f -     # 전체 재작성(암호화)
+# 2) kubelet 설정 계층·Allocatable
+sudo cat /var/lib/kubelet/config.yaml; sudo cat /var/lib/kubelet/kubeadm-flags.env
+kubectl get node &lt;node&gt; -o jsonpath='{.status.capacity.memory} {.status.allocatable.memory}{"\n"}'
+kubectl get node &lt;node&gt; -o jsonpath='{.status.capacity.ephemeral-storage} {.status.allocatable.ephemeral-storage}{"\n"}'
+curl -s localhost:8001/api/v1/nodes/&lt;node&gt;/proxy/configz | jq '.kubeletconfig | {cgroupDriver,containerRuntimeEndpoint,staticPodPath,evictionHard,enforceNodeAllocatable}'
+# 3) kubeadm HA
+kubectl -n kube-system get configmap kubeadm-config -o jsonpath='{.data.ClusterConfiguration}' | grep -E 'controlPlaneEndpoint|endpoints'
+kubectl -n kube-system get secret kubeadm-certs; kubectl -n kube-system get pods -l component=etcd -o wide
+sudo openssl x509 -in /etc/kubernetes/admin.conf -noout -subject 2>/dev/null || grep -E 'client-certificate-data' /etc/kubernetes/admin.conf | head -1
+# 4) APF
+kubectl get flowschemas -o custom-columns=NAME:.metadata.name,LEVEL:.spec.priorityLevelConfiguration.name,PREC:.spec.matchingPrecedence
+kubectl get prioritylevelconfigurations -o custom-columns=NAME:.metadata.name,TYPE:.spec.type,SHARES:.spec.limited.nominalConcurrencyShares,RESP:.spec.limited.limitResponse.type
+# 5) Admission Webhook
+kubectl get mutatingwebhookconfigurations,validatingwebhookconfigurations
+kubectl get validatingwebhookconfiguration &lt;name&gt; -o jsonpath='{range .webhooks[*]}{.name} {.failurePolicy} {.timeoutSeconds} {.namespaceSelector}{"\n"}{end}'
+kubectl get --raw '/metrics' | grep apiserver_admission_webhook_rejection_count</code></pre>
+        <div class="callout"><b>시간 절약</b> — 암호화는 <code>k8s:enc:</code> 접두사와 <code>providers</code> 첫 항목. kubelet 은 <code>config.yaml</code> vs <code>kubeadm-flags.env</code> 중 누가 이기는지(플래그)와 Allocatable 계산. kubeadm HA 는 <code>controlPlaneEndpoint</code>·<code>kubeadm-certs</code> 나이(2시간)·<code>admin.conf</code> subject. APF 는 <code>matchingPrecedence</code> 작은 값과 <code>type</code>. Webhook 은 <code>failurePolicy</code>·<code>namespaceSelector</code>·<code>timeoutSeconds</code>.</div>
+      </div>
+    </details>
+
+    <details class="acc">
+      <summary><span class="num">7</span><span class="t">보너스 — <b>다섯 축을 증상 → 첫 증거 → 판정으로 한눈에</b></span><span class="arrow">▾</span></summary>
+      <div class="acc-body">
+        <p>“Secret 이 etcd 에 평문으로 보인다 · 노드 Allocatable 이 예상과 다르다 · 새 컨트롤 플레인 join 이 certificate-key 오류 · Pod 요청이 HTTP 429 · Pod 생성이 갑자기 전부 실패한다(웹훅)” 신고를 받았을 때, 증거 하나로 축을 가르는 표입니다.</p>
+        <table class="tbl tbl-key">
+          <colgroup><col class="k"><col></colgroup>
+          <tr><th>축 · 증상</th><th>먼저 보는 증거 → 판정 · 조치</th></tr>
+          <tr><td><b>EncryptionConfiguration</b><br>etcd 값이 평문 · 새 Secret 만 암호화 · 키 교체 후 읽기 오류</td><td>apiserver 플래그 <code>--encryption-provider-config</code> 와 <code>providers</code> 첫 항목이 <code>identity</code> 인지. 첫 항목이 <code>identity</code> 면 암호화 꺼짐 — <code>[aescbc, identity]</code> 로 바꾸고 재시작 → <code>kubectl get secrets -A -o json | kubectl replace -f -</code> → <code>identity</code> 제거. 키 교체는 두 번째 → 첫 번째 → 재작성 → 옛 키 제거</td></tr>
+          <tr><td><b>KubeletConfiguration</b><br>config.yaml 을 고쳤는데 반영이 다르다 · Allocatable 이 기대와 다르다</td><td><code>kubeadm-flags.env</code>(명령줄 플래그)가 config 를 덮는지. <code>evictionHard</code> 를 일부만 적어 나머지가 0 이 됐는지. <code>Allocatable = Capacity − kubeReserved − systemReserved − evictionHard</code> 와 <code>capacity</code>·<code>allocatable</code> 비교</td></tr>
+          <tr><td><b>kubeadm HA</b><br>join 시 certificate-key 오류 · etcd 과반 상실 · admin.conf 권한</td><td><code>kubeadm-certs</code> 가 2시간 만료로 사라졌는지 → <code>kubeadm init phase upload-certs --upload-certs</code>. etcd 멤버 홀수·정족수 ⌊n/2⌋+1. <code>admin.conf</code> 는 <code>kubeadm:cluster-admins</code>(RBAC 로 회수 가능), <code>system:masters</code> 는 <code>super-admin.conf</code> break-glass</td></tr>
+          <tr><td><b>APF</b><br>일부 클라이언트만 HTTP 429 · 요청 지연</td><td><code>matchingPrecedence</code> 가 작은 FlowSchema 가 먼저 이김(겹침 주의), <code>distinguisherMethod</code> 누락이면 한 flow. <code>limitResponse.type: Reject</code> 면 즉시 429, <code>Queue</code> 면 큐 한도 초과. <code>nominalConcurrencyShares</code> 는 비율(절대값 아님), <code>Exempt</code> 는 무제한. 지표 <code>apiserver_flowcontrol_rejected_requests_total</code></td></tr>
+          <tr><td><b>Admission Webhook</b><br>모든 CREATE 가 타임아웃 · 웹훅 Pod 도 못 뜬다 · 다른 API 버전은 안 걸린다</td><td><code>failurePolicy: Fail</code> + <code>namespaceSelector</code> 없음 → 웹훅 자신의 ns·<code>kube-system</code> 까지 가로채는 데드락. <code>kubernetes.io/metadata.name</code> NotIn 으로 제외·규칙 축소·<code>Ignore</code> 검토. <code>matchPolicy</code> 기본 Equivalent 확인. <code>timeoutSeconds</code> 기본 10초</td></tr>
+        </table>
+        <pre><code># 한 화면 요약
+ps aux | grep kube-apiserver | grep -o -- '--encryption-provider-config[^ ]*'
+cat /var/lib/kubelet/config.yaml | grep -A6 -E 'kubeReserved|evictionHard'
+kubectl get node -o custom-columns=NAME:.metadata.name,CAP_MEM:.status.capacity.memory,ALLOC_MEM:.status.allocatable.memory
+kubectl -n kube-system get secret kubeadm-certs; kubectl get flowschemas; kubectl get prioritylevelconfigurations
+kubectl get validatingwebhookconfigurations,mutatingwebhookconfigurations</code></pre>
+        <div class="callout"><b>한 줄 요약</b> — 암호화는 <b>providers 첫 항목=쓰기·나머지=복호화, identity 첫 항목이면 꺼짐, 키 회전은 두 번째→첫 번째→재작성</b>, kubelet 은 <b>플래그 &gt; drop-in &gt; config &gt; 기능 게이트, evictionHard 전체 교체, Allocatable = Capacity − 예약 − 임계</b>, kubeadm HA 는 <b>controlPlaneEndpoint = LB, 정족수 홀수 ⌊n/2⌋+1, upload-certs 2시간, super-admin.conf = system:masters</b>, APF 는 <b>matchingPrecedence 작을수록 우선·shares 는 비율·Exempt 무제한</b>, webhook 은 <b>Mutating→스키마→Validating·기본 Fail·timeout 10초·자기 ns 제외</b>가 가릅니다.</div>
+      </div>
+    </details>
+  </section>
+
+  <!-- ===== 퀴즈 ===== -->
+  <section class="sec" id="quiz">
+    <div class="sec-head">
+      <h2>인터랙티브 퀴즈</h2>
+      <span class="hint">한 문항씩 · 고르면 바로 해설</span>
+    </div>
+
+    <div class="quiz-card" id="quizCard">
+      <div class="qtop">
+        <span class="qcount" id="qCount">1 / 5</span>
+        <span class="qtag" id="qTag">Cluster Architecture</span>
+      </div>
+      <div class="bar"><i id="bar"></i></div>
+
+      <h3 class="qtext" id="qText"></h3>
+      <div id="qCodeWrap"></div>
+      <div class="opts" id="opts"></div>
+
+      <div id="explainWrap"></div>
+
+      <div class="qfoot" id="footWrap" hidden>
+        <button class="next" id="nextBtn" type="button">다음 문제 →</button>
+      </div>
+    </div>
+
+    <div class="result" id="result" hidden>
+      <div class="ring" id="ring">
+        <div class="in">
+          <span class="score" id="scoreNum">0</span>
+          <span class="of" id="scoreOf">0 / 5</span>
+        </div>
+      </div>
+      <h3 class="res-title" id="resTitle">결과</h3>
+      <p class="res-sub" id="resSub"></p>
+
+      <div class="tally">
+        <div><span class="n g" id="tRight">0</span><span class="l">정답</span></div>
+        <div><span class="n r" id="tWrong">0</span><span class="l">오답</span></div>
+        <div><span class="n" id="tScore">0점</span><span class="l">환산 점수</span></div>
+      </div>
+
+      <div class="rev-head">문제별 정오표</div>
+      <div id="revList"></div>
+
+      <div class="actions">
+        <button class="btn dark" id="toggleAll" type="button">전체 해설 보기</button>
+        <button class="btn primary" id="retryWrong" type="button">오답만 다시 풀기</button>
+        <button class="btn dark" id="retryAll" type="button">전체 다시 풀기</button>
+        <a class="btn ghost" href="./index.html" style="width:100%;min-height:54px">대시보드로</a>
+      </div>
+    </div>
+  </section>
+
+  <footer>
+    Day 36 · Cluster Architecture 심화 — EncryptionConfiguration(<code>providers</code> 첫 항목=쓰기·나머지=복호화 · <code>identity</code> 첫 항목이면 꺼짐 · <code>[aescbc, identity]</code> → Secret 전체 재작성 → <code>identity</code> 제거 · 키 회전 두 번째→첫 번째→재작성→옛 키 제거 · <code>kms v2</code> Stable 1.29 · <code>aesgcm</code> 20만 회) · KubeletConfiguration(<code>/var/lib/kubelet/config.yaml</code> · 플래그 &gt; drop-in &gt; config &gt; 기능 게이트 · <code>evictionHard</code> 전체 교체 · <code>Allocatable = Capacity − kubeReserved − systemReserved − evictionHard</code> · <code>enforceNodeAllocatable</code> 기본 <code>[pods]</code> · <code>cgroupDriver</code>·<code>containerRuntimeEndpoint</code>·<code>staticPodPath</code>) · kubeadm HA(<code>controlPlaneEndpoint</code> = LB DNS:6443 · stacked vs external etcd · 정족수 ⌊n/2⌋+1 · <code>--upload-certs</code> <code>kubeadm-certs</code> 2시간 TTL · <code>kubeadm init phase upload-certs --upload-certs</code> · <code>admin.conf</code> kubeadm:cluster-admins vs <code>super-admin.conf</code> system:masters) · APF(<code>FlowSchema</code> <code>matchingPrecedence</code> 작을수록 우선 · <code>distinguisherMethod</code> ByUser/ByNamespace/생략 · <code>Exempt</code>/<code>Limited</code> · <code>nominalConcurrencyShares</code> 비율 · <code>lendablePercent</code>·<code>borrowingLimitPercent</code> · <code>limitResponse.type</code> Queue/Reject · 429) · Admission Webhook(Mutating 직렬 → 스키마 → Validating 병렬 · <code>reinvocationPolicy</code> Never/IfNeeded · <code>failurePolicy</code> Fail/Ignore · <code>timeoutSeconds</code> 10초·1~30 · <code>namespaceSelector</code> 자기 ns·kube-system 제외 · 데드락 방지)<br>
+    providers 첫 항목이 쓰기다 / 플래그가 config 를 이긴다 / evictionHard 는 통째로 바뀐다 / 정족수는 과반·홀수 / matchingPrecedence 는 작은 수가 먼저 / 웹훅은 자기 네임스페이스를 자동으로 빼지 않는다<br>
+    CKA Daily Study · <a href="./index.html">전체 회차 보기</a>
+  </footer>
+</div>
+<script>
+(function () {
+  "use strict";
+
+  var QS = [
+  {
+    "n": 1,
+    "tag": "EncryptionConfiguration · providers 순서 · 점진 전환 · 키 회전",
+    "q": "kubeadm 단일 컨트롤 플레인 클러스터에서 `secrets`·`configmaps` 의 etcd 저장 암호화를 `aescbc` 로 켜고, 나중에 키도 회전하려 한다. 아래 증거와 절차 설명 중 가장 정확한 것은?",
+    "code": "$ ps aux | grep kube-apiserver | grep -o -- '--encryption-provider-config=[^ ]*'\n--encryption-provider-config=/etc/kubernetes/enc/enc.yaml\n\n$ sudo grep -A8 'providers:' /etc/kubernetes/enc/enc.yaml\n    providers:\n      - identity: {}\n      - aescbc:\n          keys:\n            - name: key1\n              secret: <BASE64 32바이트>\n\n$ ETCDCTL_API=3 etcdctl --cacert=/etc/kubernetes/pki/etcd/ca.crt \\\n    --cert=/etc/kubernetes/pki/etcd/server.crt --key=/etc/kubernetes/pki/etcd/server.key \\\n    get /registry/secrets/default/secret1 | hexdump -C | head -2\n00000000  2f 72 65 67 69 73 74 72  79 2f 73 65 63 72 65 74  |/registry/secret|\n00000010  73 2f 64 65 66 61 75 6c  74 2f 73 65 63 72 65 74  |s/default/secret|",
+    "opts": [
+      {
+        "t": "`providers` 에서 `identity` 가 첫 항목이어도 `aescbc` 가 뒤에 있으면 새로 쓰는 Secret 은 암호화되고 기존 평문 Secret 도 자동으로 다시 암호화된다 — hexdump 에 `k8s:enc:aescbc:v1:key1:` 이 보이지 않는 것은 앞 2줄만 봤기 때문이다"
+      },
+      {
+        "t": "`identity` 를 첫 항목으로 두는 것이 점진 전환의 올바른 출발점이다 — 먼저 `identity` 로 암호화를 끄고 `aescbc` 를 두 번째에 둔 뒤, 키 회전 때 새 키를 맨 앞에 추가하면 kube-apiserver 가 설정 파일 변경을 감지해 재시작 없이 자동으로 반영한다"
+      },
+      {
+        "t": "`providers` 의 첫 항목이 새 쓰기를 암호화하고 뒤 항목은 복호화를 순서대로 시도하는 자리다 — 지금은 `identity` 가 첫 항목이라 새 쓰기도 평문으로 저장된다(그래서 etcd 값에 `k8s:enc:` 접두사가 없다). `aescbc` 를 첫 항목, `identity` 를 끝에 두게 바꿔 모든 컨트롤 플레인의 kube-apiserver 를 재시작하면 새 쓰기만 암호화되고 기존 평문은 계속 읽힌다 → `kubectl get secrets -A -o json | kubectl replace -f -` 로 기존 Secret 을 다시 써서 암호화하고 etcd 에서 `k8s:enc:aescbc:v1:<키이름>:` 을 확인한 뒤 `identity` 를 제거한다. 키 회전은 새 키를 같은 provider 의 두 번째 키로 모든 컨트롤 플레인에 추가·재시작 → 새 키를 첫 번째로 옮김·재시작 → 전체 Secret 재작성 → 옛 키 제거·재시작 순서다"
+      },
+      {
+        "t": "`aescbc` 는 32바이트 키만 받고 `secretbox` 가 16/24/32바이트를 받는다 — 또 `aesgcm` 은 가장 빨라 키 회전 없이 운영에 권장되며, `kms v2` 는 v1.28 부터 Stable 이다"
+      }
+    ],
+    "answer": 2,
+    "why": "`providers` 는 **순서가 곧 동작**입니다 — **첫 항목이 새로 쓰는 데이터를 암호화**하고, 읽을 때는 저장된 데이터 형식과 맞는 provider 를 목록 순서대로, provider 안에서는 `keys` 를 순서대로 시도해 복호화합니다. 증거에서 `identity` 가 첫 항목이므로 새 쓰기도 평문으로 저장되고(etcd hexdump 에 `k8s:enc:` 접두사가 없음) `kube-apiserver` 플래그가 설정을 가리키고 있어도 암호화는 꺼진 상태입니다. `EncryptionConfiguration`(`apiserver.config.k8s.io/v1`) 파일은 static Pod 매니페스트 `/etc/kubernetes/manifests/kube-apiserver.yaml` 에 hostPath 볼륨과 volumeMount, `--encryption-provider-config` 플래그로 마운트하고 **모든 컨트롤 플레인에 같은 설정**을 배포합니다(서버마다 다르면 못 읽음). 기본은 기동 시 한 번 로드라 바꾸면 apiserver 재시작이 필요하고, `--encryption-provider-config-automatic-reload=true` 면 1분마다 폴링해 자동 반영합니다.\n점진 전환: ① `providers` 를 `[aescbc, identity]` 로 바꿔 모든 apiserver 재시작(새 쓰기만 암호화, 기존 평문은 끝의 `identity` 로 계속 읽음) → ② `kubectl get secrets --all-namespaces -o json | kubectl replace -f -` 로 기존 Secret 을 같은 데이터로 다시 써서 서버가 첫 provider 로 암호화하게 함(충돌 시 재시도 안전, 여러 번 실행 가능) → ③ etcd 값이 `k8s:enc:aescbc:v1:<키이름>:` 인지 확인 → ④ `identity` 를 제거해 평문 읽기 경로를 닫음.\n키 회전: ① 새 키를 같은 provider 의 **두 번째 키**로 모든 컨트롤 플레인에 추가 → ② 전부 재시작(새 키로도 복호화 가능) → ③ 새 키 백업 → ④ 새 키를 **첫 번째**로 옮기고 재시작(새 쓰기가 새 키) → ⑤ 전체 Secret 재작성 → ⑥ 옛 키 제거 후 재시작. 옛 키를 먼저 빼면 그 키로 암호화된 객체를 못 읽습니다(복구 불가 시 etcd 에서 직접 삭제가 최후 수단).\nprovider 비교: `identity` 는 암호화 없음(기본값), `aescbc` 는 AES-CBC+PKCS#7 로 Weak·Fast·16/24/32바이트(padding oracle 취약으로 비권장), `aesgcm` 은 최고 속도지만 **20만 회 쓰기마다 키 회전 필요** — 자동 회전 없으면 비권장, `secretbox` 는 XSalsa20+Poly1305 로 Strong·Faster·**32바이트만**, `kms v1` 은 **v1.28 deprecated**, `kms v2` 는 봉투 암호화(apiserver 별 DEK·seed)로 **v1.29 Stable**. 로컬 키 파일은 etcd 유출은 막아도 호스트 장악은 못 막습니다.\nA 가 틀린 이유: 첫 항목이 `identity` 면 암호화가 꺼지고, 기존 객체는 자동으로 다시 암호화되지 않습니다. B 가 틀린 이유: `identity` 첫 항목은 암호화 비활성이고, 설정 변경은 재시작이 기본(자동 반영 플래그를 따로 켜야 함)이며, 키 회전 중 새 키를 먼저 맨 앞으로 옮기면 다른 서버가 옛 키로만 만든 데이터를 못 읽을 수 있습니다. D 가 틀린 이유: 키 길이는 거꾸로(`aescbc` 가 16/24/32, `secretbox` 가 32만), `aesgcm` 은 회전 없이 쓰면 안 되고, `kms v2` Stable 은 v1.29 입니다.",
+    "whyCode": "head -c 32 /dev/urandom | base64\n# enc.yaml: providers -> [aescbc(key1), identity]  로 바꾸고 각 컨트롤 플레인 kube-apiserver 재시작\nkubectl get secrets -A -o json | kubectl replace -f -\nETCDCTL_API=3 etcdctl --cacert=/etc/kubernetes/pki/etcd/ca.crt --cert=/etc/kubernetes/pki/etcd/server.crt \\\n  --key=/etc/kubernetes/pki/etcd/server.key get /registry/secrets/default/secret1 | hexdump -C | head -3\n# k8s:enc:aescbc:v1:key1  확인 -> identity 제거 -> 재시작"
+  },
+  {
+    "n": 2,
+    "tag": "KubeletConfiguration · 플래그 우선순위 · evictionHard · NodeAllocatable",
+    "q": "kubeadm 노드 `worker-2`(Capacity: cpu `8`, memory `16Gi`, ephemeral-storage `100Gi`)에서 `/var/lib/kubelet/config.yaml` 을 아래처럼 고쳤고, `/var/lib/kubelet/kubeadm-flags.env` 에는 `--cgroup-driver=systemd` 가 있다. 적용 결과에 대한 설명으로 가장 정확한 것은?",
+    "code": "$ sudo grep -E 'cgroupDriver|containerRuntimeEndpoint|kubeReserved|systemReserved|evictionHard|memory|enforceNodeAllocatable' /var/lib/kubelet/config.yaml\ncgroupDriver: cgroupfs\ncontainerRuntimeEndpoint: unix:///run/containerd/containerd.sock\nkubeReserved: {cpu: 500m, memory: 1Gi, ephemeral-storage: 2Gi}\nsystemReserved: {cpu: 200m, memory: 500Mi}\nevictionHard:\n  memory.available: 100Mi\nenforceNodeAllocatable: [pods]\n\n$ sudo cat /var/lib/kubelet/kubeadm-flags.env\nKUBELET_KUBEADM_ARGS=\"--cgroup-driver=systemd\"",
+    "opts": [
+      {
+        "t": "config 파일이 플래그보다 우선하므로 `cgroupDriver` 는 `cgroupfs` 가 되고, `evictionHard` 에 `memory.available` 만 적어도 나머지 기본 임계값(`nodefs.available: 10%` 등)이 그대로 상속되어 ephemeral-storage Allocatable 은 100Gi − 2Gi − 10%(nodefs) = 88Gi 가 된다"
+      },
+      {
+        "t": "명령줄 플래그(`kubeadm-flags.env` 의 `--cgroup-driver=systemd`)가 config 파일보다 우선하므로 `cgroupDriver` 는 `systemd` 로 유지된다. `evictionHard` 는 맵 전체를 덮어써서 적지 않은 임계값은 기본값 상속이 아니라 0 이 되고(`mergeDefaultEvictionSettings: true` 가 아니면), 그래서 `Allocatable = Capacity − kubeReserved − systemReserved − evictionHard` 로 memory 는 16Gi − 1Gi − 500Mi − 100Mi = 14,760Mi, ephemeral-storage 는 100Gi − 2Gi = 98Gi, cpu 는 8 − 500m − 200m = 7.3 이다"
+      },
+      {
+        "t": "명령줄 플래그와 config 파일이 같은 값이면 config 파일이 이겨 `cgroupDriver` 는 `cgroupfs` 이고, Allocatable 은 예약량만 빼서 memory 14.5Gi·ephemeral-storage 98Gi 다 — `evictionHard` 는 축출 판단에만 쓰이고 스케줄러의 Allocatable 계산과는 무관하다"
+      },
+      {
+        "t": "`systemReserved` 는 `enforceNodeAllocatable` 에 `system-reserved` 를 넣어야만 Allocatable 계산에 반영되므로 기본값 `[pods]` 에서는 `kubeReserved` 1Gi 만 빠져 memory Allocatable 이 15Gi 가 되고, `cgroupDriver` 가 두 값으로 충돌해 kubelet 이 기동하지 않는다"
+      }
+    ],
+    "answer": 1,
+    "why": "kubelet 설정 병합 순위는 낮은 쪽부터 **① 명령줄의 feature gates → ② kubelet configuration(`--config` 파일) → ③ drop-in(`--config-dir` 의 `*.conf`, 파일명 사전순·필드 단위 replace) → ④ 명령줄 인자(기능 게이트 제외, 최고)** 입니다. “command line flags which target the same value as a config file will override that value” — 그래서 kubeadm 이 `/var/lib/kubelet/kubeadm-flags.env`(`KUBELET_KUBEADM_ARGS`)로 넘기는 `--cgroup-driver=systemd` 가 `config.yaml` 의 `cgroupDriver: cgroupfs` 를 덮어 **systemd** 가 유지됩니다(containerd 의 cgroup 드라이버와 같아야 하는 값). `kubeadm init` 은 KubeletConfiguration 을 `/var/lib/kubelet/config.yaml` 에 쓰고 `kube-system/kubelet-config` ConfigMap 에도 올리며, 노드별 값(CRI 소켓은 `/var/lib/kubelet/instance-config.yaml`)은 플래그 파일로 넘깁니다.\n`evictionHard` 는 맵 전체를 덮어씁니다 — 기본값은 `memory.available: 100Mi`·`nodefs.available: 10%`·`nodefs.inodesFree: 5%`·`imagefs.available: 15%`·`imagefs.inodesFree: 5%` 인데, 여기처럼 `memory.available` 한 키만 적으면 나머지는 기본값이 상속되지 않고 **0** 이 됩니다(`mergeDefaultEvictionSettings: true` 라야 상속). 스케줄러가 쓰는 **Allocatable = Capacity − kubeReserved − systemReserved − eviction 임계값**(메모리는 `memory.available`, 스토리지는 `nodefs.available`·`imagefs.available` 등)이므로: memory 16Gi(16384Mi) − 1Gi(1024Mi) − 500Mi − 100Mi = **14,760Mi(≈14.41Gi)**, ephemeral-storage 100Gi − 2Gi − 0 = **98Gi**, cpu 8 − 500m − 200m = **7.3** 입니다. `enforceNodeAllocatable` 기본 `[pods]` 는 “Pod 전체 사용량이 Allocatable 을 넘으면 축출” 여부를 정할 뿐, 예약량은 강제 여부와 무관하게 항상 Allocatable 계산에서 빠집니다. `kube-reserved`·`system-reserved` 를 넣으면 각각 `kubeReservedCgroup`/`systemReservedCgroup` 이 있어야 하고 cgroup 한도로 강제(위험)합니다.\nA 가 틀린 이유: 플래그가 config 를 이기고, `evictionHard` 는 맵 전체 교체라 nodefs 기본값 10% 가 상속되지 않습니다. C 가 틀린 이유: 우선순위가 반대이고 eviction 임계값은 Allocatable 계산에 포함됩니다. D 가 틀린 이유: `systemReserved` 는 `enforceNodeAllocatable` 과 무관하게 항상 Allocatable 에서 빠지고, 같은 값의 플래그·config 충돌은 kubelet 을 멈추지 않습니다(플래그가 이김).",
+    "whyCode": "sudo cat /var/lib/kubelet/config.yaml; sudo cat /var/lib/kubelet/kubeadm-flags.env\nkubectl get node worker-2 -o jsonpath='{.status.capacity.memory} {.status.allocatable.memory}{\"\\n\"}{.status.capacity.ephemeral-storage} {.status.allocatable.ephemeral-storage}{\"\\n\"}'\nkubectl proxy & curl -s localhost:8001/api/v1/nodes/worker-2/proxy/configz | jq .kubeletconfig.cgroupDriver"
+  },
+  {
+    "n": 3,
+    "tag": "kubeadm HA · kubeadm-certs 2시간 · etcd 정족수 · admin.conf vs super-admin.conf",
+    "q": "3대 stacked etcd 컨트롤 플레인(LB `k8s-api.example.internal:6443`) 클러스터에서 네 번째 컨트롤 플레인을 조인하려는데 `kubeadm-certs` Secret 이 없다. 증거와 HA·인증 파일 설명으로 가장 정확한 것은?",
+    "code": "$ sudo kubeadm init --control-plane-endpoint \"k8s-api.example.internal:6443\" --upload-certs\n...\nkubeadm join k8s-api.example.internal:6443 --token 9vr73a.a8uxyaju799qwdjv \\\n  --discovery-token-ca-cert-hash sha256:7c2e... --control-plane --certificate-key f8902e...\nAs a safeguard, uploaded-certs will be deleted in two hours;\n\n$ kubectl -n kube-system get secret kubeadm-certs\nError from server (NotFound): secrets \"kubeadm-certs\" not found\n\n$ sudo grep client-certificate-data /etc/kubernetes/admin.conf | awk '{print $2}' | base64 -d | openssl x509 -noout -subject\nsubject=O = kubeadm:cluster-admins, CN = kubernetes-admin\n$ sudo grep client-certificate-data /etc/kubernetes/super-admin.conf | awk '{print $2}' | base64 -d | openssl x509 -noout -subject\nsubject=O = system:masters, CN = kubernetes-super-admin",
+    "opts": [
+      {
+        "t": "`kubeadm-certs` 는 만료되지 않으며, 사라진 것은 `admin.conf` 가 `system:masters` 로 만들어지던 v1.29 이전 동작 때문이다 — v1.29+ 에서 컨트롤 플레인 조인은 `super-admin.conf` 를 복사해 주면 되고, etcd 정족수는 ⌈n/2⌉+1 이라 3대에서 2대, 5대에서 3대 장애까지 견딘다"
+      },
+      {
+        "t": "`kubeadm-certs` Secret 과 certificate key 는 2시간 뒤 만료되어 사라지므로 `kubeadm init phase upload-certs --upload-certs` 로 재업로드해 새 키로 조인한다. 다만 네 번째 컨트롤 플레인을 추가하면 etcd 멤버가 4대가 되어 2대 장애까지 견디게 되고, `--control-plane-endpoint` 는 첫 노드에만 지정하면 되며 조인 노드는 `super-admin.conf`(`system:masters`)로 인증한다"
+      },
+      {
+        "t": "`kubeadm-certs` 가 사라진 것은 `kubeadm token create --upload-certs` 로 토큰을 다시 만들어야 하기 때문이며, stacked etcd 는 3대 중 1대·5대 중 3대 장애까지 견딘다. `admin.conf` 는 `system:masters` 로 RBAC 을 우회하므로 일반 사용에 쓰지 말고 `super-admin.conf` 를 주로 써야 한다"
+      },
+      {
+        "t": "`--upload-certs` 로 올린 인증서와 certificate key 는 2시간 뒤 만료되어 사라지므로 `sudo kubeadm init phase upload-certs --upload-certs` 로 다시 올려 새 키로 `--control-plane --certificate-key <key>` 조인한다. `--control-plane-endpoint` 는 LB `DNS:6443` 으로 모든 컨트롤 플레인의 kubeconfig 와 apiserver 인증서 SAN 에 쓰인다. etcd 정족수는 ⌊n/2⌋+1(과반)이라 3대 → 1대, 5대 → 2대, 7대 → 3대 장애까지 견디고, 4대는 과반 3이라 1대만 견뎌 3대와 같다 — 홀수로 둔다. v1.29+ 의 `admin.conf` 는 `O = kubeadm:cluster-admins` 로 ClusterRoleBinding `kubeadm:cluster-admins`→`cluster-admin` 을 통해 RBAC 로 권한을 얻고, `O = system:masters` 인 `super-admin.conf` 는 RBAC 를 우회하는 break-glass(비상용) 파일이다"
+      }
+    ],
+    "answer": 3,
+    "why": "HA 컨트롤 플레인은 apiserver 여러 대 앞에 TCP 로드밸런서(DNS 이름, 6443)를 두고 `kubeadm init --control-plane-endpoint \"LB_DNS:6443\" --upload-certs` 로 초기화합니다. `--control-plane-endpoint` 는 모든 kubeconfig 의 server 주소와 apiserver 인증서 SAN 에 들어가므로 LB 주소와 일치해야 합니다. `--upload-certs` 는 첫 컨트롤 플레인의 공유 인증서를 암호화해 `kube-system/kubeadm-certs` Secret 에 업로드하고, 추가 컨트롤 플레인은 `kubeadm join <endpoint> --token <t> --discovery-token-ca-cert-hash sha256:<h> --control-plane --certificate-key <hex>` 로 조인합니다(certificate key 는 32바이트 hex AES 키, `kubeadm certs certificate-key`). **Secret 과 복호화 키 모두 2시간 뒤 만료**되므로 사라졌으면 `sudo kubeadm init phase upload-certs --upload-certs` 로 다시 올려 새 키로 조인합니다. bootstrap token 기본 TTL 은 24시간, join 명령 재생성은 `kubeadm token create --print-join-command`.\netcd 정족수는 **⌊n/2⌋+1 (과반)** — 허용 장애는 ⌊(n−1)/2⌋ 로 3대 → 1대, 5대 → 2대, 7대 → 3대입니다. 4대는 과반 3이라 1대만 견뎌 3대와 같으므로 **홀수**로 둡니다(짝수는 이점 없이 비용만 증가). stacked etcd 는 컨트롤 플레인마다 etcd 멤버가 공존하고, external etcd 는 별도 etcd 3대 이상을 두고 `ClusterConfiguration.etcd.external.endpoints/caFile/certFile/keyFile` 로 연결합니다. 새 노드 합류 후 CoreDNS 가 몰려 있으면 `kubectl -n kube-system rollout restart deployment coredns`.\nv1.29+ 에서 kubeadm 은 관리자 kubeconfig 를 둘로 나눕니다 — `admin.conf` 는 `O = kubeadm:cluster-admins, CN = kubernetes-admin` 으로 ClusterRoleBinding `kubeadm:cluster-admins` → ClusterRole `cluster-admin` 을 통해 **RBAC 로** 권한을 얻고(회수·조정 가능), `super-admin.conf` 는 `O = system:masters, CN = kubernetes-super-admin` 으로 **RBAC 를 우회**하는 break-glass 비상용 파일입니다(안전한 곳에 보관, `kubeadm join --control-plane` 은 `admin.conf` 만 만들고, `kubeadm certs renew` 는 파일이 있으면 갱신·없으면 MISSING).\nA 가 틀린 이유: `kubeadm-certs` 와 키는 2시간 만료이고, 정족수는 ⌊n/2⌋+1(과반)입니다. B 가 틀린 이유: etcd 4대는 과반 3이라 1대만 견디며, `controlPlaneEndpoint` 는 모든 컨트롤 플레인의 kubeconfig·SAN 에 필요하고, 조인은 토큰·certificate-key 로 합니다. C 가 틀린 이유: 재업로드는 `kubeadm token create --upload-certs` 가 아니라 `kubeadm init phase upload-certs --upload-certs` 이고, 5대는 2대 장애까지이며, `admin.conf` 는 system:masters 가 아닙니다.",
+    "whyCode": "sudo kubeadm init phase upload-certs --upload-certs\nsudo kubeadm certs certificate-key\nsudo kubeadm join k8s-api.example.internal:6443 --token <t> --discovery-token-ca-cert-hash sha256:<h> --control-plane --certificate-key <key>\nkubectl -n kube-system get secret kubeadm-certs -o jsonpath='{.metadata.creationTimestamp}{\"\\n\"}'\nkubectl -n kube-system get pods -l component=etcd -o wide"
+  },
+  {
+    "n": 4,
+    "tag": "APF · matchingPrecedence · distinguisherMethod · PriorityLevelConfiguration",
+    "q": "FlowSchema `custom-reports`(matchingPrecedence `8000`, `distinguisherMethod.type: ByNamespace`, 대상 `workload-low`)를 새로 만들었다. 기본 `service-accounts` FlowSchema 는 `9000` 이고, `workload-low` 는 `nominalConcurrencyShares: 10`·`limitResponse.type: Queue`·`queuing.queues: 1` 이다. 증거로 가장 정확한 설명은?",
+    "code": "$ kubectl get flowschemas -o custom-columns=NAME:.metadata.name,LEVEL:.spec.priorityLevelConfiguration.name,PREC:.spec.matchingPrecedence\nNAME             LEVEL          PREC\ncatch-all        catch-all      10000\nservice-accounts workload-low   9000\ncustom-reports   workload-low   8000\n\n$ kubectl get flowschema custom-reports -o yaml | sed -n '/spec:/,/status:/p'\nspec:\n  matchingPrecedence: 8000\n  distinguisherMethod: { type: ByNamespace }\n  priorityLevelConfiguration: { name: workload-low }\n  rules:\n  - subjects:\n    - kind: Group\n      group: { name: system:serviceaccounts }\n    resourceRules:\n    - verbs: [\"get\",\"list\"]\n      apiGroups: [\"\"]\n      resources: [\"configmaps\"]\n\n$ kubectl get prioritylevelconfiguration workload-low -o yaml | sed -n '/spec:/,/status:/p'\nspec:\n  type: Limited\n  limited:\n    nominalConcurrencyShares: 10\n    lendablePercent: 0\n    borrowingLimitPercent: 20\n    limitResponse:\n      type: Queue\n      queuing: { queues: 1, handSize: 4, queueLengthLimit: 50 }",
+    "opts": [
+      {
+        "t": "`matchingPrecedence` 는 수치가 작을수록 논리적 우선순위가 높아 8000 인 `custom-reports` 가 9000 인 `service-accounts` 보다 먼저 평가되고 첫 매칭이 이긴다(같은 값이면 이름이 사전순으로 앞선 쪽). `distinguisherMethod: ByNamespace` 는 대상 네임스페이스별로 다른 flow 를 만들어 한 네임스페이스가 다른 네임스페이스를 굶기지 못하게 한다. 다만 `queues: 1` 이면 shuffle sharding 이 사실상 꺼져 distinguisher 가 무의미해진다. `nominalConcurrencyShares` 는 절대 좌석이 아니라 서버 전체 한도(`--max-requests-inflight`+`--max-mutating-requests-inflight` 합)를 나누는 비율이고, `limitResponse.type: Queue` 라 초과분은 큐에 쌓였다가 `queueLengthLimit` 을 넘으면 HTTP 429 로 거절된다"
+      },
+      {
+        "t": "`matchingPrecedence` 는 수치가 클수록 우선순위가 높아 9000 인 `service-accounts` 가 먼저 매칭된다 — 8000 인 `custom-reports` 는 경쟁에서 밀리므로, 기본 FlowSchema 를 영구히 고치려면 `apf.kubernetes.io/autoupdate-spec: \"false\"` 를 붙여야 한다"
+      },
+      {
+        "t": "`nominalConcurrencyShares: 10` 은 동시 10좌석을 뜻해 이 레벨이 10개로 고정되고, `lendablePercent: 0` 이면 다른 레벨이 이 레벨의 좌석을 빌려갈 수 없어 남는 좌석은 낭비된다. `borrowingLimitPercent: 20` 은 이 레벨이 NominalCL 의 20% 까지만 빌린다는 뜻이며, `queues: 1` 이어도 `handSize: 4` 로 4개 큐에 나눠 공정 큐잉이 유지된다"
+      },
+      {
+        "t": "`type: Exempt` 인 우선순위 레벨도 동시성 한도는 그대로 적용되고 큐잉만 없으며, `system:masters` 그룹 요청은 기본적으로 `global-default` 로 분류된다 — `Queue` 에서 큐가 가득 차면 즉시 429 가 아니라 요청이 무한정 대기한다"
+      }
+    ],
+    "answer": 0,
+    "why": "API Priority and Fairness(`flowcontrol.apiserver.k8s.io/v1`, **v1.29 Stable**)는 FlowSchema 로 요청을 분류해 PriorityLevelConfiguration 에 배정합니다. `matchingPrecedence` 는 정수 1~10000(생략 시 1000)이고 **수치가 작을수록 논리적 우선순위가 높아** 작은 것부터 평가해 **첫 매칭이 이깁니다**(같은 값이면 이름이 사전순으로 앞선 쪽 — 의존하지 말 것). `distinguisherMethod.type` 은 `ByUser`(사용자별로 flow 분리)·`ByNamespace`(대상 리소스의 네임스페이스별)·생략(구분 없음) 중 하나이고, 규칙 하나는 `subjects` 최소 하나 **그리고** `resourceRules`/`nonResourceRules` 최소 하나가 맞아야 매칭합니다. `queues: 1` 이면 shuffle sharding 이 사실상 꺼져 distinguisher 가 무의미해집니다(기본값 queues 64·handSize 8·queueLengthLimit 50, 한 flow 최대 대기 = handSize × queueLengthLimit).\n`nominalConcurrencyShares` 는 절대 좌석이 아니라 **비율**입니다 — 서버 전체 한도(`--max-requests-inflight` + `--max-mutating-requests-inflight` 합)를 레벨별 shares 비율로 나눠 NominalCL = ceil(ServerCL × NCS / ΣNCS) 로 정하고(기본 30, 0 은 “jail”), `lendablePercent`(0~100, 기본 0)는 이 레벨이 남에게 빌려줄 수 있는 비율, `borrowingLimitPercent`(nil 이면 사실상 무한)는 빌려올 상한입니다. `type: Exempt` 는 한도·큐잉이 모두 없고 다른 레벨 용량을 잡아먹지 않으며, `Limited` 의 `limitResponse.type` 은 `Reject`(즉시 HTTP 429) 또는 `Queue`(공정 큐잉, 큐 한도 도달 시 429). 기본 객체로 mandatory `exempt` 레벨·FlowSchema 가 `system:masters` 그룹을 무제한으로 보내고, suggested 로 `node-high`·`system`·`leader-election`·`workload-high`·`workload-low`·`global-default` 가 있습니다. 서버가 1분마다 관리하며, 사용자가 suggested 객체를 소유하려면 annotation `apf.kubernetes.io/autoupdate-spec: \"false\"` 를 붙입니다.\nB 가 틀린 이유: `matchingPrecedence` 는 작을수록 우선입니다(뒤 문장의 annotation 은 맞지만 앞이 틀려 결론이 틀림). C 가 틀린 이유: shares 는 비율이고(절대 좌석 아님), `queues: 1` 이면 shuffle sharding 이 꺼져 distinguisher 가 무의미합니다. D 가 틀린 이유: `Exempt` 는 한도 자체가 없고, `system:masters` 는 mandatory `exempt` FlowSchema 로 가며, 큐가 가득 차면 무한 대기가 아니라 429 로 거절됩니다.",
+    "whyCode": "kubectl get flowschemas -o custom-columns=NAME:.metadata.name,LEVEL:.spec.priorityLevelConfiguration.name,PREC:.spec.matchingPrecedence\nkubectl get prioritylevelconfiguration workload-low -o yaml\nkubectl get --raw '/metrics' | grep -E 'apiserver_flowcontrol_(rejected_requests_total|current_inqueue_requests)'"
+  },
+  {
+    "n": 5,
+    "tag": "Admission Webhook · 순서 · failurePolicy · namespaceSelector · 데드락",
+    "q": "네임스페이스 `policy-system` 에 웹훅 서버를 배포하면서 아래 `ValidatingWebhookConfiguration` 을 먼저 적용했다. 그 뒤로 `kubectl apply -f policy-server.yaml`(policy-system 의 Deployment)과 다른 네임스페이스의 Pod 생성이 모두 실패한다. 가장 정확한 진단·조치와 어드미션 동작 설명은?",
+    "code": "$ kubectl get validatingwebhookconfiguration policy.example.com -o yaml | sed -n '/webhooks:/,/clientConfig:/p'\nwebhooks:\n- name: policy.example.com\n  admissionReviewVersions: [\"v1\"]\n  sideEffects: None\n  rules:\n  - operations: [\"CREATE\", \"UPDATE\"]\n    apiGroups: [\"*\"]\n    apiVersions: [\"*\"]\n    resources: [\"*\"]\n    scope: \"*\"\n  # failurePolicy 없음(기본), timeoutSeconds 없음(기본), namespaceSelector 없음\n\n$ kubectl apply -f policy-server.yaml\nError from server (InternalError): Internal error occurred: failed calling webhook \"policy.example.com\":\nfailed to call webhook: Post \"https://policy-webhook.policy-system.svc:443/validate?timeout=10s\":\ndial tcp: lookup policy-webhook.policy-system.svc: no such host\n\n$ kubectl -n policy-system get deploy,pods\nNo resources found in policy-system namespace.",
+    "opts": [
+      {
+        "t": "webhook 은 `kube-system` 과 웹훅 자신의 네임스페이스를 자동으로 제외하므로 이 사고는 `clientConfig` 에 URL 대신 서비스를 쓴 탓이다 — `caBundle` 을 비우면 시스템 CA 로 검증되어 해결되고, 어드미션 순서는 Validating → 스키마 검증 → Mutating 이다"
+      },
+      {
+        "t": "`failurePolicy: Ignore` 로 바꾸는 것이 근본 해결이며, `reinvocationPolicy: IfNeeded` 를 `ValidatingWebhookConfiguration` 에도 걸어 웹훅 서버가 준비될 때까지 재호출되게 하면 된다 — validating webhook 은 직렬로 하나씩, mutating webhook 은 병렬로 호출된다"
+      },
+      {
+        "t": "`failurePolicy` 기본값 `Fail` 로 모든 리소스의 CREATE·UPDATE 를 가로채는데 `namespaceSelector` 가 없어 `policy-system`·`kube-system` 요청까지 웹훅으로 간다 — 웹훅 서버 Deployment 자체가 뜨지 못해 그 Pod 생성 요청이 웹훅 호출로 가고 실패 → `Fail` 이라 거절 → 영원히 못 뜨는 데드락이다. `namespaceSelector` 로 `kubernetes.io/metadata.name` 이 `policy-system`·`kube-system` 이 아닌 것만 매칭하고 규칙을 필요한 리소스·operations 로 좁히거나, 가용성이 더 중요하면 `failurePolicy: Ignore`(fail-open)로 두고 최종 상태는 validating webhook 으로 검증한다. 순서는 mutating(내장+webhook, 직렬) → API 서버 스키마 검증 → validating(webhook, 병렬)이고, `reinvocationPolicy`(기본 `Never` / `IfNeeded`)는 `MutatingWebhookConfiguration` 전용이며, `timeoutSeconds` 는 기본 10초(범위 1~30초), `failurePolicy` 는 호출 오류에만 적용되고 웹훅이 정상 응답으로 `allowed: false` 를 보내면 정책과 무관하게 거부된다"
+      },
+      {
+        "t": "`namespaceSelector` 는 Namespace 가 아닌 클러스터 범위 리소스에도 항상 적용되므로 Namespace 생성 요청도 selector 로 거를 수 있고, `matchPolicy` 기본값은 `Exact` 라 다른 API 버전으로 들어온 요청은 자동으로 웹훅이 불리지 않는다 — 이번 실패는 `matchPolicy` 가 `Exact` 라서 생긴 것이다"
+      }
+    ],
+    "answer": 2,
+    "why": "어드미션 순서는 **Mutating 어드미션(내장 mutating 플러그인 + MutatingAdmissionWebhook, 직렬 호출) → API 서버 스키마 검증 → Validating 어드미션(ValidatingAdmissionWebhook + validating 플러그인, 병렬 호출)** 입니다. mutating webhook 은 하나씩 순서대로 불려 호출마다 지연이 누적되고, validating webhook 은 병렬입니다. 최종 상태로 정책을 판단해야 하면 validating webhook 을 씁니다.\n`failurePolicy` 기본값은 **`Fail`** — 네트워크 오류·타임아웃·비 2xx·잘못된 응답 같은 **호출 오류**에만 적용되고, 웹훅이 정상 응답으로 `allowed: false` 를 보내면 정책과 무관하게 거부됩니다. `timeoutSeconds` 는 기본 **10초**, 범위 1~30초. 이 설정은 `namespaceSelector` 가 없어 네임스페이스 리소스 전부(`policy-system`·`kube-system` 포함)를 가로챕니다 — **`kube-system`·웹훅 자신의 네임스페이스는 자동으로 제외되지 않습니다**. 그래서 웹훅 서버 Pod 를 만들려는 요청이 아직 뜨지 않은 웹훅 서비스로 가 실패 → `Fail` 이라 거절 → Deployment 가 생기지 못하는 데드락이 됩니다. `namespaceSelector` 는 네임스페이스 리소스(또는 Namespace 객체 자체)에만 작용하고 Namespace 가 아닌 클러스터 범위 리소스에는 효과가 없으므로, `kubernetes.io/metadata.name` 이 `kube-system`·`policy-system` 이 아닌 것만 매칭하도록 거르고 규칙을 필요한 리소스·operations 로 좁혀야 합니다. 가용성이 더 중요하면 `failurePolicy: Ignore`(fail-open)로 두고 최종 상태 검증은 validating webhook 이 맡게 합니다.\n`reinvocationPolicy` 는 **MutatingWebhookConfiguration 전용**으로 기본 `Never`(한 평가에서 1회), `IfNeeded` 면 다른 플러그인이 개체를 바꾼 뒤 다시 호출될 수 있고(횟수 보장 없음 → 멱등 필수) validating 에는 없습니다. `matchPolicy` 기본값은 **`Equivalent`**(다른 API 그룹/버전도 변환해 매칭), `matchConditions`(CEL, v1.30 Stable, 최대 64개), `sideEffects: None | NoneOnDryRun`, `clientConfig.service` 는 port 기본 443·path 기본 `/` 에 `<svc>.<ns>.svc` 이름의 서버 인증서가 필요합니다.\nA 가 틀린 이유: 자동 제외는 없고 `caBundle` 을 비우면 서비스 인증서를 검증하지 못하며, 순서도 반대입니다. B 가 틀린 이유: `Ignore` 는 우회일 뿐 근본 해결(자기 ns 제외·규칙 축소)이 아니고, `reinvocationPolicy` 는 validating 에 없으며, 직렬/병렬이 반대입니다. D 가 틀린 이유: `namespaceSelector` 는 Namespace 외 클러스터 범위 리소스에 효과가 없고 `matchPolicy` 기본은 `Equivalent` 입니다.",
+    "whyCode": "kubectl get validatingwebhookconfiguration policy.example.com -o yaml\nkubectl edit validatingwebhookconfiguration policy.example.com   # namespaceSelector 추가 + rules 축소\nkubectl get --raw '/metrics' | grep apiserver_admission_webhook_rejection_count\nkubectl get events -A --field-selector reason=FailedCreate --sort-by=.lastTimestamp | tail -5"
+  }
+];
+
+  var LETTER = ["A", "B", "C", "D", "E"];
+  var queue = [];
+  var idx = 0;
+  var picks = {};
+
+  var el = {
+    quizCard: document.getElementById("quizCard"),
+    qCount: document.getElementById("qCount"),
+    qTag: document.getElementById("qTag"),
+    bar: document.getElementById("bar"),
+    qText: document.getElementById("qText"),
+    qCodeWrap: document.getElementById("qCodeWrap"),
+    opts: document.getElementById("opts"),
+    explainWrap: document.getElementById("explainWrap"),
+    footWrap: document.getElementById("footWrap"),
+    nextBtn: document.getElementById("nextBtn"),
+    result: document.getElementById("result"),
+    ring: document.getElementById("ring"),
+    scoreNum: document.getElementById("scoreNum"),
+    scoreOf: document.getElementById("scoreOf"),
+    resTitle: document.getElementById("resTitle"),
+    resSub: document.getElementById("resSub"),
+    tRight: document.getElementById("tRight"),
+    tWrong: document.getElementById("tWrong"),
+    tScore: document.getElementById("tScore"),
+    revList: document.getElementById("revList"),
+    retryWrong: document.getElementById("retryWrong"),
+    retryAll: document.getElementById("retryAll"),
+    toggleAll: document.getElementById("toggleAll")
+  };
+
+  var allShown = false;
+
+  function esc(s) {
+    return String(s).replace(/[&<>"']/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+    });
+  }
+
+  function md(s) {
+    var out = esc(s);
+    out = out.replace(/&lt;b&gt;/g, "<b>").replace(/&lt;\/b&gt;/g, "</b>");
+    out = out.replace(/&lt;code&gt;/g, "<code>").replace(/&lt;\/code&gt;/g, "</code>");
+    out = out.replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>");
+    return out.replace(/`([^`]+)`/g, function (m, code) {
+      return "<code>" + code + "</code>";
+    });
+  }
+
+  function byId(n) {
+    for (var i = 0; i < QS.length; i++) { if (QS[i].n === n) { return QS[i]; } }
+    return null;
+  }
+
+  function start(ids) {
+    queue = ids.slice();
+    idx = 0;
+    picks = {};
+    allShown = false;
+    if (el.toggleAll) { el.toggleAll.textContent = "전체 해설 보기"; }
+    el.result.hidden = true;
+    el.quizCard.hidden = false;
+    render();
+    el.quizCard.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
+  function render() {
+    var q = byId(queue[idx]);
+    var picked = picks[q.n];
+    var answered = typeof picked === "number";
+
+    el.qCount.textContent = (idx + 1) + " / " + queue.length;
+    el.qTag.textContent = q.tag + " · Q" + q.n;
+    el.bar.style.width = (((idx + 1) / queue.length) * 100) + "%";
+    el.qText.innerHTML = md(q.q);
+    el.qCodeWrap.innerHTML = q.code ? "<pre><code>" + esc(q.code) + "</code></pre>" : "";
+
+    var html = "";
+    for (var i = 0; i < q.opts.length; i++) {
+      html += "<button class=\"opt\" type=\"button\" data-i=\"" + i + "\">" +
+        "<span class=\"k\">" + LETTER[i] + "</span>" +
+        "<span class=\"txt\">" + md(q.opts[i].t) + "</span>" +
+        "<span class=\"mk\"></span></button>";
+    }
+    el.opts.innerHTML = html;
+    el.opts.className = "opts";
+
+    if (answered) {
+      paint(q, picked);
+    } else {
+      el.explainWrap.innerHTML = "";
+      el.footWrap.hidden = true;
+    }
+  }
+
+  function paint(q, picked) {
+    var nodes = el.opts.querySelectorAll(".opt");
+    for (var i = 0; i < nodes.length; i++) {
+      var b = nodes[i];
+      b.classList.remove("correct", "wrong", "dim");
+      var mk = b.querySelector(".mk");
+      if (i === q.answer) {
+        b.classList.add("correct");
+        if (mk) { mk.textContent = "✓"; }
+      } else if (i === picked) {
+        b.classList.add("wrong");
+        if (mk) { mk.textContent = "✕"; }
+      } else {
+        b.classList.add("dim");
+      }
+    }
+    el.opts.classList.add("locked");
+
+    var ok = picked === q.answer;
+    var ex = "<div class=\"explain\">" +
+      "<div class=\"verdict " + (ok ? "ok" : "no") + "\">" +
+      (ok ? "✓ 정답입니다" : "✕ 오답 — 정답은 " + LETTER[q.answer]) +
+      "</div>" +
+      "<p>" + md(q.why) + "</p>";
+    if (q.whyCode) {
+      ex += "<div class=\"lbl\">명령 흐름</div><pre><code>" + esc(q.whyCode) + "</code></pre>";
+    }
+    ex += "</div>";
+    el.explainWrap.innerHTML = ex;
+
+    el.footWrap.hidden = false;
+    el.nextBtn.textContent = (idx + 1 < queue.length) ? "다음 문제 →" : "결과 보기 →";
+  }
+
+  el.opts.addEventListener("click", function (ev) {
+    var btn = ev.target.closest(".opt");
+    if (!btn) { return; }
+    var q = byId(queue[idx]);
+    if (typeof picks[q.n] === "number") { return; }
+    var i = parseInt(btn.getAttribute("data-i"), 10);
+    picks[q.n] = i;
+    paint(q, i);
+    setTimeout(function () {
+      if (el.footWrap.hidden) { return; }
+      el.footWrap.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    }, 90);
+  });
+
+  el.nextBtn.addEventListener("click", function () {
+    if (idx + 1 < queue.length) {
+      idx += 1;
+      render();
+      el.quizCard.scrollIntoView({ behavior: "smooth", block: "start" });
+    } else {
+      showResult();
+    }
+  });
+
+  function showResult() {
+    var total = queue.length;
+    var right = 0;
+    for (var i = 0; i < queue.length; i++) {
+      var q = byId(queue[i]);
+      if (picks[q.n] === q.answer) { right += 1; }
+    }
+    var wrong = total - right;
+    var score = Math.round((right / total) * 100);
+
+    el.quizCard.hidden = true;
+    el.result.hidden = false;
+
+    el.scoreNum.textContent = score;
+    el.scoreOf.textContent = right + " / " + total;
+    var deg = (score / 100) * 360;
+    var color = score >= 80 ? "#39d3a2" : (score >= 60 ? "#ffc457" : "#ff6b6b");
+    el.scoreNum.style.color = color;
+    el.ring.style.background = "conic-gradient(" + color + " 0deg, " + color + " " + deg + "deg, #1c2735 " + deg + "deg)";
+
+    el.tRight.textContent = String(right);
+    el.tWrong.textContent = String(wrong);
+    el.tScore.textContent = score + "점";
+
+    if (score === 100) {
+      el.resTitle.textContent = "만점입니다 🎯";
+      el.resSub.textContent = "만점 — providers 첫 항목이 새 쓰기를 암호화하고 나머지는 복호화 순서이며, identity 가 첫 항목이면 암호화가 꺼진 상태입니다. 점진 전환은 [aescbc, identity] → 전체 Secret 재작성 → identity 제거, 키 회전은 새 키를 두 번째 → 첫 번째 → 재작성 → 옛 키 제거. kubelet 은 명령줄 플래그가 config 파일을 이기고(kubeadm-flags.env 의 --cgroup-driver=systemd), evictionHard 는 맵 전체 교체라 한 키만 적으면 나머지가 0 이 되며, Allocatable = Capacity − kubeReserved − systemReserved − evictionHard. kubeadm HA 는 controlPlaneEndpoint = LB DNS:6443, etcd 정족수 ⌊n/2⌋+1(홀수), upload-certs 는 kubeadm-certs Secret·키가 2시간 만료되어 init phase upload-certs --upload-certs 로 재업로드, admin.conf 는 kubeadm:cluster-admins(RBAC)·super-admin.conf 는 system:masters(break-glass). APF 는 matchingPrecedence 가 작을수록 우선·첫 매칭, shares 는 비율, Exempt 는 무제한·무큐, Reject=즉시 429·Queue=shuffle sharding. webhook 은 Mutating(직렬) → 스키마 검증 → Validating(병렬), failurePolicy 기본 Fail·timeoutSeconds 10초·자기 네임스페이스 자동 제외 없음. 이 다섯 축이면 충분합니다.";
+    } else if (score >= 80) {
+      el.resTitle.textContent = "합격선 통과 (" + score + "점)";
+      el.resSub.textContent = "CKA 합격선 66%를 넘었습니다. 틀린 " + wrong + "문항의 판단 기준 한 줄(암호화 — providers 첫 항목=쓰기·identity 첫 항목이면 꺼짐·키 회전 두 번째→첫 번째→재작성 / kubelet — 플래그 > drop-in > config, evictionHard 전체 교체, Allocatable = Capacity − 예약 − 임계 / kubeadm HA — 정족수 홀수 ⌊n/2⌋+1·upload-certs 2시간·admin.conf vs super-admin.conf / APF — matchingPrecedence 작을수록 우선·shares 는 비율·Exempt 무제한 / webhook — Mutating→스키마→Validating·기본 Fail·자기 ns 제외)만 다시 확인하면 충분합니다.";
+    } else if (score >= 60) {
+      el.resTitle.textContent = "조금만 더 (" + score + "점)";
+      el.resSub.textContent = "합격선 근처입니다. 오답 " + wrong + "문항이 'EncryptionConfiguration(1)' · 'KubeletConfiguration·NodeAllocatable(2)' · 'kubeadm HA·kubeadm-certs·admin.conf(3)' · 'APF FlowSchema·PriorityLevelConfiguration(4)' · 'Admission Webhook 순서·데드락(5)' 중 어디서 갈렸는지 찾고 오답만 다시 풀어 보세요.";
+    } else {
+      el.resTitle.textContent = "다시 한 번 (" + score + "점)";
+      el.resSub.textContent = "이론 1(EncryptionConfiguration 표)과 2(KubeletConfiguration·Allocatable 표)를 먼저 펼쳐 보세요. 'providers 첫 항목은 무엇을 하나 · identity 가 첫 항목이면 · 키 회전 순서는 · 플래그와 config 중 무엇이 이기나 · evictionHard 한 키만 적으면 · Allocatable 계산식 · upload-certs 는 언제까지 유효한가 · admin.conf 와 super-admin.conf 차이 · matchingPrecedence 는 큰 수가 먼저인가 작은 수가 먼저인가 · 웹훅이 자기 네임스페이스를 자동으로 빼 주는가'로 나누면 답이 좁혀집니다.";
+    }
+
+    var html = "";
+    for (var j = 0; j < queue.length; j++) {
+      var qq = byId(queue[j]);
+      var p = picks[qq.n];
+      var good = p === qq.answer;
+      html += "<div class=\"rev " + (good ? "ok" : "no") + "\">" +
+        "<div class=\"rev-top\">" +
+        "<span class=\"rev-no\">Q" + qq.n + "</span>" +
+        "<span class=\"" + (good ? "mark-ok" : "mark-no") + "\">" + (good ? "정답" : "오답") + "</span>" +
+        "</div>" +
+        "<p class=\"rev-q\">" + md(qq.q) + "</p>" +
+        "<p class=\"rev-ans\">내 답 <b>" + (typeof p === "number" ? LETTER[p] : "-") + "</b> · 정답 <b>" + LETTER[qq.answer] + "</b></p>" +
+        "<div class=\"rev-why\"" + (good ? " hidden" : "") + "><span class=\"lbl\">" + (good ? "해설" : "오답 풀이") + "</span>" + md(qq.why) + "</div>" +
+        "</div>";
+    }
+    el.revList.innerHTML = html;
+
+    el.retryWrong.style.display = wrong > 0 ? "" : "none";
+    el.retryWrong.textContent = "오답만 다시 풀기 (" + wrong + "문항)";
+    el.toggleAll.textContent = "전체 해설 보기";
+    el.toggleAll.style.display = "";
+    allShown = false;
+
+    el.result.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
+  el.toggleAll.addEventListener("click", function () {
+    allShown = !allShown;
+    var boxes = el.revList.querySelectorAll(".rev-why");
+    for (var i = 0; i < boxes.length; i++) {
+      boxes[i].hidden = !allShown;
+    }
+    el.toggleAll.textContent = allShown ? "전체 해설 접기" : "전체 해설 보기";
+  });
+
+  el.retryWrong.addEventListener("click", function () {
+    var ids = [];
+    for (var i = 0; i < queue.length; i++) {
+      var q = byId(queue[i]);
+      if (picks[q.n] !== q.answer) { ids.push(q.n); }
+    }
+    if (!ids.length) { return; }
+    start(ids);
+  });
+
+  el.retryAll.addEventListener("click", function () {
+    var ids = [];
+    for (var i = 0; i < QS.length; i++) { ids.push(QS[i].n); }
+    start(ids);
+  });
+
+  // 시작
+  var all = [];
+  for (var i = 0; i < QS.length; i++) { all.push(QS[i].n); }
+  start(all);
+})();
+</script>
+</body>
+</html>

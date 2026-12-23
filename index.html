@@ -153,37 +153,46 @@
         <p>매일 아침 10분 · 5문항</p>
       </div>
     </div>
-    <div class="streak">Day 35</div>
+    <div class="streak">Day 36</div>
   </header>
 
   <!-- 오늘의 퀴즈 -->
   <section class="today">
-    <div class="kicker"><span class="dot"></span>오늘의 퀴즈 · 2026-12-23 (수)</div>
-    <h2>Storage 심화<br>CSIStorageCapacity·maximumVolumeSize·nodeTopology·CSIDriver.spec.storageCapacity · emptyDir sizeLimit·medium Memory(tmpfs)·ephemeral-storage requests/limits·nodefs 압박 · StatefulSet volumeClaimTemplates 불변·PVC 확장·--cascade=orphan·persistentVolumeClaimRetentionPolicy · hostPath type 8값·FileOrCreate·PSA baseline/restricted · PV 정적 바인딩 volumeName·claimRef·selector·storageClassName ""·Retain Released→Available·pvc-protection/pv-protection·VolumeAttachment</h2>
-    <p class="sub">CKA 출제 비중 10% — <b>저장소의 경계</b>를 다룹니다. <code>CSIStorageCapacity</code> 는 <code>WaitForFirstConsumer</code>+CSI+<code>CSIDriver.spec.storageCapacity: true</code> 일 때만 쓰이고 <code>maximumVolumeSize</code>→<code>capacity</code> 순으로 비교하며, 일치하는 오브젝트가 없으면 체크 생략이 아니라 용량 없음으로 노드를 필터합니다. 디스크 <code>emptyDir</code> 는 <code>sizeLimit</code> 초과 시 <code>Evicted</code>, <code>medium: Memory</code>(tmpfs)는 컨테이너 memory limit 에 합산되어 <code>OOMKilled</code> 137. <code>StatefulSet</code> <code>volumeClaimTemplates</code> 는 불변 — 기존 PVC 는 개별 <code>patch</code>, 템플릿은 <code>--cascade=orphan</code> 삭제 후 재생성하고 <code>persistentVolumeClaimRetentionPolicy</code> 기본은 Retain 입니다. <code>hostPath</code> <code>FileOrCreate</code> 는 부모 디렉터리를 만들지 않고 PSA <code>baseline</code>·<code>restricted</code> 에서 차단됩니다. <code>Retain</code> PV 는 <code>Released</code> 뒤 <code>claimRef</code> 를 지워야 <code>Available</code>, <code>pvc-protection</code>/<code>pv-protection</code> finalizer 와 <code>VolumeAttachment</code> 까지 — 5문항입니다.</p>
+    <div class="kicker"><span class="dot"></span>오늘의 퀴즈 · 2026-12-24 (목)</div>
+    <h2>Cluster Architecture 심화<br>EncryptionConfiguration(providers 순서·identity 점진 전환·키 회전·Secret 재작성) · KubeletConfiguration(config.yaml vs 플래그·evictionHard·kubeReserved/systemReserved·NodeAllocatable·cgroupDriver·containerRuntimeEndpoint·staticPodPath) · kubeadm HA(controlPlaneEndpoint·stacked vs external etcd·정족수·upload-certs 2시간·super-admin.conf vs admin.conf) · API Priority &amp; Fairness(FlowSchema·PriorityLevelConfiguration) · Admission Webhook(순서·reinvocationPolicy·failurePolicy·namespaceSelector)</h2>
+    <p class="sub">CKA 출제 비중 25% — <b>컨트롤 플레인의 안쪽</b>을 다룹니다. <code>EncryptionConfiguration</code> 은 <code>providers</code> 첫 항목이 새 쓰기를 암호화하고 나머지가 복호화 순서이며, <code>identity</code> 가 첫 항목이면 암호화가 꺼진 상태입니다. <code>KubeletConfiguration</code> 은 명령줄 플래그가 <code>config.yaml</code> 을 이기고, <code>evictionHard</code> 는 맵 전체를 덮어쓰며, <code>Allocatable = Capacity − kubeReserved − systemReserved − evictionHard</code> 입니다. <code>kubeadm</code> HA 는 <code>controlPlaneEndpoint</code>·정족수 ⌊n/2⌋+1·<code>kubeadm-certs</code> 2시간 TTL·<code>super-admin.conf</code> vs <code>admin.conf</code>. API Priority &amp; Fairness 는 <code>matchingPrecedence</code> 가 작을수록 우선인 <code>FlowSchema</code> 와 <code>Exempt</code>/<code>Limited</code> 레벨. Admission Webhook 은 Mutating(직렬) → 스키마 → Validating(병렬) 순서, <code>failurePolicy</code>·<code>reinvocationPolicy</code>·<code>namespaceSelector</code> 데드락 방지까지 — 5문항입니다.</p>
     <div class="chips">
       <span class="chip">5문항</span>
       <span class="chip">약 15분</span>
       <span class="chip">이론 7카드</span>
       <span class="chip">오답만 다시 풀기 · 전체 해설</span>
     </div>
-    <a class="go" href="./2026-12-23.html">Day 35 퀴즈 시작 <span class="arrow">→</span></a>
+    <a class="go" href="./2026-12-24.html">Day 36 퀴즈 시작 <span class="arrow">→</span></a>
   </section>
 
   <!-- 회차 목록 -->
   <section class="sec">
     <div class="sec-head">
       <h3>회차별 학습</h3>
-      <span>35 / 36 회차 공개</span>
+      <span>36 / 37 회차 공개</span>
     </div>
     <div class="list">
-      <a class="row active" href="./2026-12-23.html">
+      <a class="row active" href="./2026-12-24.html">
+        <div class="day">36</div>
+        <div class="body">
+          <p class="title">Cluster Architecture 심화 — EncryptionConfiguration(providers 첫 항목=쓰기·나머지=복호화·identity 첫 항목이면 꺼짐·[aescbc, identity]→전체 Secret 재작성→identity 제거·키 회전 두 번째→첫 번째→재작성→옛 키 제거·kms v2 1.29 Stable·kms v1 1.28 deprecated·aesgcm 20만 회) · KubeletConfiguration(/var/lib/kubelet/config.yaml·플래그 &gt; drop-in &gt; config &gt; 기능 게이트·evictionHard 맵 전체 교체·Allocatable = Capacity − kubeReserved − systemReserved − evictionHard·enforceNodeAllocatable [pods]·cgroupDriver·containerRuntimeEndpoint·staticPodPath) · kubeadm HA(--control-plane-endpoint LB DNS:6443·stacked vs external etcd·정족수 ⌊n/2⌋+1 홀수·--upload-certs kubeadm-certs 2시간 TTL·init phase upload-certs --upload-certs·admin.conf kubeadm:cluster-admins vs super-admin.conf system:masters) · APF(FlowSchema matchingPrecedence 작을수록 우선·distinguisherMethod ByUser/ByNamespace·PriorityLevelConfiguration Exempt/Limited·nominalConcurrencyShares 비율·lendablePercent/borrowingLimitPercent·Queue/Reject·429) · Admission Webhook(Mutating 직렬→스키마→Validating 병렬·reinvocationPolicy mutating 전용·failurePolicy Fail 기본·timeoutSeconds 10초·namespaceSelector 자기 ns 제외·데드락)</p>
+          <div class="date">2026-12-24 · 5문항 · 25% 영역</div>
+        </div>
+        <span class="tag">오늘</span>
+      </a>
+
+      <a class="row done" href="./2026-12-23.html">
         <div class="day">35</div>
         <div class="body">
           <p class="title">Storage 심화 — CSIStorageCapacity(WFFC·CSI·storageCapacity: true·maximumVolumeSize 우선→capacity 폴백·nodeTopology 생략=nil/{}=전체·오브젝트 없음=용량 없음·v1.24 Stable) · emptyDir sizeLimit 초과=Evicted·medium Memory=tmpfs·컨테이너 memory limit 합산 OOMKilled 137·ephemeral-storage requests/limits·nodefs/imagefs DiskPressure · StatefulSet volumeClaimTemplates 불변(Forbidden)·기존 PVC 개별 patch(allowVolumeExpansion·축소 불가)·--cascade=orphan 삭제 후 재생성·persistentVolumeClaimRetentionPolicy whenDeleted/whenScaled(v1.32 Stable) · hostPath type 8값(Directory/File/Socket/CharDevice/BlockDevice·*OrCreate·FileOrCreate 부모 디렉터리 미생성)·PSA baseline/restricted 차단 · PV 정적 바인딩(volumeName·claimRef·selector·storageClassName "" 명시)·Retain Released→claimRef 제거 Available·pvc-protection/pv-protection finalizer·VolumeAttachment detachError</p>
           <div class="date">2026-12-23 · 5문항 · 10% 영역</div>
         </div>
-        <span class="tag">오늘</span>
+        <span class="tag">지난 회차</span>
       </a>
 
       <a class="row done" href="./2026-12-22.html">
@@ -493,10 +502,10 @@
       </a>
 
       <div class="row locked">
-        <div class="day">36</div>
+        <div class="day">37</div>
         <div class="body">
-          <p class="title">다음 회차 — Cluster Architecture 심화 (25%)</p>
-          <div class="date">2026-12-24 · 준비 중</div>
+          <p class="title">다음 회차 — Troubleshooting 심화 (30%)</p>
+          <div class="date">2026-12-25 · 준비 중</div>
         </div>
         <span class="tag">예정</span>
       </div>
