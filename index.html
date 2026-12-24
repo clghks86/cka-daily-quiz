@@ -153,37 +153,46 @@
         <p>매일 아침 10분 · 5문항</p>
       </div>
     </div>
-    <div class="streak">Day 36</div>
+    <div class="streak">Day 37</div>
   </header>
 
   <!-- 오늘의 퀴즈 -->
   <section class="today">
-    <div class="kicker"><span class="dot"></span>오늘의 퀴즈 · 2026-12-24 (목)</div>
-    <h2>Cluster Architecture 심화<br>EncryptionConfiguration(providers 순서·identity 점진 전환·키 회전·Secret 재작성) · KubeletConfiguration(config.yaml vs 플래그·evictionHard·kubeReserved/systemReserved·NodeAllocatable·cgroupDriver·containerRuntimeEndpoint·staticPodPath) · kubeadm HA(controlPlaneEndpoint·stacked vs external etcd·정족수·upload-certs 2시간·super-admin.conf vs admin.conf) · API Priority &amp; Fairness(FlowSchema·PriorityLevelConfiguration) · Admission Webhook(순서·reinvocationPolicy·failurePolicy·namespaceSelector)</h2>
-    <p class="sub">CKA 출제 비중 25% — <b>컨트롤 플레인의 안쪽</b>을 다룹니다. <code>EncryptionConfiguration</code> 은 <code>providers</code> 첫 항목이 새 쓰기를 암호화하고 나머지가 복호화 순서이며, <code>identity</code> 가 첫 항목이면 암호화가 꺼진 상태입니다. <code>KubeletConfiguration</code> 은 명령줄 플래그가 <code>config.yaml</code> 을 이기고, <code>evictionHard</code> 는 맵 전체를 덮어쓰며, <code>Allocatable = Capacity − kubeReserved − systemReserved − evictionHard</code> 입니다. <code>kubeadm</code> HA 는 <code>controlPlaneEndpoint</code>·정족수 ⌊n/2⌋+1·<code>kubeadm-certs</code> 2시간 TTL·<code>super-admin.conf</code> vs <code>admin.conf</code>. API Priority &amp; Fairness 는 <code>matchingPrecedence</code> 가 작을수록 우선인 <code>FlowSchema</code> 와 <code>Exempt</code>/<code>Limited</code> 레벨. Admission Webhook 은 Mutating(직렬) → 스키마 → Validating(병렬) 순서, <code>failurePolicy</code>·<code>reinvocationPolicy</code>·<code>namespaceSelector</code> 데드락 방지까지 — 5문항입니다.</p>
+    <div class="kicker"><span class="dot"></span>오늘의 퀴즈 · 2026-12-25 (금)</div>
+    <h2>Troubleshooting 심화<br>ImagePullBackOff/ErrImagePull(imagePullSecrets·네임스페이스·401/403·Docker Hub 429·멀티아키텍처 manifest·imagePullPolicy) · Pod Pending FailedScheduling(requests·untolerated taint·nodeSelector/nodeAffinity·pod anti-affinity·PVC WFFC·Too many pods) · CreateContainerConfigError vs CrashLoopBackOff·exit code(126·127·137·143·255)·runAsNonRoot 비숫자 USER · Admission Webhook(failurePolicy Fail·namespaceSelector 데드락)·APIService(MissingEndpoints/FailedDiscoveryCheck·metrics-server) · 노드 자원(inode 고갈 df -i·DiskPressure·PIDPressure·crictl·journald·/var/log/pods)</h2>
+    <p class="sub">CKA 출제 비중 30% — <b>실패 지점을 가르는 다섯 갈래</b>를 다룹니다. <code>ErrImagePull</code> 은 첫 실패, <code>ImagePullBackOff</code> 는 재시도 상태이고 <code>imagePullSecrets</code> 는 <b>Pod 와 같은 네임스페이스</b>의 <code>dockerconfigjson</code> Secret 이어야 합니다. <code>FailedScheduling</code> 문장은 스케줄러가 <b>requests 합</b>·taint·라벨·PVC·maxPods 로 노드를 거른 결과입니다. <code>CreateContainerConfigError</code> 는 컨테이너 생성 전(로그 없음), <code>CrashLoopBackOff</code> 는 <code>logs -p</code> 와 exit code(<code>127</code> 명령 없음·<code>137</code> SIGKILL/OOM·<code>143</code> SIGTERM)로 가릅니다. <code>failurePolicy</code> 기본 <code>Fail</code> 인 웹훅이 죽으면 모든 CREATE·UPDATE 가 막히고, <code>APIService False</code> 는 집계 API(metrics-server)만의 장애입니다. 노드는 <code>df -i</code> inode 고갈과 <code>PIDPressure</code>·<code>crictl</code> 까지 — 5문항입니다.</p>
     <div class="chips">
       <span class="chip">5문항</span>
       <span class="chip">약 15분</span>
       <span class="chip">이론 7카드</span>
       <span class="chip">오답만 다시 풀기 · 전체 해설</span>
     </div>
-    <a class="go" href="./2026-12-24.html">Day 36 퀴즈 시작 <span class="arrow">→</span></a>
+    <a class="go" href="./2026-12-25.html">Day 37 퀴즈 시작 <span class="arrow">→</span></a>
   </section>
 
   <!-- 회차 목록 -->
   <section class="sec">
     <div class="sec-head">
       <h3>회차별 학습</h3>
-      <span>36 / 37 회차 공개</span>
+      <span>37 / 38 회차 공개</span>
     </div>
     <div class="list">
-      <a class="row active" href="./2026-12-24.html">
+      <a class="row active" href="./2026-12-25.html">
+        <div class="day">37</div>
+        <div class="body">
+          <p class="title">Troubleshooting 심화 — ImagePullBackOff/ErrImagePull(첫 실패 ErrImagePull·재시도 ImagePullBackOff · imagePullSecrets 는 Pod 와 같은 ns 의 dockerconfigjson · SA 와 합쳐짐 · 401/403·pull access denied·x509·Docker Hub 429 rate limit·no match for platform in manifest·:latest/태그 생략=Always, 그 외=IfNotPresent·Never) · Pod Pending FailedScheduling(0/N nodes are available · Insufficient cpu=requests 합 · untolerated taint · node affinity/selector · pod anti-affinity · unbound immediate PVC · volume node affinity conflict · cordon · Too many pods · preemption 줄) · CreateContainerConfigError vs CrashLoopBackOff(env 의 ConfigMap/Secret·키 없음·runAsNonRoot + 비숫자 USER · 볼륨은 FailedMount · logs -p · exit 0·1·2·126·127·137 OOMKilled/SIGKILL·139·143 SIGTERM·255 · liveness 137) · Admission Webhook(failurePolicy 기본 Fail·호출 오류에만·timeoutSeconds 10초·namespaceSelector 로 kube-system·자기 ns 제외·Ignore/삭제 후 백엔드 복구) · APIService False (MissingEndpoints/FailedDiscoveryCheck)=metrics-server 집계 API 만·kubectl top·HPA &lt;unknown&gt; · 노드 자원(df -i inode 고갈·nodefs.inodesFree 5%·DiskPressure·low on resource: inodes·journald --vacuum-size·/var/log/pods·containerLogMaxSize·crictl stats/imagefsinfo/rm/rmi --prune·PIDPressure·kernel.pid_max·podPidsLimit)</p>
+          <div class="date">2026-12-25 · 5문항 · 30% 영역</div>
+        </div>
+        <span class="tag">오늘</span>
+      </a>
+
+      <a class="row done" href="./2026-12-24.html">
         <div class="day">36</div>
         <div class="body">
           <p class="title">Cluster Architecture 심화 — EncryptionConfiguration(providers 첫 항목=쓰기·나머지=복호화·identity 첫 항목이면 꺼짐·[aescbc, identity]→전체 Secret 재작성→identity 제거·키 회전 두 번째→첫 번째→재작성→옛 키 제거·kms v2 1.29 Stable·kms v1 1.28 deprecated·aesgcm 20만 회) · KubeletConfiguration(/var/lib/kubelet/config.yaml·플래그 &gt; drop-in &gt; config &gt; 기능 게이트·evictionHard 맵 전체 교체·Allocatable = Capacity − kubeReserved − systemReserved − evictionHard·enforceNodeAllocatable [pods]·cgroupDriver·containerRuntimeEndpoint·staticPodPath) · kubeadm HA(--control-plane-endpoint LB DNS:6443·stacked vs external etcd·정족수 ⌊n/2⌋+1 홀수·--upload-certs kubeadm-certs 2시간 TTL·init phase upload-certs --upload-certs·admin.conf kubeadm:cluster-admins vs super-admin.conf system:masters) · APF(FlowSchema matchingPrecedence 작을수록 우선·distinguisherMethod ByUser/ByNamespace·PriorityLevelConfiguration Exempt/Limited·nominalConcurrencyShares 비율·lendablePercent/borrowingLimitPercent·Queue/Reject·429) · Admission Webhook(Mutating 직렬→스키마→Validating 병렬·reinvocationPolicy mutating 전용·failurePolicy Fail 기본·timeoutSeconds 10초·namespaceSelector 자기 ns 제외·데드락)</p>
           <div class="date">2026-12-24 · 5문항 · 25% 영역</div>
         </div>
-        <span class="tag">오늘</span>
+        <span class="tag">지난 회차</span>
       </a>
 
       <a class="row done" href="./2026-12-23.html">
@@ -502,10 +511,10 @@
       </a>
 
       <div class="row locked">
-        <div class="day">37</div>
+        <div class="day">38</div>
         <div class="body">
-          <p class="title">다음 회차 — Troubleshooting 심화 (30%)</p>
-          <div class="date">2026-12-25 · 준비 중</div>
+          <p class="title">다음 회차 — Services &amp; Networking 심화 (20%)</p>
+          <div class="date">2026-12-26 · 준비 중</div>
         </div>
         <span class="tag">예정</span>
       </div>
