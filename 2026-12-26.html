@@ -1,0 +1,1105 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b0f14">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='88'%3E%E2%98%B8%EF%B8%8F%3C/text%3E%3C/svg%3E">
+<title>Day 38 · Services & Networking 심화 — EndpointSlice(ready/serving/terminating conditions·publishNotReadyAddresses·kubernetes.io/service-name·endpointslice.kubernetes.io/managed-by·수동 슬라이스·hints.forZones 폴백·addressType 불변) · Gateway API(allowedRoutes.namespaces.from Same/All/Selector·hostname 와일드카드 우선순위·tls.mode Terminate/Passthrough·ReferenceGrant·Accepted/Programmed/ResolvedRefs/Conflicted) · Ingress 고급(Exact/Prefix/ImplementationSpecific·defaultBackend·is-default-class·ingress-nginx canary/upstream-vhost/backend-protocol·동일 host/path 병합 충돌) · kube-proxy 심화(nodePortAddresses·sessionAffinity timeoutSeconds 10800/86400·conntrack maxPerCore/tcpEstablishedTimeout/tcpCloseWaitTimeout·service.kubernetes.io/headless) · 네트워크 경계(hostPort FreePorts vs hostNetwork·appProtocol·dnsPolicy None vs ClusterFirst·dnsConfig 병합·Multus NetworkAttachmentDefinition)</title>
+<style>
+  :root{
+    --bg:#0b0f14; --bg-soft:#111823; --card:#151d29; --card-2:#1b2532;
+    --line:#243040; --line-soft:#1d2735;
+    --text:#e8eef7; --muted:#8fa1b8;
+    --accent:#4f9dff; --accent-2:#39d3a2; --accent-ink:#06121f;
+    --red:#ff6b6b; --red-soft:rgba(255,107,107,.12);
+    --green:#39d3a2; --green-soft:rgba(57,211,162,.12);
+    --amber:#ffc457;
+    --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html{-webkit-text-size-adjust:100%;scroll-behavior:smooth}
+  [hidden]{display:none !important}
+  body{
+    margin:0;
+    background:radial-gradient(1000px 460px at 50% -200px, rgba(79,157,255,.18), transparent 60%), var(--bg);
+    color:var(--text);
+    font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Pretendard","Malgun Gothic",system-ui,sans-serif;
+    font-size:16px;line-height:1.65;letter-spacing:-.01em;
+    padding:0 16px calc(48px + env(safe-area-inset-bottom));
+  }
+  a{color:var(--accent);text-decoration:none}
+  .wrap{max-width:640px;margin:0 auto}
+
+  /* 상단바 */
+  .topbar{
+    position:sticky;top:0;z-index:20;
+    display:flex;align-items:center;justify-content:space-between;gap:10px;
+    margin:0 -16px 4px;padding:12px 16px;
+    background:rgba(11,15,20,.78);
+    -webkit-backdrop-filter:saturate(180%) blur(14px);backdrop-filter:saturate(180%) blur(14px);
+    border-bottom:1px solid rgba(36,48,64,.6);
+  }
+  .back{font-size:14.5px;font-weight:600;color:#c3d2e6;min-height:44px;display:flex;align-items:center;gap:4px;padding-right:8px}
+  .badge{
+    font-size:12px;font-weight:700;letter-spacing:.03em;
+    padding:6px 11px;border-radius:999px;
+    background:rgba(79,157,255,.13);color:#8ec2ff;border:1px solid rgba(79,157,255,.3);
+  }
+
+  /* 히어로 */
+  .hero{padding:20px 2px 4px}
+  .eyebrow{display:flex;align-items:center;gap:8px;margin:0;font-size:11.5px;font-weight:700;letter-spacing:.09em;text-transform:uppercase;color:var(--accent-2)}
+  .eyebrow .dot{width:6px;height:6px;border-radius:50%;background:var(--accent-2);box-shadow:0 0 0 3px rgba(57,211,162,.18)}
+  .hero h1{margin:10px 0 6px;font-size:26px;line-height:1.3;font-weight:780;letter-spacing:-.03em}
+  .hero h1 span{display:block;font-size:15px;font-weight:600;color:#b9c9dd;letter-spacing:-.01em;margin-top:8px;line-height:1.5}
+  .hero h1 span code{font-family:var(--mono);font-size:13.2px;background:rgba(120,160,220,.14);color:#a9d0ff;padding:1px 5px;border-radius:5px;overflow-wrap:anywhere;word-break:break-word}
+  .metaline{display:flex;flex-wrap:wrap;gap:7px;margin-top:14px}
+  .metaline span{font-size:12px;color:#c3d2e6;background:rgba(255,255,255,.055);border:1px solid var(--line);padding:5px 10px;border-radius:999px}
+  .cta-row{display:flex;gap:10px;margin-top:18px}
+  .btn{
+    display:inline-flex;align-items:center;justify-content:center;gap:7px;
+    min-height:54px;padding:0 18px;border-radius:14px;border:1px solid transparent;
+    font-size:15.5px;font-weight:750;font-family:inherit;letter-spacing:-.01em;
+    cursor:pointer;transition:transform .12s ease,filter .12s ease,background .15s ease;
+  }
+  .btn:active{transform:scale(.985)}
+  .btn.primary{flex:1;background:linear-gradient(180deg,#5aa7ff,#3d86e8);color:var(--accent-ink);box-shadow:0 8px 22px rgba(61,134,232,.32)}
+  .btn.ghost{background:rgba(255,255,255,.05);color:#c3d2e6;border-color:var(--line)}
+  .btn.ghost:active{background:rgba(255,255,255,.09)}
+
+  /* 섹션 공통 */
+  .sec{margin-top:34px}
+  .sec-head{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin-bottom:12px;padding:0 2px}
+  .sec-head h2{margin:0;font-size:17px;font-weight:750;letter-spacing:-.02em}
+  .sec-head .hint{font-size:12px;color:var(--muted)}
+
+  /* 접이식 이론 */
+  details.acc{
+    background:var(--card);border:1px solid var(--line-soft);border-radius:16px;
+    margin-bottom:10px;overflow:hidden;
+  }
+  details.acc[open]{background:var(--card-2);border-color:#2a3b53}
+  details.acc summary{
+    list-style:none;cursor:pointer;
+    display:flex;align-items:center;gap:12px;
+    min-height:60px;padding:14px 16px;
+    font-size:15px;font-weight:700;letter-spacing:-.01em;
+  }
+  details.acc summary::-webkit-details-marker{display:none}
+  details.acc summary .num{
+    flex:none;width:26px;height:26px;border-radius:8px;display:grid;place-items:center;
+    font-size:12.5px;font-weight:800;background:#1e2a3a;color:#9db2cc;border:1px solid var(--line);
+  }
+  details.acc[open] summary .num{background:linear-gradient(145deg,#2f7be8,#39d3a2);color:#06121f;border-color:transparent}
+  details.acc summary .t{flex:1;min-width:0}
+  details.acc summary .t code{overflow-wrap:anywhere;word-break:break-word}
+  details.acc summary .arrow{color:#5d7590;font-size:13px;transition:transform .2s ease}
+  details.acc[open] summary .arrow{transform:rotate(180deg)}
+  .acc-body{padding:2px 16px 18px;font-size:14.5px;color:#cfdcec}
+  .acc-body p{margin:10px 0}
+  .acc-body ul{margin:10px 0;padding-left:19px}
+  .acc-body ol{margin:10px 0;padding-left:20px}
+  .acc-body li{margin:6px 0}
+  .acc-body strong{color:#fff;font-weight:700}
+  .acc-body code{
+    font-family:var(--mono);font-size:12.8px;
+    background:rgba(120,160,220,.14);color:#a9d0ff;
+    padding:1.5px 6px;border-radius:6px;
+    overflow-wrap:anywhere;
+  }
+  .acc-body h4{margin:16px 0 6px;font-size:13px;font-weight:800;letter-spacing:.02em;color:var(--accent-2);text-transform:uppercase}
+
+  /* 코드 블록: 가로 스크롤 */
+  pre{
+    margin:10px 0;padding:13px 14px;
+    background:#0a0f16;border:1px solid #1e2a38;border-radius:12px;
+    overflow-x:auto;-webkit-overflow-scrolling:touch;
+    font-family:var(--mono);font-size:12.6px;line-height:1.7;color:#cfe4ff;
+    white-space:pre;
+  }
+  pre code{background:none;color:inherit;padding:0;font-size:inherit}
+  pre::-webkit-scrollbar{height:5px}
+  pre::-webkit-scrollbar-thumb{background:#2a3a4d;border-radius:99px}
+
+  /* 표 */
+  .tbl{width:100%;border-collapse:collapse;margin:12px 0;font-size:13.2px}
+  .tbl th,.tbl td{border:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top}
+  .tbl th{background:rgba(255,255,255,.045);font-weight:700;color:#dbe7f5;white-space:nowrap}
+  .tbl td{color:#c2d1e2}
+  .tbl td code,.tbl th code{font-family:var(--mono);font-size:12px;background:rgba(120,160,220,.14);color:#a9d0ff;padding:1px 5px;border-radius:5px;overflow-wrap:anywhere}
+  br.mb{display:none}
+  @media (max-width:480px){
+    .tbl{font-size:12.4px}
+    .tbl th{white-space:normal}
+    .tbl th,.tbl td{padding:7px 8px}
+    .tbl td,.tbl th{overflow-wrap:anywhere;word-break:keep-all}
+    br.mb{display:inline}
+    /* 짧은 키워드 열은 단어 중간에서 끊기지 않게 폭을 주고 글자를 줄인다 */
+    .tbl td code,.tbl th code{font-size:11.2px;letter-spacing:-.02em}
+    .tbl-key col.k{width:38%}
+    .tbl-rule col.k{width:53%}
+    .tbl-cmp col.c1{width:26%}
+    .tbl-cmp col.c2{width:37%}
+    .tbl-cmp col.c3{width:37%}
+    .tbl-mx col.c1{width:30%}
+    .tbl-mx col.c2{width:35%}
+    .tbl-mx col.c3{width:35%}
+  }
+
+  .callout{
+    margin:12px 0;padding:12px 14px;border-radius:12px;
+    background:rgba(255,196,87,.08);border:1px solid rgba(255,196,87,.28);
+    font-size:13.4px;color:#ffe3ac;
+  }
+  .callout b{color:#ffd27e}
+
+  /* 퀴즈 */
+  .quiz-card{
+    background:var(--card);border:1px solid var(--line);border-radius:20px;
+    padding:18px 16px 20px;box-shadow:0 14px 40px rgba(0,0,0,.35);
+  }
+  .qtop{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px}
+  .qcount{font-size:12.5px;font-weight:700;color:var(--muted);letter-spacing:.04em}
+  .qtag{font-size:11.5px;font-weight:700;color:#8ec2ff;background:rgba(79,157,255,.12);border:1px solid rgba(79,157,255,.28);padding:4px 9px;border-radius:8px}
+  .bar{height:5px;border-radius:99px;background:#1c2735;overflow:hidden;margin-bottom:18px}
+  .bar > i{display:block;height:100%;width:0;border-radius:99px;background:linear-gradient(90deg,#4f9dff,#39d3a2);transition:width .3s ease}
+  .qtext{margin:0 0 12px;font-size:17px;line-height:1.55;font-weight:700;letter-spacing:-.02em}
+  .qtext code{font-family:var(--mono);font-size:14px;background:rgba(120,160,220,.14);color:#a9d0ff;padding:1.5px 6px;border-radius:6px;overflow-wrap:anywhere}
+  .qcard pre{margin:0 0 14px}
+
+  .opts{display:flex;flex-direction:column;gap:9px;margin-top:4px}
+  .opt{
+    display:flex;align-items:flex-start;gap:11px;width:100%;
+    min-height:58px;padding:13px 14px;border-radius:13px;
+    background:#101825;border:1.5px solid #26313f;color:var(--text);
+    font-family:inherit;font-size:14.6px;line-height:1.5;text-align:left;letter-spacing:-.01em;
+    cursor:pointer;transition:background .14s ease,border-color .14s ease,transform .1s ease;
+  }
+  .opt:active{transform:scale(.994)}
+  .opt .k{
+    flex:none;width:24px;height:24px;border-radius:7px;display:grid;place-items:center;
+    font-family:var(--mono);font-size:12px;font-weight:800;
+    background:#1c2836;color:#93a9c2;border:1px solid #2b3949;margin-top:1px;
+  }
+  .opt .txt{flex:1;min-width:0;overflow-wrap:anywhere}
+  .opt .txt code{font-family:var(--mono);font-size:12.6px;background:rgba(120,160,220,.14);color:#a9d0ff;padding:1px 5px;border-radius:5px}
+  .opt .mk{flex:none;font-size:15px;font-weight:800;margin-top:1px;opacity:0}
+
+  .opt.correct{background:var(--green-soft);border-color:rgba(57,211,162,.55)}
+  .opt.correct .k{background:rgba(57,211,162,.2);color:#7dffcf;border-color:rgba(57,211,162,.45)}
+  .opt.correct .mk{opacity:1;color:#4ff0bb}
+  .opt.wrong{background:var(--red-soft);border-color:rgba(255,107,107,.55)}
+  .opt.wrong .k{background:rgba(255,107,107,.18);color:#ffa9a9;border-color:rgba(255,107,107,.42)}
+  .opt.wrong .mk{opacity:1;color:#ff8f8f}
+  .opt.dim{opacity:.52}
+  .opts.locked .opt{cursor:default}
+  .opts.locked .opt:active{transform:none}
+
+  .explain{
+    margin-top:14px;padding:14px;border-radius:13px;
+    background:#0e1622;border:1px solid #22303f;
+    animation:fade .22s ease;
+  }
+  @keyframes fade{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+  .verdict{display:flex;align-items:center;gap:8px;font-size:14px;font-weight:800;margin-bottom:8px}
+  .verdict.ok{color:#4ff0bb}
+  .verdict.no{color:#ff9b9b}
+  .explain p{margin:0 0 8px;font-size:13.9px;line-height:1.72;color:#c6d5e6}
+  .explain p:last-child{margin-bottom:0}
+  .explain pre{margin:10px 0 0}
+  .explain .lbl{font-size:11.5px;font-weight:800;letter-spacing:.07em;text-transform:uppercase;color:#7f93aa;margin:12px 0 4px}
+
+  .qfoot{margin-top:16px}
+  .quiz-card,.result{scroll-margin-top:76px}
+  .next{
+    width:100%;min-height:56px;border-radius:14px;border:none;
+    background:linear-gradient(180deg,#5aa7ff,#3d86e8);color:var(--accent-ink);
+    font-family:inherit;font-size:16px;font-weight:800;letter-spacing:-.01em;cursor:pointer;
+    box-shadow:0 8px 20px rgba(61,134,232,.3);
+    transition:transform .12s ease,filter .12s ease;
+  }
+  .next:active{transform:scale(.985);filter:brightness(.95)}
+
+  /* 결과 */
+  .result{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:22px 18px;box-shadow:0 14px 40px rgba(0,0,0,.35)}
+  .ring{
+    width:132px;height:132px;border-radius:50%;margin:4px auto 14px;
+    display:grid;place-items:center;position:relative;
+    background:conic-gradient(var(--accent-2) 0deg, var(--accent-2) 0deg, #1c2735 0deg);
+    transition:background .6s ease;
+  }
+  .ring::before{content:"";position:absolute;inset:9px;border-radius:50%;background:#121a25}
+  .ring .in{position:relative;text-align:center}
+  .ring .score{display:block;font-size:33px;font-weight:800;line-height:1;letter-spacing:-.03em}
+  .ring .of{display:block;font-size:11.5px;color:var(--muted);margin-top:4px;letter-spacing:.04em}
+  .res-title{margin:0 0 6px;text-align:center;font-size:19px;font-weight:780;letter-spacing:-.02em}
+  .res-sub{margin:0;text-align:center;font-size:13.5px;color:var(--muted);line-height:1.6}
+
+  .tally{display:flex;gap:9px;margin:18px 0 4px}
+  .tally div{flex:1;text-align:center;padding:11px 8px;border-radius:12px;background:#101825;border:1px solid var(--line-soft)}
+  .tally .n{display:block;font-size:19px;font-weight:800;line-height:1.2}
+  .tally .l{display:block;font-size:11.5px;color:var(--muted);margin-top:2px}
+  .tally .n.g{color:#4ff0bb}
+  .tally .n.r{color:#ff9b9b}
+
+  .rev-head{margin:22px 0 10px;font-size:13px;font-weight:800;letter-spacing:.05em;text-transform:uppercase;color:#7f93aa}
+  .rev{padding:13px 14px;border-radius:13px;background:#101825;border:1px solid var(--line-soft);margin-bottom:9px}
+  .rev.no{border-color:rgba(255,107,107,.34);background:rgba(255,107,107,.055)}
+  .rev-top{display:flex;align-items:center;gap:8px;margin-bottom:7px}
+  .rev-no{font-family:var(--mono);font-size:11.5px;font-weight:800;color:#93a9c2}
+  .mark-ok,.mark-no{font-size:11px;font-weight:800;padding:3px 8px;border-radius:7px;letter-spacing:.02em}
+  .mark-ok{color:#4ff0bb;background:rgba(57,211,162,.14);border:1px solid rgba(57,211,162,.3)}
+  .mark-no{color:#ff9b9b;background:rgba(255,107,107,.14);border:1px solid rgba(255,107,107,.32)}
+  .rev-q{margin:0 0 7px;font-size:13.6px;line-height:1.6;color:#d5e2f1;font-weight:600}
+  .rev-ans{margin:0;font-size:12.8px;color:#9fb2c8}
+  .rev-ans b{color:#e8eef7;font-weight:700}
+  .rev-why{margin:9px 0 0;padding-top:9px;border-top:1px dashed #24303f;font-size:13.2px;line-height:1.7;color:#bfd0e3}
+  .rev-why .lbl{display:block;font-size:11px;font-weight:800;letter-spacing:.07em;text-transform:uppercase;color:#7f93aa;margin-bottom:3px}
+  .rev-why code,.rev-q code,.rev-ans code,.explain code{overflow-wrap:anywhere;word-break:break-word;font-family:var(--mono);font-size:12.4px;background:rgba(120,160,220,.14);color:#a9d0ff;padding:1px 5px;border-radius:5px}
+
+  .actions{display:flex;flex-direction:column;gap:9px;margin-top:20px}
+  .actions .btn{width:100%;min-height:54px}
+  .btn.dark{background:#16202d;color:#c3d2e6;border:1px solid var(--line)}
+
+  footer{margin-top:36px;text-align:center;font-size:12px;color:#61758c;line-height:1.8}
+  footer a{color:#8fa1b8;text-decoration:underline;text-underline-offset:3px}
+  footer code{font-family:var(--mono);font-size:11.2px;overflow-wrap:anywhere;word-break:break-word}
+
+  /* Day 36: 긴 식별자 토큰이 가로 스크롤을 만들지 않도록 (overflow-wrap: anywhere) */
+  .acc-body p, .acc-body li, .acc-body td, .explain p, .rev-q, .rev-ans, .rev-why, .opt .txt, .qtext, .res-sub { overflow-wrap: anywhere; }
+  .acc-body code, .explain p code { overflow-wrap: anywhere; }
+</style>
+
+<div class="wrap">
+
+  <div class="topbar">
+    <a class="back" href="./index.html">‹ 대시보드</a>
+    <span class="badge">Day 38 · 2026-12-26</span>
+  </div>
+
+  <section class="hero">
+    <p class="eyebrow"><span class="dot"></span>CKA 20% · Services &amp; Networking 심화</p>
+    <h1>트래픽이 실제로 지나는 길 — EndpointSlice · Gateway API · Ingress 우선순위 · kube-proxy · 네트워크 경계·DNS
+      <span>Day 08·13·18·23·28·33 에서 Service·Ingress·Gateway·CoreDNS·NetworkPolicy 의 기본을 본 다음은 <b>깊은 층</b>입니다 — <code>EndpointSlice</code>(<code>conditions</code> 3종 <code>ready</code>·<code>serving</code>·<code>terminating</code>, <code>publishNotReadyAddresses</code>, <code>kubernetes.io/service-name</code>·<code>endpointslice.kubernetes.io/managed-by</code>, 수동 슬라이스, <code>hints.forZones</code> 폴백, <code>addressType</code> 불변), Gateway API(<code>allowedRoutes.namespaces.from</code> <code>Same</code>·<code>All</code>·<code>Selector</code>, hostname 와일드카드 우선순위, <code>tls.mode</code> <code>Terminate</code> vs <code>Passthrough</code>, <code>ReferenceGrant</code>, <code>Accepted</code>·<code>Programmed</code>·<code>ResolvedRefs</code>·<code>Conflicted</code>), Ingress(<code>Exact</code>·<code>Prefix</code>·<code>ImplementationSpecific</code>, <code>defaultBackend</code>·<code>is-default-class</code>, ingress-nginx <code>canary</code>·<code>upstream-vhost</code>·<code>backend-protocol</code>, 동일 host/path 병합·충돌), <code>kube-proxy</code>(<code>nodePortAddresses</code>, <code>sessionAffinity</code> <code>timeoutSeconds</code> 기본 10800·최대 86400, <code>conntrack</code> <code>maxPerCore</code>·<code>tcpEstablishedTimeout</code>·<code>tcpCloseWaitTimeout</code>, <code>service.kubernetes.io/headless</code>), 경계(<code>hostPort</code> FreePorts vs <code>hostNetwork</code>, <code>appProtocol</code>, <code>dnsPolicy: None</code> vs <code>ClusterFirst</code> + <code>dnsConfig</code> 병합, Multus) 5문항입니다.</span>
+    </h1>
+    <div class="metaline">
+      <span>이론 20분</span>
+      <span>퀴즈 5문항</span>
+      <span>단일 HTML · 오프라인 가능</span>
+    </div>
+    <div class="cta-row">
+      <a class="btn primary" href="#quiz">퀴즈 바로 시작 →</a>
+      <a class="btn ghost" href="#theory">이론 먼저</a>
+    </div>
+  </section>
+
+  <!-- ===== 이론 ===== -->
+  <section class="sec" id="theory">
+    <div class="sec-head">
+      <h2>이론 요약</h2>
+      <span class="hint">접어 두고 필요할 때 펼치기</span>
+    </div>
+
+    <details class="acc" open>
+      <summary><span class="num">1</span><span class="t"><code>EndpointSlice</code> 심화 (<code>discovery.k8s.io/v1</code>) — <b>conditions 3종 <code>ready</code>(= <code>serving &amp;&amp; !terminating</code>, 단 <code>publishNotReadyAddresses: true</code> 면 항상 true) · <code>serving</code>(Pod Ready) · <code>terminating</code>(deletionTimestamp) · terminating 은 <b>다른 serving 이 없을 때만</b> 라우팅 · <code>kubernetes.io/service-name</code>·<code>endpointslice.kubernetes.io/managed-by</code> · 수동 슬라이스 매핑 · <code>hints.forZones</code> 는 보장 없음·없으면 클러스터 전체 폴백 · <code>addressType</code> 불변</b></span><span class="arrow">▾</span></summary>
+      <div class="acc-body">
+        <p><code>EndpointSlice</code> 는 <code>discovery.k8s.io/v1</code>(v1.21 GA)로, 옛 <code>Endpoints</code> 를 대체하는 <b>kube-proxy 의 라우팅 원본</b>입니다. 셀렉터가 있는 Service 는 endpoint slice 컨트롤러가 자동 생성하고, 슬라이스는 <b>주소 패밀리·프로토콜·포트·Service 이름</b>의 조합으로 묶이며 기본 <b>최대 100개 엔드포인트</b>(<code>kube-controller-manager</code> <code>--max-endpoints-per-slice</code>, 최대 1000)마다 하나씩 생깁니다. 슬라이스 이름은 <b>DNS 서브도메인</b>이어야 하고, <code>metadata.labels.kubernetes.io/service-name</code> 으로 Service 와 연결되며, 대부분 소유자 참조(ownerReference)도 Service 를 가리킵니다. 같은 엔드포인트가 일시적으로 두 슬라이스에 중복 등장할 수 있으므로 클라이언트(kube-proxy)는 <b>모든 슬라이스를 합쳐 중복 제거</b>를 합니다. <code>kubectl get endpoints &lt;svc&gt;</code> 는 이제 비권장(Endpoints API deprecated, v1.33) — <code>endpointslices</code> 를 봅니다.</p>
+
+        <table class="tbl tbl-key">
+          <colgroup><col class="k"><col><col></colgroup>
+          <tr><th>condition</th><th>의미 (Pod 기반 엔드포인트)</th><th>실무 포인트</th></tr>
+          <tr><td><code>serving</code></td><td>엔드포인트가 지금 응답을 서빙 중 — Pod 의 <code>Ready</code> condition 과 같음(v1.26 Stable)</td><td>Pod 준비 여부. <code>nil</code> 은 true 로 해석</td></tr>
+          <tr><td><code>terminating</code></td><td>엔드포인트가 종료 중 — Pod 에 deletionTimestamp 가 찍힌 순간 true(v1.26 Stable)</td><td>컨테이너가 아직 살아 있어도 terminating 이면 kube-proxy 는 원칙적으로 라우팅에서 <b>제외</b>. 단 <b>usable 한 엔드포인트가 모두 terminating 뿐이면</b> serving &amp;&amp; terminating 인 엔드포인트로 라우팅해 롤링 업데이트 중 무중단을 돕습니다</td></tr>
+          <tr><td><code>ready</code></td><td>사실상 “<code>serving &amp;&amp; !terminating</code>” 의 단축</td><td>단 Service 에 <code>spec.publishNotReadyAddresses: true</code> 가 있으면 Pod 가 준비되지 않았어도 <code>ready: true</code> 로 게시. <code>nil</code> 은 true</td></tr>
+        </table>
+
+        <p><b><code>publishNotReadyAddresses</code></b> — Service spec 의 불리언. true 면 kube-proxy·DNS 가 준비되지 않은 Pod 주소까지 게시합니다(StatefulSet 헤드리스 서비스의 피어 발견, 예: etcd·ZooKeeper·Kafka 처럼 “자기끼리 먼저 찾아야 뜨는” 앱). 대신 Service VIP 로 트래픽을 보내면 <b>준비 안 된 Pod 에도 라우팅</b>되므로 일반 무상태 API 에는 쓰지 않습니다. readiness probe 자체를 끄는 것은 아닙니다.</p>
+
+        <p><b>누가 관리하는가 — 라벨 두 개</b></p>
+        <ul>
+          <li><code>kubernetes.io/service-name: &lt;svc&gt;</code> — 이 슬라이스가 어느 Service 의 것인지(<b>필수 연결 고리</b>). <code>kubectl get endpointslice -l kubernetes.io/service-name=api</code>.</li>
+          <li><code>endpointslice.kubernetes.io/managed-by</code> — 관리 주체 식별자. 기본 컨트롤러가 만든 슬라이스는 <code>endpointslice-controller.k8s.io</code>. 서비스 메시·수동 관리 슬라이스는 <code>manual</code>·<code>mycompany.com/controller</code> 처럼 고유값을 적어 서로 덮어쓰지 않습니다.</li>
+          <li>헤드리스 Service(<code>clusterIP: None</code>)의 슬라이스에는 <code>service.kubernetes.io/headless</code> 라벨이 붙고 <b>kube-proxy 는 이 라벨을 선택자로 제외</b>해 아예 보지 않습니다(DNS 가 Pod IP 를 직접 응답).</li>
+        </ul>
+
+        <p><b>수동 EndpointSlice(셀렉터 없는 Service)</b> — 클러스터 밖 DB·레거시 서버를 Service 로 묶을 때는 <code>spec.selector</code> 를 비우고 EndpointSlice 를 직접 만듭니다. 포트 <code>name</code> 은 Service 의 포트 <code>name</code> 과 <b>같아야</b> 매칭됩니다(포트가 하나면 생략 가능). Endpoints 리소스를 만들어 미러링되게 하는 방식은 deprecated(v1.33)이고, 꼭 필요하면 Endpoints 에 <code>endpointslice.kubernetes.io/skip-mirror: "true"</code> 라벨로 미러링을 건너뜁니다.</p>
+        <pre><code>apiVersion: discovery.k8s.io/v1
+kind: EndpointSlice
+metadata:
+  name: ext-db-1                 # 관례: &lt;서비스 이름&gt;-&lt;임의&gt;
+  namespace: shop
+  labels:
+    kubernetes.io/service-name: ext-db
+    endpointslice.kubernetes.io/managed-by: manual
+addressType: IPv4               # IPv4 | IPv6 | FQDN — 생성 후 변경 불가
+ports:
+  - name: postgres              # Service ports[].name 과 일치
+    protocol: TCP
+    port: 5432
+    appProtocol: postgresql     # Service 쪽 appProtocol 은 슬라이스로 미러됨
+endpoints:
+  - addresses: ["10.20.0.11"]
+    conditions:
+      ready: true
+      serving: true
+      terminating: false
+    nodeName: db-1
+    zone: zone-a
+    hostname: db-1</code></pre>
+
+        <p><b><code>addressType</code> 는 불변</b> — <code>IPv4</code>(기본)·<code>IPv6</code>·<code>FQDN</code> 중 하나로 만들어야 하고 생성 후 바꿀 수 없습니다(패치하면 <code>Invalid value: "IPv6": field is immutable</code>). 듀얼스택 Service 는 IPv4 슬라이스와 IPv6 슬라이스가 <b>따로</b> 존재합니다. 주소 패밀리를 바꾸려면 새 슬라이스를 만듭니다. 또 슬라이스 <code>ports</code> 는 모든 엔드포인트에 공통이라, named port 로 Pod 마다 targetPort 숫자가 다르면 슬라이스가 여러 개로 쪼개집니다.</p>
+
+        <p><b><code>hints.forZones</code>(Topology Aware Routing)</b> — 엔드포인트마다 <code>hints: {forZones: [{name: zone-a}]}</code> 가 붙어 있으면 kube-proxy 는 그 존의 클라이언트를 <b>힌트된 엔드포인트로만</b> 보내 가까운 트래픽을 유지합니다. 힌트는 <b>보장이 아닙니다</b>:</p>
+        <ul>
+          <li>컨트롤러가 힌트를 안 붙이는 경우가 많음 — <code>service.kubernetes.io/topology-mode: Auto</code>(레거시)는 대략 존당 3개 이상 엔드포인트이고 존별 allocatable CPU 비율로 배분 가능해야 힌트를 붙이고, 어느 노드라도 <code>topology.kubernetes.io/zone</code> 라벨·allocatable CPU 가 없으면 힌트를 안 붙입니다. 일반적인 방법은 <code>spec.trafficDistribution: PreferSameZone</code>(v1.30 도입, v1.33 Stable) 또는 <code>PreferSameNode</code>.</li>
+          <li>힌트가 <b>없는 슬라이스</b>는 kube-proxy 가 필터링 없이 클러스터 전체 엔드포인트로 라우팅합니다(폴백). 힌트가 있어도 클라이언트 존에 <b>힌트된 엔드포인트가 하나도 없으면</b> 폴백으로 전체 존 라우팅.</li>
+          <li><code>service.kubernetes.io/topology-mode: Auto</code> 가 설정돼 있으면 <code>trafficDistribution</code> 보다 <b>우선</b>합니다.</li>
+          <li>(v1.33 이후) <code>hints.forNodes</code> 도 있지만 <code>forZones</code> 가 주력입니다.</li>
+        </ul>
+
+        <p><b>대표 장애 패턴</b> — ① Pod 는 Ready 인데 서비스 응답이 없다 → <code>endpointslice</code> 의 <code>ports[].name</code>·<code>port</code> 와 Service <code>targetPort</code>·Pod 리슨 포트 확인. ② 롤링 업데이트 중 간헐적 503 → <code>ready</code>·<code>terminating</code>·<code>preStop</code>·<code>terminationGracePeriodSeconds</code>. ③ <code>kubectl get endpoints</code> 가 비어 있다 → 셀렉터 불일치 또는 <code>publishNotReadyAddresses: false</code> 로 NotReady Pod 제외. ④ 수동 슬라이스 무시 → <code>kubernetes.io/service-name</code> 라벨 누락·<code>addressType</code> 변경 시도.</p>
+
+        <pre><code>kubectl -n shop get endpointslice -l kubernetes.io/service-name=api -o wide
+kubectl -n shop get endpointslice -l kubernetes.io/service-name=api -o jsonpath='{range .items[*]}{.metadata.name}{" addr="}{.addressType}{" mgr="}{.metadata.labels.endpointslice\.kubernetes\.io/managed-by}{" ports="}{.ports}{"\n"}{range .endpoints[*]}{"  "}{.addresses} ready={.conditions.ready} serving={.conditions.serving} term={.conditions.terminating} zone={.zone} hints={.hints}{"\n"}{end}{end}'
+kubectl -n shop get svc api -o jsonpath='{.spec.clusterIP}{" "}{.spec.publishNotReadyAddresses}{" "}{.spec.selector}{"\n"}'
+kubectl -n shop get svc ext-db -o jsonpath='{.spec.selector}{" "}{.spec.ports[*].name}{"\n"}'   # 셀렉터가 비면 수동 슬라이스
+kubectl -n shop patch endpointslice ext-db-1 --type=merge -p '{"addressType":"IPv6"}'            # → field is immutable
+kubectl get svc api -o jsonpath='{.spec.trafficDistribution}{" "}{.metadata.annotations.service\.kubernetes\.io/topology-mode}{"\n"}'</code></pre>
+        <div class="callout"><b>시험 포인트</b> — <code>ready</code> = <code>serving &amp;&amp; !terminating</code>(<code>publishNotReadyAddresses: true</code> 면 항상 true). <code>terminating</code> 엔드포인트는 원칙적으로 제외하되 <b>모두가 terminating 일 때만</b> 라우팅에 씁니다. 슬라이스는 <code>kubernetes.io/service-name</code> 라벨로 Service 에 붙고 <code>endpointslice.kubernetes.io/managed-by</code> 로 관리 주체를 구분, <code>addressType</code> 은 <b>불변</b>. <code>hints.forZones</code> 는 보장이 아니며 없거나 로컬 힌트가 없으면 클러스터 전체 폴백, <code>topology-mode: Auto</code> 는 <code>trafficDistribution</code> 보다 우선합니다.</div>
+      </div>
+    </details>
+
+    <details class="acc">
+      <summary><span class="num">2</span><span class="t">Gateway API 심화 (Listener · TLS · 교차 네임스페이스) — <b><code>allowedRoutes.namespaces.from</code>(<code>Same</code> 기본 · <code>All</code> · <code>Selector</code>+<code>namespaces.selector</code>) · hostname 교집합과 우선순위(정확 &gt; 더 구체적 <code>*.x.y</code> &gt; <code>*</code>/빈 값, <code>*</code> 는 여러 레이블 매칭) · <code>tls.mode</code> <code>Terminate</code>(<code>certificateRefs</code> 필수·HTTPS·HTTPRoute) vs <code>Passthrough</code>(<code>certificateRefs</code> 금지·TLS·TLSRoute) · <code>ReferenceGrant</code> 는 대상 네임스페이스에 · conditions <code>Accepted</code>·<code>Programmed</code>·<code>ResolvedRefs</code>·<code>Conflicted</code></b></span><span class="arrow">▾</span></summary>
+      <div class="acc-body">
+        <p><b>Listener</b> 는 Gateway 의 포트 하나에 이름을 붙인 단위입니다(<code>name</code>·<code>protocol</code>·<code>port</code>·<code>hostname</code>·<code>tls</code>·<code>allowedRoutes</code>). 프로토콜마다 받을 수 있는 Route 종류가 정해져 있습니다 — <code>HTTP</code> → <code>HTTPRoute</code>, <code>HTTPS</code> → <code>HTTPRoute</code>·<code>GRPCRoute</code>, <code>TLS</code> → <code>TLSRoute</code>, <code>TCP</code>→<code>TCPRoute</code>, <code>UDP</code>→<code>UDPRoute</code>. Route 는 <code>parentRefs[]</code>(<code>name</code>·<code>namespace</code>·<code>sectionName</code>·<code>port</code>)로 붙습니다.</p>
+
+        <table class="tbl tbl-key">
+          <colgroup><col class="k"><col><col></colgroup>
+          <tr><th>Listener 필드</th><th>값</th><th>의미·함정</th></tr>
+          <tr><td><code>allowedRoutes.namespaces.from</code></td><td><code>Same</code>(기본) / <code>All</code> / <code>Selector</code></td><td><code>Same</code> 이면 Route 가 <b>Gateway 와 같은 네임스페이스</b>에 있어야 함. <code>All</code> 은 모든 ns. <code>Selector</code> 는 <code>namespaces.selector</code> 의 라벨 선택(예: <code>shared-gw: "true"</code>)에 맞는 ns 만. <code>selector</code> 는 <code>from: Selector</code> 일 때만 유효. <code>allowedRoutes.kinds</code> 로 허용 Route 종류/그룹도 좁힘(기본은 프로토콜의 표준 종류)</td></tr>
+          <tr><td><code>hostname</code></td><td>정확한 이름 또는 <code>*.example.com</code></td><td>와일드카드는 <b>맨 앞 한 개의 <code>*</code> + <code>.</code></b> 만 허용(<code>f*.example.com</code>·<code>*oo.example.com</code> 무효). <code>*</code> 는 <b>여러 레이블</b>을 매칭(<code>*.example.com</code> → <code>www.example.com</code> 도, <code>sub.domain.example.com</code> 도; <code>example.com</code> 은 안 됨). <code>*</code> 하나 또는 hostname 생략 = 모든 호스트</td></tr>
+          <tr><td><code>tls.mode: Terminate</code></td><td>HTTPS 리스너</td><td>Gateway 가 TLS 를 <b>끊고</b> 백엔드로 HTTP 로 전달. <code>tls.certificateRefs</code> 필수(Secret, <code>tls.crt</code>/<code>tls.key</code>). <code>HTTPRoute</code>·<code>GRPCRoute</code> 가 붙음. SNI 로 리스너 선택</td></tr>
+          <tr><td><code>tls.mode: Passthrough</code></td><td>TLS·TLSRoute</td><td>Gateway 가 TLS 핸드셰이크를 <b>풀지 않고</b> 백엔드로 넘김. <code>certificateRefs</code> 는 <b>비어야</b> 함(검증 오류). <code>TLSRoute</code> 만 붙고 SNI(<code>hostname</code>) 매칭은 L4 로드밸런서 수준에서 이뤄짐. 백엔드가 직접 인증서 처리(예: mTLS 종단, DB)</td></tr>
+        </table>
+
+        <p><b>hostname 교집합(intersection)</b> — Route 가 붙으려면 Listener <code>hostname</code> 과 Route <code>hostname</code> 이 겹쳐야 합니다. 둘 다 정확하면 같아야, 한쪽이 와일드카드면 상대 정확 이름이 그 와일드카드에 들어가야, 둘 다 와일드카드면 겹치면 됩니다(예: 리스너 <code>*.example.com</code> ↔ 라우트 <code>api.example.com</code> → 교집합 <code>api.example.com</code>; 리스너 <code>*.com</code> ↔ 라우트 <code>*.example.com</code> → <code>*.example.com</code>). <b>hostname 생략 = <code>*</code></b>. 겹치지 않으면 Route <code>Accepted=False</code>, reason <code>NoMatchingListenerHostname</code>. 라우트를 붙였는데 네임스페이스·종류가 허용 안 되면 <code>Accepted=False</code>, <code>NotAllowedByListeners</code>.</p>
+
+        <p><b>리스너/라우트 우선순위</b> — 같은 포트·프로토콜에 hostname 이 다른 리스너가 여러 개면 요청 호스트를 <b>가장 구체적인</b> 리스너로 보냅니다: 정확 일치 → 점이 더 많은(더 구체적인) 와일드카드 → 일반 와일드카드(<code>*</code>/빈 값). 예: <code>foo.example.com</code> &gt; <code>*.example.com</code> &gt; <code>*.com</code> &gt; <code>*</code>. 같은 리스너에 여러 Route 가 매칭되면 ① 경로의 가장 구체적인 매칭 ② <b>먼저 생성된</b> Route ③ 이름 알파벳(<code>ns/name</code>) 순. 같은 포트·프로토콜에서 hostname 이 완전히 겹치는(=distinct 하지 않은) 리스너는 <b>둘 다 <code>Conflicted=True</code></b>(reason <code>HostnameConflict</code>·<code>ProtocolConflict</code>)이고 구현은 그중 하나를 임의로 고르면 안 됩니다.</p>
+
+        <p><b>교차 네임스페이스 — <code>ReferenceGrant</code></b> — Gateway API 는 네임스페이스 경계를 넘는 참조를 <b>“대상 리소스가 있는 네임스페이스”의 ReferenceGrant</b> 로만 허용합니다(<code>gateway.networking.k8s.io/v1beta1</code>).</p>
+        <ul>
+          <li><b>Route → Service</b> (예: <code>team-a</code> 의 HTTPRoute → <code>team-b</code> 의 Service): <code>team-b</code> 에 ReferenceGrant — <code>from</code>: <code>gateway.networking.k8s.io</code> / <code>HTTPRoute</code> / <code>team-a</code>, <code>to</code>: <code>""</code>(core) / <code>Service</code> / <code>web</code>.</li>
+          <li><b>Gateway → TLS Secret</b> (예: <code>infra</code> 의 Gateway 리스너가 <code>certs</code> 의 Secret <code>edge-tls</code> 를 참조): <code>certs</code> 에 ReferenceGrant — <code>from</code>: <code>gateway.networking.k8s.io</code> / <code>Gateway</code> / <code>infra</code>, <code>to</code>: <code>""</code> / <code>Secret</code> / <code>edge-tls</code>.</li>
+          <li><b>Route → Gateway(다른 ns 의 parentRef)</b>: Gateway 가 있는 ns 에 ReferenceGrant — <code>from</code>: <code>HTTPRoute</code> / Route ns, <code>to</code>: <code>Gateway</code> / Gateway 이름.</li>
+          <li><code>to[].name</code> 은 선택(비우면 그 kind 전체), <code>to[].group</code> 은 core 는 <code>""</code>. grant 가 없으면 데이터 플레인은 500 을 내고, 상태는 <code>ResolvedRefs=False</code> / reason <code>RefNotPermitted</code> 입니다.</li>
+        </ul>
+
+        <pre><code>apiVersion: gateway.networking.k8s.io/v1beta1
+kind: ReferenceGrant
+metadata:
+  name: allow-gateway-edge-tls
+  namespace: certs                       # 대상(Secret)이 있는 네임스페이스
+spec:
+  from:
+    - group: gateway.networking.k8s.io
+      kind: Gateway
+      namespace: infra                   # 참조하는 쪽
+  to:
+    - group: ""
+      kind: Secret
+      name: edge-tls
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata: { name: edge, namespace: infra }
+spec:
+  gatewayClassName: example
+  listeners:
+    - name: https-web
+      protocol: HTTPS
+      port: 443
+      hostname: "*.shop.example.com"
+      tls:
+        mode: Terminate
+        certificateRefs:
+          - group: ""
+            kind: Secret
+            name: edge-tls
+            namespace: certs             # 다른 ns → ReferenceGrant 필요
+      allowedRoutes:
+        namespaces:
+          from: Selector
+          selector:
+            matchLabels: { shared-gw: "true" }
+        kinds:
+          - group: gateway.networking.k8s.io
+            kind: HTTPRoute</code></pre>
+
+        <table class="tbl tbl-key">
+          <colgroup><col class="k"><col><col></colgroup>
+          <tr><th>status condition</th><th>어디에</th><th>False 일 때 대표 reason</th></tr>
+          <tr><td><code>Accepted</code></td><td>Listener · Route</td><td>Listener: <code>PortUnavailable</code>·<code>UnsupportedProtocol</code>·<code>Invalid</code>. Route: <code>NotAllowedByListeners</code>·<code>NoMatchingListenerHostname</code>·<code>NoMatchingParent</code></td></tr>
+          <tr><td><code>Programmed</code></td><td>Listener (Gateway)</td><td>설정은 유효하나 데이터 플레인이 아직 없음 — <code>Invalid</code>·<code>Pending</code>·<code>AddressNotAssigned</code>. True 면 프록시에 실제 반영</td></tr>
+          <tr><td><code>ResolvedRefs</code></td><td>Listener · Route</td><td>Listener: <code>InvalidCertificateRef</code>(Secret 없음·키 오류)·<code>InvalidRouteKinds</code>·<code>RefNotPermitted</code>(ReferenceGrant 없음). Route: <code>BackendNotFound</code>·<code>InvalidKind</code>·<code>RefNotPermitted</code></td></tr>
+          <tr><td><code>Conflicted</code></td><td>Listener</td><td><code>HostnameConflict</code>·<code>ProtocolConflict</code> — 같은 포트에서 리스너가 구별되지 않음. Gateway 전체에는 <code>ListenersNotValid</code></td></tr>
+        </table>
+
+        <pre><code>kubectl -n infra get gateway edge -o jsonpath='{range .status.listeners[*]}{.name}{" Accepted="}{.conditions[?(@.type=="Accepted")].status}{"/"}{.conditions[?(@.type=="Accepted")].reason}{" Programmed="}{.conditions[?(@.type=="Programmed")].status}{" ResolvedRefs="}{.conditions[?(@.type=="ResolvedRefs")].status}{"/"}{.conditions[?(@.type=="ResolvedRefs")].reason}{" Conflicted="}{.conditions[?(@.type=="Conflicted")].status}{"\n"}{end}'
+kubectl -n team-a describe httproute web | sed -n '/Conditions:/,$p'
+kubectl -n team-a get httproute web -o jsonpath='{range .status.parents[*]}{.parentRef.name}{" "}{range .conditions[*]}{.type}{"="}{.status}{"/"}{.reason}{" "}{end}{"\n"}{end}'
+kubectl get referencegrant -A
+kubectl -n certs get secret edge-tls -o jsonpath='{.type}{"\n"}{.data.tls\.crt}' | head -c 120</code></pre>
+        <div class="callout"><b>시험 포인트</b> — <code>allowedRoutes.namespaces.from</code> 기본은 <code>Same</code>(<code>Selector</code> 는 <code>namespaces.selector</code> 와 함께만). 와일드카드는 맨 앞 <code>*.</code> 만이며 <b>여러 레이블</b>을 매칭하고 우선순위는 정확 &gt; 구체 와일드카드 &gt; <code>*</code>. <code>Terminate</code> 는 <code>certificateRefs</code> 필수·HTTPS·HTTPRoute, <code>Passthrough</code> 는 <code>certificateRefs</code> 금지·TLS·TLSRoute. 교차 ns 참조는 <b>대상 ns</b> 의 ReferenceGrant(<code>from</code> Gateway/HTTPRoute → <code>to</code> Secret/Service). 상태는 <code>Accepted</code>·<code>Programmed</code>·<code>ResolvedRefs</code>·<code>Conflicted</code>, 권한 없으면 <code>RefNotPermitted</code>.</div>
+      </div>
+    </details>
+
+    <details class="acc">
+      <summary><span class="num">3</span><span class="t">Ingress 고급 라우팅 · 우선순위 — <b><code>Exact</code>(정확·대소문자 구분) vs <code>Prefix</code>(<code>/</code> 경계 요소 단위) vs <code>ImplementationSpecific</code> · 최장 경로 우선, 같은 길이면 Exact · <code>defaultBackend</code> · IngressClass 와 <code>ingressclass.kubernetes.io/is-default-class: "true"</code> · ingress-nginx <code>canary</code>(<code>by-header</code> → <code>by-cookie</code> → <code>weight</code>) · <code>upstream-vhost</code> · <code>backend-protocol</code> · 같은 host+path 는 <b>가장 오래된 Ingress</b> 승, canary 만 예외</b></span><span class="arrow">▾</span></summary>
+      <div class="acc-body">
+        <p>Ingress 는 <code>networking.k8s.io/v1</code> 로 동결(frozen)된 API 이고 실제 동작은 IngressClass 가 가리키는 컨트롤러(여기서는 ingress-nginx)가 합니다. <code>pathType</code> 은 <b>필수</b> 입니다 — 빠뜨리면 API 검증이 거절합니다(<code>pathType: Required value</code>).</p>
+
+        <table class="tbl tbl-key">
+          <colgroup><col class="k"><col><col></colgroup>
+          <tr><th>pathType</th><th>매칭 규칙</th><th>예</th></tr>
+          <tr><td><code>Exact</code></td><td>URL 경로가 <b>정확히</b> 같고 대소문자 구분. 끝 슬래시도 구분</td><td><code>/foo</code> 는 <code>/foo</code> 만. <code>/foo/</code>·<code>/foo/bar</code>·<code>/bar</code> 는 불일치</td></tr>
+          <tr><td><code>Prefix</code></td><td><code>/</code> 로 쪼갠 <b>경로 요소 단위</b> 접두사, 대소문자 구분</td><td><code>/foo</code> 는 <code>/foo</code>·<code>/foo/</code>·<code>/foo/bar</code>·<code>/foo/baz</code> 매칭. <code>/foo/barbaz</code> 는 <b>불일치</b>(마지막 요소가 부분 문자열이라도 안 됨). <code>/</code> 는 모든 경로</td></tr>
+          <tr><td><code>ImplementationSpecific</code></td><td>컨트롤러에 위임 — ingress-nginx 는 정규식(RE2) 경로로 취급(<code>~</code> 접두사 대신 <code>use-regex</code>/<code>rewrite-target</code> 과 함께)</td><td>컨트롤러마다 해석이 달라 이식성 없음</td></tr>
+        </table>
+
+        <p><b>우선순위</b> — 요청 경로에 매칭되는 규칙이 여럿이면 <b>가장 긴(구체적인) 경로</b>가 이깁니다. 길이가 같으면 <code>Exact</code> &gt; <code>Prefix</code>. 예: <code>/</code>(Prefix)·<code>/api</code>(Prefix)·<code>/api/v1</code>(Exact) 가 있으면 <code>/api/v1/users</code> 는 <code>/api</code> 로(Exact 는 불일치), <code>/api/v1</code> 는 Exact 로, <code>/api-docs</code> 는 <code>/</code> 로(요소 경계 <code>/api</code> 와 불일치). 그래서 흔한 버그가 “<code>/api</code> Prefix 를 추가했는데 <code>/</code> 로 가고 있다” → 경로 요소·<code>pathType</code>·<code>ingressClassName</code> 확인.</p>
+
+        <p><b><code>defaultBackend</code> · IngressClass</b> — <code>spec.rules</code> 가 비면 <code>defaultBackend</code> 가 <b>필수</b>이고 모든 트래픽을 그 백엔드로 보냅니다(아니면 검증 오류). 규칙이 있지만 어느 host/path 와도 매칭되지 않는 요청은 컨트롤러 기본 백엔드로 가고(ingress-nginx 는 <code>default backend - 404</code>), <code>defaultBackend</code> 가 있으면 그리로 갑니다. <code>ingressClassName</code> 을 생략하면 클러스터에서 <b>기본 IngressClass</b>(IngressClass 에 <code>ingressclass.kubernetes.io/is-default-class: "true"</code>, 기본 1개 권장)가 쓰입니다 — 클래스가 없거나 컨트롤러와 안 맞으면 <code>kubectl describe ingress</code> 에 <code>ingressClassName ... no matches for kind</code> 또는 컨트롤러가 이벤트를 남기지 않고 아무 응답도 없는 상태가 됩니다.</p>
+
+        <p><b>ingress-nginx 고급 주석</b></p>
+        <ul>
+          <li><b>Canary</b> — <code>nginx.ingress.kubernetes.io/canary: "true"</code> + 다음 중: <code>canary-by-header</code>(헤더 값이 <code>always</code> 면 카나리, <code>never</code> 면 원본, 그 밖의 값은 이 규칙을 무시하고 다음 우선순위로), <code>canary-by-header-value</code>(지정 값과 같을 때만 카나리·<code>by-header</code> 와 함께), <code>canary-by-header-pattern</code>(이름과 달리 값에 대한 PCRE 정규식), <code>canary-by-cookie</code>(<code>always</code>/<code>never</code>), <code>canary-weight</code>(0~<code>canary-weight-total</code>, 기본 total 100). <b>우선순위: header → cookie → weight.</b> 카나리 Ingress 는 주 Ingress 와 <b>같은 host·path</b> 를 가지며 다른 주석 대부분은 무시됩니다(상속). 한 규칙에 카나리 Ingress 는 <b>최대 1개</b>.</li>
+          <li><b><code>upstream-vhost</code></b> — NGINX 가 업스트림으로 보낼 때의 <code>Host</code> 헤더 값을 바꿉니다(<code>proxy_set_header Host &lt;값&gt;</code>). 백엔드가 가상호스트(SNI·Host 기반 라우팅)일 때 유용. 들어오는 요청의 Host 를 “검증”하는 필드가 아니고, 백엔드 TLS 인증서 검증용 이름(<code>proxy_ssl_name</code>)과도 별개입니다.</li>
+          <li><b><code>backend-protocol</code></b> — NGINX ↔ 업스트림 연결 프로토콜: <code>HTTP</code>(기본)·<code>HTTPS</code>·<code>AUTO_HTTP</code>·<code>GRPC</code>·<code>GRPCS</code>·<code>FCGI</code>. 백엔드가 TLS 면 <code>HTTPS</code>(자체 서명이면 <code>proxy-ssl-verify: "off"</code>), gRPC 면 <code>GRPC</code>/<code>GRPCS</code>. 이걸 안 바꾸고 HTTP 로 보내면 400·502·핸드셰이크 실패가 납니다.</li>
+          <li>(참고) <code>rewrite-target</code> 의 정규식 그룹(<code>$1</code>·<code>$2</code>)과 <code>use-regex: "true"</code>, <code>proxy-body-size</code>·<code>proxy-read-timeout</code>·<code>affinity</code> 등은 그대로입니다.</li>
+        </ul>
+
+        <p><b>여러 Ingress 병합과 충돌</b> — ingress-nginx 는 <b>같은 host</b> 를 가진 여러 Ingress 의 규칙을 하나의 NGINX <code>server</code> 블록으로 합칩니다(So 같은 host 를 여러 팀이 나눠 가질 수 있음). 그때 <b>같은 host+path</b> 가 둘 이상의 Ingress 에 있으면 <b>가장 먼저 생성된(creationTimestamp 가 오래된) Ingress 의 규칙이 이기고</b> 새 규칙은 무시됩니다(로그에 경고). 예외는 <b>canary: "true"</b> 로 표시한 Ingress — 주 규칙의 대체 백엔드로 병합됩니다. 최근 ingress-nginx validating admission webhook 은 같은 host+path 중복을 <code>host "x" and path "y" is already defined in ingress ns/name</code> 으로 거절하기도 합니다(둘 다 canary 이거나 둘 다 아닐 때). 부분 겹침(<code>/</code> 와 <code>/api</code>)은 정상이며 최장 경로가 이깁니다.</p>
+
+        <pre><code>apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: app-new
+  namespace: web
+  annotations:
+    nginx.ingress.kubernetes.io/canary: "true"
+    nginx.ingress.kubernetes.io/canary-by-header: "X-Canary"
+    nginx.ingress.kubernetes.io/canary-weight: "20"
+spec:
+  ingressClassName: nginx
+  rules:
+    - host: app.example.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend: { service: { name: app-v2, port: { number: 8080 } } }
+---
+# 업스트림 TLS + Host 재정의 (일반 Ingress, 주석)
+# nginx.ingress.kubernetes.io/backend-protocol: "HTTPS"
+# nginx.ingress.kubernetes.io/proxy-ssl-verify: "off"
+# nginx.ingress.kubernetes.io/upstream-vhost: "api.internal"
+
+$ curl -sk -H "Host: app.example.com" -H "X-Canary: always" https://ingress-ip/    # → app-v2
+$ curl -sk -H "Host: app.example.com" -H "X-Canary: never"  https://ingress-ip/    # → app-v1
+$ curl -sk -H "Host: app.example.com" https://ingress-ip/                           # → 20% app-v2
+$ kubectl get ingress -n web -o custom-columns=NAME:.metadata.name,HOST:.spec.rules[*].host,PATH:.spec.rules[*].http.paths[*].path,TYPE:.spec.rules[*].http.paths[*].pathType,CREATED:.metadata.creationTimestamp
+$ kubectl get ingressclass; kubectl get ingressclass nginx -o jsonpath='{.metadata.annotations}{"\n"}{.spec.controller}{"\n"}'
+$ kubectl describe ingress -n web app | sed -n '/Annotations:/p;/Rules:/,/Events:/p'
+$ kubectl -n ingress-nginx logs deploy/ingress-nginx-controller --tail=60 | grep -i -E 'canary|duplicate|overlap|conflict'</code></pre>
+        <div class="callout"><b>시험 포인트</b> — <code>Prefix</code> 는 <code>/</code> 경계 요소 단위(대소문자 구분), <code>/foo</code> 는 <code>/foo/barbaz</code> 와 불일치. 최장 경로 우선, 같은 길이면 <code>Exact</code> &gt; <code>Prefix</code>. <code>rules</code> 가 없으면 <code>defaultBackend</code> 필수, <code>ingressclass.kubernetes.io/is-default-class: "true"</code> 가 기본 클래스. ingress-nginx canary 우선순위 <b>by-header → by-cookie → weight</b>(<code>always</code>/<code>never</code>, 그 외 값은 무시), 같은 host+path 는 <b>가장 오래된 Ingress</b> 승(canary 만 예외). <code>backend-protocol: HTTPS</code> 는 업스트림 TLS, <code>upstream-vhost</code> 는 보내는 Host 헤더 값.</div>
+      </div>
+    </details>
+
+    <details class="acc">
+      <summary><span class="num">4</span><span class="t"><code>kube-proxy</code> 심화 — <b><code>nodePortAddresses</code>(<code>--nodeport-addresses</code>) CIDR 바인딩 제한 · <code>sessionAffinity</code> <code>ClientIP</code> <code>timeoutSeconds</code> 기본 <b>10800</b>(3h)·최대 <b>86400</b>(24h) · <code>externalTrafficPolicy: Cluster</code> SNAT 로 클라이언트 IP 소실 → affinity 쏠림 · <code>conntrack</code> <code>maxPerCore</code> 32768·<code>min</code> 131072·<code>tcpEstablishedTimeout</code> 24h·<code>tcpCloseWaitTimeout</code> 1h·<code>nf_conntrack_max</code>=maxPerCore×core(≥min)·bucket≈max/4 · <code>service.kubernetes.io/headless</code> 라벨은 kube-proxy 가 제외</b></span><span class="arrow">▾</span></summary>
+      <div class="acc-body">
+        <p>kube-proxy 는 노드마다 떠서 Service·EndpointSlice 를 보고 트래픽 규칙을 만듭니다. 모드: <code>iptables</code>(오래된 기본)·<code>ipvs</code>(v1.11 GA, 커널 IPVS 모듈 필요, 자체 커넥션 테이블)·<code>nftables</code>(v1.33 GA, 커널 5.13+, 기본은 아직 iptables)·<code>userspace</code>(레거시)·<code>kernelspace</code>(Windows). 설정은 <code>KubeProxyConfiguration</code>(<code>apiVersion: kubeproxy.config.k8s.io/v1alpha1</code>) ConfigMap <code>kube-system/kube-proxy</code> 와 <code>--config</code> 로 들어갑니다.</p>
+
+        <table class="tbl tbl-key">
+          <colgroup><col class="k"><col><col></colgroup>
+          <tr><th>설정</th><th>값</th><th>동작·함정</th></tr>
+          <tr><td><code>nodePortAddresses</code><br>(<code>--nodeport-addresses</code>)</td><td>CIDR 목록(쉼표 구분) · 빈 목록(기본) · <code>primary</code></td><td>NodePort 를 <b>어느 노드 IP 에 바인딩</b>할지 제한. 빈 목록(iptables 기본) = 모든 로컬 인터페이스. 예: <code>["127.0.0.0/8"]</code> 이면 NodePort 가 루프백에만 열리고, <code>["10.0.0.0/8"]</code> 이면 노드의 10.x IP 로는 되고 <code>127.0.0.1:&lt;nodePort&gt;</code> 는 <b>안 됨</b>. <code>primary</code> 는 노드 주 IP만(nftables 모드 기본). NodePort 범위 기본 30000–32767(<code>kube-apiserver --service-node-port-range</code>)</td></tr>
+          <tr><td><code>sessionAffinity</code></td><td><code>None</code>(기본) / <code>ClientIP</code></td><td><code>ClientIP</code> 면 kube-proxy 가 <b>본 소스 IP</b> 기준으로 같은 백엔드에 고정. <code>sessionAffinityConfig.clientIP.timeoutSeconds</code> 기본 <b>10800</b>(3시간), 범위 1–<b>86400</b>(24시간)</td></tr>
+          <tr><td><code>externalTrafficPolicy: Cluster</code> vs <code>Local</code></td><td>NodePort/LoadBalancer</td><td><code>Cluster</code> 는 다른 노드의 Pod 로 보내기 위해 출발지 IP 를 <b>노드 IP 로 SNAT</b> → kube-proxy 가 보는 소스 IP 가 모든 외부 클라이언트에 대해 노드 IP 하나로 합쳐져 <code>ClientIP</code> affinity 가 <b>한 Pod 로 몰림</b>. <code>Local</code> 은 그 노드의 Pod 로만 보내 원본 IP 보존(로컬 엔드포인트 없으면 드롭, <code>healthCheckNodePort</code> 기본 200/503). 같은 함정이 다중 인스턴스 NAT·프록시 뒤에서도</td></tr>
+          <tr><td><code>internalTrafficPolicy</code></td><td><code>Cluster</code>(기본) / <code>Local</code></td><td>ClusterIP 를 노드 로컬 엔드포인트로만 보낼지. <code>Local</code> 에서 로컬 엔드포인트가 없으면 연결이 끊김</td></tr>
+          <tr><td><code>conntrack.maxPerCore</code></td><td>기본 32768</td><td><code>nf_conntrack_max</code> = maxPerCore × 코어 수. 0 이면 제한을 건드리지 않음(그리고 <code>min</code> 무시)</td></tr>
+          <tr><td><code>conntrack.min</code></td><td>기본 131072</td><td>코어가 적어 maxPerCore×core 가 이보다 작으면 이 값을 최소로 사용</td></tr>
+          <tr><td><code>conntrack.tcpEstablishedTimeout</code></td><td>기본 24h(86400s)</td><td>설정된 TCP 커넥션의 idle 유지 시간. 커널 자체 기본은 5일(432000s)이라 kube-proxy 가 24h 로 낮춤. 0 이면 커널 값 유지</td></tr>
+          <tr><td><code>conntrack.tcpCloseWaitTimeout</code></td><td>기본 1h(3600s)</td><td>CLOSE_WAIT 상태 conntrack 엔트리 유지 시간(커널 기본 60s). <code>tcpBeLiberal</code>·<code>udpTimeout</code>(30s)·<code>udpStreamTimeout</code>(300s)도 있음</td></tr>
+          <tr><td><code>nf_conntrack_buckets</code></td><td>보통 읽기 전용(sysctl)</td><td>해시 버킷 수. 일반적으로 <code>nf_conntrack_max / 4</code>로 잡히며(모듈 로드 시 메모리 기반 기본값) 버킷을 직접 올리기보다 <code>max</code>·<code>maxPerCore</code>·timeout 을 조정합니다. <code>nf_conntrack_count</code> 가 <code>nf_conntrack_max</code> 에 근접하면 <code>nf_conntrack: table full, dropping packet</code> 으로 새 연결이 드롭</td></tr>
+        </table>
+
+        <p><b>헤드리스 Service 와 라벨</b> — <code>spec.clusterIP: None</code> 인 헤드리스 Service 는 ClusterIP·룰이 없어 <b>kube-proxy 가 처리하지 않습니다</b>(DNS 가 Pod IP 를 직접 응답). 컨트롤러는 헤드리스 Service 의 EndpointSlice/Endpoints 에 <code>service.kubernetes.io/headless</code> 라벨을 붙이고, kube-proxy 는 이 라벨을 선택자로 <b>인포머 단계에서 제외</b>해 아예 보지도 않습니다. 비슷하게 <code>service.kubernetes.io/service-proxy-name</code> 라벨이 있는 Service 는 이름이 같은 프록시(예: Cilium)가 맡도록 kube-proxy 가 건너뜁니다. <code>ExternalName</code> Service 도 kube-proxy 룰이 없고 DNS CNAME 만 생깁니다.</p>
+
+        <p><b>진단 사고 순서</b> — ① 증상이 “특정 주소/포트에서만 안 됨”이면 <code>nodePortAddresses</code>·방화벽·SecurityGroup. ② “같은 Pod 로 몰림”이면 <code>sessionAffinity</code> 와 <code>externalTrafficPolicy</code>(SNAT). ③ “간헐적 연결 드롭·타임아웃, dmesg 에 table full”이면 conntrack 포화 — <code>nf_conntrack_count</code>/<code>max</code>·<code>dmesg | grep -i conntrack</code>. ④ 규칙 자체가 없는지 <code>iptables-save -t nat | grep &lt;clusterIP&gt;</code>·<code>ipvsadm -Ln</code>·<code>nft list table ip kube-proxy</code>. ⑤ kube-proxy 로그와 <code>kubectl -n kube-system get configmap kube-proxy -o yaml</code> 의 <code>mode</code>·<code>nodePortAddresses</code>·<code>conntrack</code>·<code>sessionAffinity</code> 를 봅니다.</p>
+
+        <pre><code>kubectl -n kube-system get configmap kube-proxy -o yaml | sed -n '/mode:/,/clientConnection:/p'
+kubectl -n kube-system get pods -o wide --selector k8s-app=kube-proxy
+kubectl -n kube-system logs ds/kube-proxy --tail=80 | grep -i -E 'conntrack|error|nodeport'
+kubectl -n kube-system get configmap kube-proxy -o jsonpath='{.data.config\.conf}' | grep -E 'mode:|nodePortAddresses|maxPerCore|min:|tcp|sessionAffinity'
+iptables-save -t nat | grep -E 'KUBE-NODEPORTS|KUBE-SVC-<hash>' | head
+sudo sysctl net.netfilter.nf_conntrack_count net.netfilter.nf_conntrack_max net.netfilter.nf_conntrack_buckets
+sudo dmesg | grep -i conntrack | tail -5; sudo conntrack -L 2>/dev/null | wc -l
+kubectl get svc checkout -o jsonpath='{.spec.type}{" "}{.spec.sessionAffinity}{" "}{.spec.sessionAffinityConfig}{" "}{.spec.externalTrafficPolicy}{"\n"}'
+kubectl get endpointslice -l kubernetes.io/service-name=headless-db -o jsonpath='{.items[0].metadata.labels}{"\n"}'</code></pre>
+        <div class="callout"><b>시험 포인트</b> — <code>nodePortAddresses</code> 는 NodePort 바인딩 주소 제한(빈 값=모든 인터페이스, <code>127.0.0.0/8</code> 이면 루프백만, 범위 안 CIDR 이 아닌 IP 에는 안 열림). <code>sessionAffinity: ClientIP</code> 의 <code>timeoutSeconds</code> 는 기본 10800·최대 86400, <code>externalTrafficPolicy: Cluster</code> 는 SNAT 로 소스 IP 를 잃어 affinity 가 노드 IP 하나로 쏠립니다. <code>conntrack.maxPerCore</code> 32768·<code>min</code> 131072 → <code>nf_conntrack_max</code>=maxPerCore×core(최소 min), <code>tcpEstablishedTimeout</code> 24h·<code>tcpCloseWaitTimeout</code> 1h, 버킷 ≈ max/4. 헤드리스 Service 는 <code>service.kubernetes.io/headless</code> 라벨로 kube-proxy 가 제외합니다.</div>
+      </div>
+    </details>
+
+    <details class="acc">
+      <summary><span class="num">5</span><span class="t">네트워크 경계 · DNS 커스텀 — <b><code>hostPort</code> 스케줄링(NodePorts 필터 → <code>didn't have free ports for the requested pod ports</code>) vs <code>hostNetwork</code>(노드 netns 공유·<code>hostPort</code>=<code>containerPort</code>·<code>ClusterFirstWithHostNet</code>) · <code>Service ports[].appProtocol</code>(IANA <code>http</code>·<code>https</code>·<code>grpc</code> / <code>kubernetes.io/h2c</code>·<code>ws</code>·<code>wss</code>) · <code>dnsPolicy: None</code> vs <code>ClusterFirst</code> 와 <code>dnsConfig</code> 병합(이름서버 합쳐 3개로 잘림·search 32개·ndots 덮어쓰기) · Multus <code>NetworkAttachmentDefinition</code> 개념</b></span><span class="arrow">▾</span></summary>
+      <div class="acc-body">
+        <p><b><code>hostPort</code> vs <code>hostNetwork</code></b> — 둘 다 “Pod 포트를 노드 포트로” 보이지만 층이 다릅니다.</p>
+        <table class="tbl tbl-key">
+          <colgroup><col class="k"><col><col></colgroup>
+          <tr><th>구분</th><th><code>hostPort</code></th><th><code>hostNetwork: true</code></th></tr>
+          <tr><td>의미</td><td>Pod 는 자기 네트워크 네임스페이스(<code>eth0</code>=Pod IP)를 쓰고, kubelet(CNI portmap)이 <code>&lt;노드IP&gt;:hostPort</code> → <code>&lt;PodIP&gt;:containerPort</code> 를 포워딩</td><td>Pod 가 <b>노드의 네트워크 네임스페이스</b>를 그대로 사용 — Pod IP 가 노드 IP, 모든 인터페이스·<code>localhost</code> 가 노드 것. <code>hostPort</code> 는 무시되고 <b><code>containerPort</code> 와 같아야</b>(생략 시 containerPort 로 기본 채워짐)</td></tr>
+          <tr><td>스케줄링</td><td>스케줄러 <b>NodePorts 필터</b>가 노드에서 그 포트가 이미 쓰이는지 확인 — 다른 Pod 의 <code>hostPort</code>(또는 hostNetwork Pod 의 <code>containerPort</code>)와 겹치면 <code>node(s) didn't have free ports for the requested pod ports</code> 로 탈락</td><td>같은 방식으로 노드 포트가 예약된 것으로 계산(아래 <code>hostPort</code> 값으로). 노드당 1개만(같은 포트를 쓰는 경우)</td></tr>
+          <tr><td>DNS</td><td>일반 Pod 처럼 <code>ClusterFirst</code>(기본)</td><td><code>ClusterFirst</code> 를 그대로 두면 <b><code>Default</code> 로 폴백</b> — 클러스터 서비스 이름이 안 풀림. <code>dnsPolicy: ClusterFirstWithHostNet</code> 을 명시해야 CoreDNS 사용</td></tr>
+          <tr><td>함정</td><td>스케줄러는 <b>Pod</b> 만 계산 — 노드에서 직접 도는 데몬이 쓰는 포트는 모름(런타임 bind 실패). <code>hostIP</code> 로 바인딩 주소를 좁힐 수 있음</td><td>호스트 데몬과 포트 충돌, 보안 경계 약화(PSA restricted 불가), <code>hostPID</code>·<code>hostIPC</code> 와 함께 대표적 경계 위반</td></tr>
+        </table>
+        <pre><code>kubectl -n edge get pod -o wide
+kubectl -n edge describe pod agent-1 | sed -n '/Node:/p;/Ports:/p;/Events:/,$p'
+kubectl get pods -A -o jsonpath='{range .items[*]}{.metadata.namespace}{"/"}{.metadata.name}{" hostNetwork="}{.spec.hostNetwork}{" ports="}{range .spec.containers[*].ports[*]}{.hostPort}{"→"}{.containerPort}{" "}{end}{"\n"}{end}' | grep -v 'hostNetwork=&lt;nil&gt; ports= '
+kubectl -n edge get pod hostagent -o jsonpath='{.spec.hostNetwork}{" "}{.spec.dnsPolicy}{" "}{.spec.containers[*].ports}{"\n"}'</code></pre>
+
+        <p><b><code>Service ports[].appProtocol</code></b> — 포트의 <b>애플리케이션 프로토콜 힌트</b>(v1.20 Stable). kube-proxy 같은 L4 는 읽지 않고, Service Mesh·Gateway API·로드밸런서 구현이 L7 프로토콜을 고르는 데 씁니다(예: Gateway API 가 Service 의 <code>kubernetes.io/h2c</code> 를 보고 백엔드로 HTTP/2 prior knowledge 사용, <code>ws</code> 면 WebSocket). Endpoints·EndpointSlice 의 포트로 <b>미러</b>됩니다. 값 규칙은 Kubernetes 라벨 문법이고 다음 중 하나:</p>
+        <ul>
+          <li><b>IANA 표준 서비스 이름</b>(접두사 없음): <code>http</code>·<code>https</code>·<code>grpc</code>·<code>postgresql</code>·<code>mongodb</code> 등.</li>
+          <li><b>Kubernetes 정의 접두사</b>: <code>kubernetes.io/h2c</code>(HTTP/2 prior-knowledge, 평문 — TLS 위 HTTP/2 는 <code>https</code>), <code>kubernetes.io/ws</code>(WebSocket 평문), <code>kubernetes.io/wss</code>(WebSocket TLS).</li>
+          <li><b>구현 정의 접두사</b>: <code>mycompany.com/my-proto</code>.</li>
+        </ul>
+        <p>값을 비우면 구현이 기본(보통 HTTP/1.1)으로 취급합니다. <code>appProtocol: HTTP2</code> 같은 대문자·비표준 이름은 구현마다 해석이 갈리니(어디는 h2c, 어디는 https) 표준 이름을 씁니다.</p>
+
+        <p><b><code>dnsPolicy</code> 와 <code>dnsConfig</code></b> — <code>dnsPolicy</code> 를 생략하면 <b><code>ClusterFirst</code></b> 입니다(“Default 라는 이름의 값”은 기본값이 아님).</p>
+        <table class="tbl tbl-key">
+          <colgroup><col class="k"><col><col></colgroup>
+          <tr><th>dnsPolicy</th><th>이름서버·검색 도메인 출처</th><th>포인트</th></tr>
+          <tr><td><code>ClusterFirst</code>(기본)</td><td>CoreDNS ClusterIP + <code>&lt;ns&gt;.svc.cluster.local</code>·<code>svc.cluster.local</code>·<code>cluster.local</code> + <code>ndots:5</code>. 클러스터 도메인 밖은 CoreDNS 가 업스트림으로 포워딩</td><td>대부분의 워크로드. <code>dnsConfig</code> 를 주면 <b>병합</b></td></tr>
+          <tr><td><code>Default</code></td><td>노드의 <code>/etc/resolv.conf</code> 를 그대로 상속</td><td>클러스터 서비스 이름을 못 풀 수 있음(CoreDNS 자체 등 특수한 경우)</td></tr>
+          <tr><td><code>ClusterFirstWithHostNet</code></td><td><code>hostNetwork: true</code> Pod 용 <code>ClusterFirst</code></td><td><code>hostNetwork</code> + <code>ClusterFirst</code> 는 조용히 <code>Default</code> 로 폴백 — 꼭 이 값을 명시</td></tr>
+          <tr><td><code>None</code></td><td>노드·클러스터 설정을 <b>전혀</b> 쓰지 않고 <code>dnsConfig</code> 만 사용</td><td><code>dnsConfig.nameservers</code> 에 <b>최소 1개 필수</b>(없으면 API 검증 거절). CoreDNS 를 안 넣으면 <code>*.svc.cluster.local</code> 은 풀리지 않음</td></tr>
+        </table>
+        <p><b><code>dnsConfig</code> 병합 함정</b> — <code>None</code> 이 아닌 정책에서는 <code>dnsConfig</code> 가 정책 결과 위에 <b>덧붙습니다</b>:</p>
+        <ul>
+          <li><code>nameservers</code> — 최대 3개까지 지정 가능하지만, 기존 이름서버 뒤에 <b>덧붙이고 중복을 제거한 뒤 앞의 3개만 남기고 잘립니다.</b> <code>ClusterFirst</code>(CoreDNS 1개)에는 커스텀 이름서버가 <b>2개까지만</b> 실효. 잘리면 <code>DNSConfigForming</code> 경고 이벤트.</li>
+          <li><code>searches</code> — 기존 목록에 병합, 중복 제거. Kubernetes 한도 <b>32개·총 2048자</b>(v1.28 Stable).</li>
+          <li><code>options</code> — 같은 이름의 옵션은 정책이 만든 값을 <b>대체</b>. 예: <code>ndots: "5"</code> 를 <code>"2"</code> 로 덮어쓰기(값은 문자열이어야 함). <code>ndots:2</code> 면 점 2개 이상인 이름은 검색 도메인을 시도하기 전에 FQDN 으로 먼저 질의 — 외부 도메인(<code>api.example.com</code>) 지연을 줄임.</li>
+          <li>확인은 <code>kubectl exec &lt;pod&gt; -- cat /etc/resolv.conf</code>, <code>kubectl get events --field-selector reason=DNSConfigForming</code>.</li>
+        </ul>
+        <pre><code>apiVersion: v1
+kind: Pod
+metadata: { name: resolver, namespace: edge }
+spec:
+  dnsPolicy: ClusterFirst           # 기본. Custom DNS 를 "추가"하고 싶으면 None 이 아니라 이 쪽 + dnsConfig
+  dnsConfig:
+    nameservers: ["192.0.2.53"]     # CoreDNS(1) + 커스텀 1 = 2개(한도 3)
+    searches: ["lab.internal"]      # 기존 search 뒤에 병합·중복 제거
+    options:
+      - { name: ndots, value: "2" } # ClusterFirst 의 ndots:5 를 덮어씀
+  containers: [{ name: c, image: busybox:1.36, command: ["sleep","1d"] }]
+---
+# Multus: 보조 네트워크 (CRD, 클러스터에 Multus DaemonSet 이 있어야 동작)
+apiVersion: k8s.cni.cncf.io/v1
+kind: NetworkAttachmentDefinition
+metadata: { name: sriov-storage, namespace: edge }
+spec:
+  config: '{"cniVersion":"0.3.1","type":"macvlan","master":"eth1","mode":"bridge","ipam":{"type":"whereabouts"}}'
+# Pod 에서: metadata.annotations["k8s.v1.cni.cncf.io/networks"]: "sriov-storage"
+# 결과는 Pod annotation k8s.v1.cni.cncf.io/networks-status 에 남음 (eth0 = 기본 CNI, net1 = 보조)</code></pre>
+
+        <p><b>Multus / 보조 네트워크 개념</b> — 기본 CNI 는 Pod 마다 인터페이스 하나(<code>eth0</code>)와 클러스터 네트워크를 줍니다. Multus 는 여러 CNI 를 체이닝하는 메타 플러그인으로, CRD <code>NetworkAttachmentDefinition</code>(<code>k8s.cni.cncf.io/v1</code>, 네임스페이스 단위)로 보조 네트워크를 정의하고(안에 CNI config JSON: macvlan·ipvlan·bridge·sriov·host-device 등) Pod annotation <code>k8s.v1.cni.cncf.io/networks</code> 로 붙입니다. Pod 에는 <code>net1</code>·<code>net2</code> 인터페이스가 추가됩니다. SR-IOV·DPDK·NFV·스토리지 전용 망·멀티캐스트망처럼 클러스터 네트워크와 분리된 경계가 필요할 때 쓰며, <b>Kubernetes core API 가 아닙니다</b>. 보조 네트워크에는 기본적으로 NetworkPolicy 가 적용되지 않는다(CNI 구현에 따라 다름)는 점도 기억합니다.</p>
+
+        <div class="callout"><b>시험 포인트</b> — <code>hostPort</code> 는 스케줄러 <b>NodePorts</b> 필터가 노드 포트 점유로 판정(<code>didn't have free ports for the requested pod ports</code>), <code>hostNetwork: true</code> 는 노드 netns 공유·<code>hostPort</code>가 <code>containerPort</code> 와 같아야·DNS 는 <code>ClusterFirstWithHostNet</code>. <code>appProtocol</code> 은 IANA 이름(<code>http</code>·<code>https</code>·<code>grpc</code>) 또는 <code>kubernetes.io/h2c</code>·<code>ws</code>·<code>wss</code> 힌트. <code>dnsPolicy: None</code> 은 클러스터 DNS 를 전혀 안 쓰고 <code>nameservers</code> 최소 1개 필수, <code>ClusterFirst</code> + <code>dnsConfig</code> 는 병합 후 이름서버가 3개로 잘리고 <code>ndots</code> 는 <code>options</code> 로 덮어씁니다.</div>
+      </div>
+    </details>
+
+    <details class="acc">
+      <summary><span class="num">6</span><span class="t">실전 <code>kubectl</code>·<code>curl</code>·<code>sysctl</code> — <b>Services &amp; Networking 5축 판독 흐름</b></span><span class="arrow">▾</span></summary>
+      <div class="acc-body">
+        <p>오늘의 다섯 주제는 모두 “<b>어느 층에서 끊겼나</b>”로 갈립니다 — EndpointSlice(백엔드 목록) → Gateway API(리스너·라우트 수용 상태) → Ingress(경로 우선순위·병합) → kube-proxy(노드 룰·conntrack·affinity) → 경계·DNS(hostPort·appProtocol·dnsPolicy) 순으로 내려갑니다.</p>
+        <pre><code># 0) Service ↔ EndpointSlice 가 먼저
+kubectl get svc,endpointslice -n &lt;ns&gt; -l kubernetes.io/service-name=&lt;svc&gt; -o wide
+kubectl get endpointslice -n &lt;ns&gt; -l kubernetes.io/service-name=&lt;svc&gt; -o jsonpath='{range .items[*]}{.addressType} {range .endpoints[*]}{.addresses} ready={.conditions.ready} serving={.conditions.serving} term={.conditions.terminating}{"\n"}{end}{end}'
+# 1) Gateway API — 상태 조건부터
+kubectl get gateway -A; kubectl describe gateway -n &lt;ns&gt; &lt;gw&gt; | sed -n '/Listeners:/,/Events:/p'
+kubectl get httproute -A; kubectl get referencegrant -A
+kubectl get gateway -n &lt;ns&gt; &lt;gw&gt; -o jsonpath='{range .status.listeners[*]}{.name} {range .conditions[*]}{.type}{"="}{.status}{"/"}{.reason}{" "}{end}{"\n"}{end}'
+# 2) Ingress — 클래스·경로·병합
+kubectl get ingressclass; kubectl get ingress -A -o wide
+kubectl describe ingress -n &lt;ns&gt; &lt;ing&gt; | sed -n '/Annotations:/p;/Rules:/,/Events:/p'
+# 3) kube-proxy — 모드·컨피그·룰·conntrack
+kubectl -n kube-system get configmap kube-proxy -o yaml | grep -E 'mode:|nodePortAddresses|maxPerCore|min:|tcpEstablishedTimeout|tcpCloseWaitTimeout|sessionAffinity'
+iptables-save -t nat | grep -c KUBE-SVC; sudo sysctl net.netfilter.nf_conntrack_count net.netfilter.nf_conntrack_max
+# 4) 경계·DNS — hostPort·hostNetwork·resolv.conf
+kubectl get pod -A -o wide | awk '{print $1,$2,$7,$8}'
+kubectl exec -n &lt;ns&gt; &lt;pod&gt; -- cat /etc/resolv.conf
+kubectl get svc -n &lt;ns&gt; -o jsonpath='{range .items[*]}{.metadata.name} {range .spec.ports[*]}{.port}:{.appProtocol}{" "}{end}{"\n"}{end}'
+kubectl get events -A --field-selector reason=DNSConfigForming --sort-by=.lastTimestamp | tail -5</code></pre>
+        <div class="callout"><b>시간 절약</b> — “응답 없음”이면 ① <code>endpointslice</code> 의 <code>ready</code>·<code>serving</code>·<code>terminating</code> 과 <code>ports.name</code> → ② <code>kubectl describe</code> 의 Gateway/Ingress Conditions → ③ 노드 <code>iptables-save</code>·<code>conntrack</code>. “외부에서 노드IP 로만 되고 localhost 로는 안 됨”이면 <code>nodePortAddresses</code>, “클라이언트가 한 Pod 로 몰림”이면 <code>externalTrafficPolicy: Cluster</code> SNAT + <code>sessionAffinity</code>.</div>
+      </div>
+    </details>
+
+    <details class="acc">
+      <summary><span class="num">7</span><span class="t">보너스 — <b>다섯 주제를 증상 → 첫 증거 → 판정으로 한눈에</b></span><span class="arrow">▾</span></summary>
+      <div class="acc-body">
+        <p>“백엔드 목록이 이상하다 · Gateway 라우트가 안 붙는다 · Ingress 경로가 엉뚱한 서비스로 간다 · NodePort/세션/커넥션이 이상하다 · hostPort Pending·DNS 가 안 풀린다” 신고를 받았을 때, 첫 증거 하나로 갈래를 가르는 표입니다.</p>
+        <table class="tbl tbl-key">
+          <colgroup><col class="k"><col></colgroup>
+          <tr><th>갈래 · 증상</th><th>먼저 보는 증거 → 판정 · 조치</th></tr>
+          <tr><td><b>EndpointSlice</b><br>백엔드 0개·롤링 중 503·수동 엔드포인트 무시</td><td><code>kubernetes.io/service-name</code> 라벨·<code>managed-by</code>·<code>ports[].name</code>. <code>ready</code>=<code>serving &amp;&amp; !terminating</code>(<code>publishNotReadyAddresses: true</code> 면 항상 true), terminating 은 모두 terminating 일 때만 라우팅. <code>addressType</code> 불변 → 새 슬라이스. <code>hints.forZones</code> 없거나 로컬 힌트 없으면 클러스터 전체 폴백</td></tr>
+          <tr><td><b>Gateway API</b><br>Route <code>Accepted=False</code>·500·TLS 인증서 오류</td><td><code>allowedRoutes.namespaces.from</code> 기본 <code>Same</code>(<code>Selector</code> 는 <code>namespaces.selector</code> 필요) + hostname 교집합(정확 &gt; 구체 와일드카드 &gt; <code>*</code>, <code>*</code> 여러 레이블). <code>ResolvedRefs=False/RefNotPermitted</code> → <b>대상 ns</b> 에 ReferenceGrant(route→Service, gateway→Secret). <code>Terminate</code> 는 certificateRefs 필수·HTTPRoute, <code>Passthrough</code> 는 금지·TLSRoute. <code>Conflicted</code>=HostnameConflict/ProtocolConflict</td></tr>
+          <tr><td><b>Ingress 우선순위</b><br>경로가 다른 서비스로 가거나 새 규칙이 무시됨</td><td><code>pathType</code>: <code>Exact</code>/<code>Prefix</code>(요소 단위, 대소문자 구분)/<code>ImplementationSpecific</code>. 최장 경로 우선, 같은 길이면 Exact. 같은 host+path 는 <b>가장 오래된 Ingress</b> 승(canary 예외). <code>rules</code> 없으면 <code>defaultBackend</code> 필수. ingress-nginx canary 우선순위 header → cookie → weight(<code>always</code>/<code>never</code>), <code>backend-protocol</code>·<code>upstream-vhost</code></td></tr>
+          <tr><td><b>kube-proxy</b><br>localhost NodePort 실패·세션 쏠림·연결 드롭</td><td><code>nodePortAddresses</code> CIDR(빈 값=전부, <code>127.0.0.0/8</code> 이면 루프백만)<code>·</code>sessionAffinity <code>ClientIP</code> 기본 10800·최대 86400, <code>externalTrafficPolicy: Cluster</code> 는 SNAT → 노드 IP 하나로 affinity 쏠림. conntrack table full → <code>maxPerCore</code> 32768·<code>min</code> 131072·<code>nf_conntrack_max</code>=maxPerCore×core, <code>tcpEstablishedTimeout</code> 24h·<code>tcpCloseWaitTimeout</code> 1h, 버킷 ≈ max/4. 헤드리스는 <code>service.kubernetes.io/headless</code> 라벨로 제외</td></tr>
+          <tr><td><b>경계 · DNS</b><br><code>didn't have free ports</code> Pending·호스트 DNS 만 동작</td><td><code>hostPort</code> → NodePorts 필터(<code>didn't have free ports for the requested pod ports</code>), <code>hostNetwork</code> → 노드 netns·<code>hostPort</code>=<code>containerPort</code>·DNS 는 <code>ClusterFirstWithHostNet</code>. <code>appProtocol</code> 은 <code>http</code>·<code>https</code>·<code>grpc</code> 또는 <code>kubernetes.io/h2c</code>·<code>ws</code>·<code>wss</code>. <code>dnsPolicy: None</code> 은 클러스터 DNS 미사용·nameserver 최소 1개, <code>ClusterFirst</code>+<code>dnsConfig</code> 는 병합 후 이름서버 3개로 잘림·<code>ndots</code> 덮어쓰기</td></tr>
+        </table>
+        <pre><code># 한 화면 요약
+kubectl get endpointslice -A -l kubernetes.io/service-name=&lt;svc&gt; -o wide
+kubectl get gateway,httproute -A; kubectl get referencegrant -A
+kubectl get ingress -A -o custom-columns=NAME:.metadata.name,HOST:.spec.rules[*].host,PATH:.spec.rules[*].http.paths[*].path,TYPE:.spec.rules[*].http.paths[*].pathType
+kubectl -n kube-system get configmap kube-proxy -o yaml | grep -E 'mode:|nodePortAddresses|maxPerCore|tcp'
+sudo sysctl net.netfilter.nf_conntrack_count net.netfilter.nf_conntrack_max; kubectl exec -n &lt;ns&gt; &lt;pod&gt; -- cat /etc/resolv.conf</code></pre>
+        <div class="callout"><b>한 줄 요약</b> — <b>EndpointSlice 는 conditions 3종·라벨·주소타입 불변·힌트 폴백, Gateway API 는 allowedRoutes·hostname 교집합·TLS mode·대상 ns 의 ReferenceGrant·condition 4종, Ingress 는 요소 단위 Prefix·최장 경로·오래된 Ingress 승(canary 예외)·backend-protocol/upstream-vhost, kube-proxy 는 nodePortAddresses·ClientIP 10800/86400 + Cluster SNAT 쏠림·conntrack maxPerCore 32768/24h/1h·headless 제외, 경계는 hostPort=NodePorts 필터 vs hostNetwork·ClusterFirstWithHostNet·appProtocol 표준 이름·dnsPolicy None=클러스터 DNS 배제·dnsConfig 병합 3개 제한</b>이 전부 가릅니다.</div>
+      </div>
+    </details>
+  </section>
+
+  <!-- ===== 퀴즈 ===== -->
+  <section class="sec" id="quiz">
+    <div class="sec-head">
+      <h2>인터랙티브 퀴즈</h2>
+      <span class="hint">한 문항씩 · 고르면 바로 해설</span>
+    </div>
+
+    <div class="quiz-card" id="quizCard">
+      <div class="qtop">
+        <span class="qcount" id="qCount">1 / 5</span>
+        <span class="qtag" id="qTag">Services &amp; Networking</span>
+      </div>
+      <div class="bar"><i id="bar"></i></div>
+
+      <h3 class="qtext" id="qText"></h3>
+      <div id="qCodeWrap"></div>
+      <div class="opts" id="opts"></div>
+
+      <div id="explainWrap"></div>
+
+      <div class="qfoot" id="footWrap" hidden>
+        <button class="next" id="nextBtn" type="button">다음 문제 →</button>
+      </div>
+    </div>
+
+    <div class="result" id="result" hidden>
+      <div class="ring" id="ring">
+        <div class="in">
+          <span class="score" id="scoreNum">0</span>
+          <span class="of" id="scoreOf">0 / 5</span>
+        </div>
+      </div>
+      <h3 class="res-title" id="resTitle">결과</h3>
+      <p class="res-sub" id="resSub"></p>
+
+      <div class="tally">
+        <div><span class="n g" id="tRight">0</span><span class="l">정답</span></div>
+        <div><span class="n r" id="tWrong">0</span><span class="l">오답</span></div>
+        <div><span class="n" id="tScore">0점</span><span class="l">환산 점수</span></div>
+      </div>
+
+      <div class="rev-head">문제별 정오표</div>
+      <div id="revList"></div>
+
+      <div class="actions">
+        <button class="btn dark" id="toggleAll" type="button">전체 해설 보기</button>
+        <button class="btn primary" id="retryWrong" type="button">오답만 다시 풀기</button>
+        <button class="btn dark" id="retryAll" type="button">전체 다시 풀기</button>
+        <a class="btn ghost" href="./index.html" style="width:100%;min-height:54px">대시보드로</a>
+      </div>
+    </div>
+  </section>
+
+  <footer>
+    Day 38 · Services &amp; Networking 심화 — EndpointSlice(<code>discovery.k8s.io/v1</code> · <code>conditions</code> <code>ready</code>=<code>serving &amp;&amp; !terminating</code>(<code>publishNotReadyAddresses: true</code> 면 true) · <code>serving</code> · <code>terminating</code>(deletionTimestamp·모두 terminating 일 때만 라우팅) · <code>kubernetes.io/service-name</code> · <code>endpointslice.kubernetes.io/managed-by</code> · 수동 슬라이스 · <code>skip-mirror</code> · <code>hints.forZones</code>/<code>trafficDistribution</code>·<code>topology-mode: Auto</code> 우선·폴백 · <code>addressType</code> 불변 · <code>service.kubernetes.io/headless</code>) · Gateway API(Listener <code>allowedRoutes.namespaces.from</code> Same/All/Selector · hostname 교집합·<code>*.</code> 여러 레이블·정확 &gt; 구체 와일드카드 &gt; <code>*</code> · <code>tls.mode</code> Terminate/HTTPS/certificateRefs vs Passthrough/TLS/TLSRoute · <code>ReferenceGrant</code> 대상 ns · <code>Accepted</code>·<code>Programmed</code>·<code>ResolvedRefs</code>·<code>Conflicted</code>·<code>RefNotPermitted</code>) · Ingress(<code>Exact</code>·<code>Prefix</code> 요소 단위·<code>ImplementationSpecific</code> · 최장 경로·같은 길이 Exact · <code>defaultBackend</code> · <code>ingressclass.kubernetes.io/is-default-class</code> · ingress-nginx <code>canary</code> by-header→by-cookie→weight · <code>upstream-vhost</code> · <code>backend-protocol</code> HTTP/HTTPS/AUTO_HTTP/GRPC/GRPCS/FCGI · 같은 host+path 가장 오래된 Ingress 승) · kube-proxy(<code>nodePortAddresses</code>·<code>primary</code> · <code>sessionAffinity: ClientIP</code> <code>timeoutSeconds</code> 10800/86400 · <code>externalTrafficPolicy: Cluster</code> SNAT 쏠림 · <code>conntrack</code> <code>maxPerCore</code> 32768·<code>min</code> 131072·<code>tcpEstablishedTimeout</code> 24h·<code>tcpCloseWaitTimeout</code> 1h·<code>nf_conntrack_buckets</code>≈max/4 · <code>service.kubernetes.io/headless</code> 제외) · 경계·DNS(<code>hostPort</code> NodePorts 필터 · <code>hostNetwork</code> <code>hostPort</code>=<code>containerPort</code> · <code>ClusterFirstWithHostNet</code> · <code>appProtocol</code> http/https/grpc·<code>kubernetes.io/h2c</code>·<code>ws</code>·<code>wss</code> · <code>dnsPolicy: None</code> vs <code>ClusterFirst</code> · <code>dnsConfig</code> 병합·이름서버 3개 제한·searches 32개·<code>ndots</code> · Multus <code>NetworkAttachmentDefinition</code>)<br>
+    ready 는 serving &amp;&amp; !terminating 이다 / addressType 은 불변이다 / allowedRoutes 기본은 Same 이다 / ReferenceGrant 는 대상 네임스페이스에 둔다 / Prefix 는 요소 단위다 / 같은 host+path 는 오래된 Ingress 가 이긴다 / ClientIP timeout 기본은 10800·최대 86400 이다 / Cluster 는 SNAT 로 소스 IP 를 잃는다 / maxPerCore 기본은 32768 이다 / hostPort 는 스케줄러가 본다 / dnsPolicy None 은 클러스터 DNS 를 안 쓴다<br>
+    CKA Daily Study · <a href="./index.html">전체 회차 보기</a>
+  </footer>
+</div>
+
+<script>
+(function () {
+  "use strict";
+
+  var QS = [
+  {
+    "n": 1,
+    "tag": "EndpointSlice · conditions 3종 · publishNotReadyAddresses · 라벨 · addressType 불변 · hints",
+    "q": "네임스페이스 `shop` 의 Service `api` 와, 셀렉터 없는 Service `ext-db` 의 EndpointSlice 증거다. 해석으로 가장 정확한 것은?",
+    "code": "$ kubectl -n shop get endpointslices -l kubernetes.io/service-name=api\nNAME        ADDRESSTYPE   PORTS   ENDPOINTS            AGE\napi-7k2xq   IPv4          8080    10.244.1.7,10.244.2.9   18d\n\n$ kubectl -n shop get endpointslice api-7k2xq -o jsonpath='{range .endpoints[*]}{.addresses}{\" ready=\"}{.conditions.ready}{\" serving=\"}{.conditions.serving}{\" term=\"}{.conditions.terminating}{\" zone=\"}{.zone}{\" hints=\"}{.hints}{\"\\n\"}{end}'\n[10.244.1.7] ready=false serving=true term=true zone=zone-a hints={\"forZones\":[{\"name\":\"zone-a\"}]}\n[10.244.2.9] ready=true serving=true term=false zone=zone-b hints={\"forZones\":[{\"name\":\"zone-b\"}]}\n\n$ kubectl -n shop get svc api -o jsonpath='{.spec.clusterIP}{\" publishNotReady=\"}{.spec.publishNotReadyAddresses}{\"\\n\"}'\n10.96.14.20 publishNotReady=<nil>\n\n$ kubectl -n shop get endpointslice ext-db-1 -o jsonpath='{.addressType}{\" \"}{.metadata.labels}{\"\\n\"}'\nIPv4 map[endpointslice.kubernetes.io/managed-by:manual kubernetes.io/service-name:ext-db]\n\n$ kubectl -n shop patch endpointslice ext-db-1 --type=merge -p '{\"addressType\":\"IPv6\"}'\nThe EndpointSlice \"ext-db-1\" is invalid: addressType: Invalid value: \"IPv6\": field is immutable",
+    "opts": [
+      {
+        "t": "`10.244.1.7` 은 Pod 에 deletionTimestamp 가 찍혀 종료 중이지만 아직 `serving=true` 이고, kube-proxy 는 `terminating` 엔드포인트를 원칙적으로 라우팅에서 빼되 **다른 usable 엔드포인트가 하나도 없을 때만** 그 terminating 엔드포인트로 보낸다. `ready` 는 `serving && !terminating` 의 단축이고 이 Service 는 `publishNotReadyAddresses` 가 비어 있어 `ready=false` 가 terminating 과 일치한다. 수동 슬라이스 `ext-db-1` 은 `kubernetes.io/service-name` 라벨로 Service 에 붙고 `endpointslice.kubernetes.io/managed-by: manual` 로 관리 주체를 표시하며, `addressType` 은 생성 후 **불변**이라 IPv6 용 슬라이스를 새로 만들어야 한다. `hints.forZones` 는 보장이 아니라서 힌트가 없거나 클라이언트 존에 힌트된 엔드포인트가 없으면 kube-proxy 는 클러스터 전체로 폴백한다"
+      },
+      {
+        "t": "`ready=false` 는 Readiness probe 를 아직 통과하지 못했다는 뜻일 뿐 termination 과는 무관하고, `terminating=true` 는 컨테이너가 아직 시작되지 않았다는 뜻이다 — `ready=true` 가 될 때까지 기다리면 되고, `addressType` 은 spec 필드이므로 merge patch 로 `IPv6` 로 바꿔 같은 슬라이스를 재사용할 수 있다"
+      },
+      {
+        "t": "`10.244.1.7` 의 `terminating=true` 는 liveness probe 실패로 kubelet 이 컨테이너를 재시작 중이라는 뜻이고, Service 에 `publishNotReadyAddresses: true` 를 켜면 terminating 엔드포인트가 즉시 목록에서 제거되어 롤링 업데이트 중 503 이 사라진다. `managed-by: manual` 슬라이스는 endpoint slice 컨트롤러가 덮어쓴다"
+      },
+      {
+        "t": "`hints.forZones` 가 붙은 엔드포인트는 kube-proxy 가 반드시 그 존으로만 라우팅하며, 로컬 존에 힌트된 엔드포인트가 없어도 다른 존으로 넘어가지 않는다. `addressType` 은 슬라이스에 엔드포인트가 하나도 없을 때에만 바꿀 수 있다"
+      }
+    ],
+    "answer": 0,
+    "why": "EndpointSlice(`discovery.k8s.io/v1`, v1.21 GA)의 `conditions` 는 세 개입니다 — `serving`(Pod 의 `Ready` condition, v1.26 Stable), `terminating`(Pod 에 deletionTimestamp 가 찍힌 순간 true, v1.26 Stable), `ready`(사실상 “`serving && !terminating`” 의 단축). 여기서 `10.244.1.7` 은 `serving=true`·`terminating=true`·`ready=false` 로 정확히 이 관계가 성립합니다. kube-proxy 는 terminating 엔드포인트를 원칙적으로 라우팅에서 제외하지만, **usable 한 엔드포인트가 모두 terminating 뿐이면** serving & terminating 인 엔드포인트로 라우팅해 롤링 업데이트 중 트래픽 유실을 막습니다. `ready` 는 `spec.publishNotReadyAddresses: true` 인 Service 에서는 terminating 이든 준비 전이든 **항상 true** 로 게시됩니다(StatefulSet 헤드리스 피어 발견용). `nil` 은 true 로 해석합니다.\\n라벨 — `kubernetes.io/service-name: <svc>` 는 슬라이스를 Service 에 연결하는 고리이고(그래서 `kubectl get endpointslice -l kubernetes.io/service-name=api`), `endpointslice.kubernetes.io/managed-by` 는 관리 주체 식별자(기본 컨트롤러는 `endpointslice-controller.k8s.io`, 수동은 `manual`)라 서로 덮어쓰지 않습니다. 셀렉터가 있는 Service 는 컨트롤러가 슬라이스를 자동 관리하고, **셀렉터 없는 Service** 는 슬라이스를 직접 만들어야 하며 슬라이스 `ports[].name` 이 Service 포트 `name` 과 같아야 합니다. 옛 Endpoints 리소스 미러링은 v1.33 deprecated 이고, Endpoints 에 `endpointslice.kubernetes.io/skip-mirror: \\\"true\\\"` 라벨로 끌 수 있습니다.\\n`addressType` 은 `IPv4`·`IPv6`·`FQDN` 중 하나로 생성 후 **변경 불가(immutable)** 입니다 — 패치하면 `field is immutable`. 듀얼스택이면 IPv4·IPv6 슬라이스가 따로 존재합니다. 슬라이스는 기본 최대 100개 엔드포인트(`--max-endpoints-per-slice`, 최대 1000)마다 쪼개지고, 같은 엔드포인트가 임시로 두 슬라이스에 중복될 수 있어 클라이언트는 전체 슬라이스를 합쳐 중복을 제거합니다.\\n`hints.forZones`(Topology Aware Routing) — 컨트롤러가 힌트를 붙이면 kube-proxy 는 같은 존의 엔드포인트를 우선하지만, 힌트는 **보장되지 않습니다**. 레거시 `service.kubernetes.io/topology-mode: Auto` 는 대략 존당 3개 이상 엔드포인트·존별 allocatable CPU 배분·모든 노드의 `topology.kubernetes.io/zone` 라벨이 있어야 힌트를 붙이고, 없으면 슬라이스에 힌트가 없거나 일부만 붙어 kube-proxy 가 **클러스터 전체로 폴백**합니다. 로컬 존에 힌트된 엔드포인트가 없을 때도 마찬가지로 폴백합니다. `spec.trafficDistribution: PreferSameZone`(v1.33 Stable)이 권장 방식이고, `topology-mode: Auto` 가 있으면 `trafficDistribution` 보다 우선합니다.\\nB 가 틀린 이유: `ready=false` 는 여기서 terminating 과 정확히 짝이고 `addressType` 은 불변입니다. C 가 틀린 이유: `terminating` 은 liveness 실패·재시작이 아니라 삭제 시점 표시이며 `publishNotReadyAddresses: true` 는 오히려 **준비 안 된 주소까지 게시**하는 옵션입니다. D 가 틀린 이유: 힌트는 선호일 뿐이며 로컬 힌트가 없으면 폴백합니다.",
+    "whyCode": "kubectl -n shop get endpointslice -l kubernetes.io/service-name=api -o wide\nkubectl -n shop get endpointslice api-7k2xq -o jsonpath='{range .endpoints[*]}{.addresses} ready={.conditions.ready} serving={.conditions.serving} terminating={.conditions.terminating} hints={.hints}{\"\\n\"}{end}'\nkubectl -n shop get svc api -o jsonpath='{.spec.publishNotReadyAddresses}{\" \"}{.spec.trafficDistribution}{\" \"}{.metadata.annotations}{\"\\n\"}'\nkubectl -n shop get endpointslice -l kubernetes.io/service-name=ext-db -o jsonpath='{range .items[*]}{.metadata.name} {.addressType} {.metadata.labels}{\"\\n\"}{end}'\nkubectl -n shop get svc ext-db -o jsonpath='{.spec.selector}{\" ports=\"}{.spec.ports[*].name}{\"\\n\"}'"
+  },
+  {
+    "n": 2,
+    "tag": "Gateway API · allowedRoutes Selector · hostname 교집합 · ReferenceGrant · ResolvedRefs",
+    "q": "`infra` 의 Gateway `edge` 와 `team-a` 의 HTTPRoute `web` 이 있다. 아래 증거의 진단과 조치로 가장 정확한 것은?",
+    "code": "$ kubectl -n infra get gateway edge\nNAME   CLASS     ADDRESS   PROGRAMMED   AGE\nedge   example             False        12m\n\n$ kubectl -n infra get gateway edge -o jsonpath='{range .status.listeners[*]}{.name}{\" Accepted=\"}{.conditions[?(@.type==\"Accepted\")].status}{\" Programmed=\"}{.conditions[?(@.type==\"Programmed\")].status}/\"/\"}{.conditions[?(@.type==\"Programmed\")].reason}{\" ResolvedRefs=\"}{.conditions[?(@.type==\"ResolvedRefs\")].status}/\"/\"}{.conditions[?(@.type==\"ResolvedRefs\")].reason}{\"\\n\"}{end}'\nhttps-web Accepted=True Programmed=False/Pending ResolvedRefs=False/RefNotPermitted\n\n$ kubectl -n infra get gateway edge -o yaml | sed -n '/listeners:/,/kinds:/p'\n  - name: https-web\n    protocol: HTTPS\n    port: 443\n    hostname: \"*.shop.example.com\"\n    tls:\n      mode: Terminate\n      certificateRefs:\n        - { group: \"\", kind: Secret, name: edge-tls, namespace: certs }\n    allowedRoutes:\n      namespaces:\n        from: Selector\n        selector: { matchLabels: { shared-gw: \"true\" } }\n      kinds:\n        - { group: gateway.networking.k8s.io, kind: HTTPRoute }\n\n$ kubectl -n team-a get httproute web -o jsonpath='{range .status.parents[*]}{.parentRef.name}{\" \"}{range .conditions[*]}{.type}{\"=\"}{.status}/\"/\"}{.reason}{\" \"}{end}{\"\\n\"}{end}'\nedge Accepted=True/Accepted ResolvedRefs=False/RefNotPermitted\n\n$ kubectl get ns team-a team-b certs --show-labels | grep -E 'NAME|team-|certs'\nteam-a   Active   shared-gw=true\ncerts    Active   <none>\nteam-b   Active   <none>\n$ kubectl get referencegrant -A\nNo resources found",
+    "opts": [
+      {
+        "t": "`allowedRoutes.namespaces.from` 의 기본값은 `All` 인데 여기서 `Selector` 를 잘못 썼기 때문에 리스너가 거절된 것이다 — `from: Same` 으로 바꾸고 HTTPRoute 를 `infra` 네임스페이스로 옮기면 해결된다"
+      },
+      {
+        "t": "`Programmed=False/Pending` 은 컨트롤러가 아직 데이터 플레인에 반영하지 않은 일시 상태일 뿐이므로 잠시 기다리면 해소된다. `ResolvedRefs=False` 는 경고 성격이라 라우팅과 TLS 동작에는 영향이 없고, 500 은 백엔드 Pod 준비 문제를 봐야 한다"
+      },
+      {
+        "t": "Route 의 `Accepted=True` 는 hostname 교집합(`api.shop.example.com` ⊂ `*.shop.example.com`)과 `team-a` 의 `shared-gw: \\\"true\\\"` 라벨이 `allowedRoutes`(Selector) 를 통과했다는 뜻이다. 막힌 것은 **교차 네임스페이스 참조 두 개**다 — ① `infra` 의 Gateway → `certs` 의 Secret `edge-tls` 이므로 `certs` 에 `from: gateway.networking.k8s.io/Gateway(namespace infra)` → `to: \\\"\\\"/Secret edge-tls` 인 ReferenceGrant, ② `team-a` 의 HTTPRoute → `team-b` 의 Service `web` 이므로 `team-b` 에 `from: gateway.networking.k8s.io/HTTPRoute(namespace team-a)` → `to: \\\"\\\"/Service web` 인 ReferenceGrant 가 필요하다. 둘 다 없어 리스너·라우트 모두 `ResolvedRefs=False/RefNotPermitted` 이고 `Programmed=False/Pending` 이다. ReferenceGrant 는 항상 **대상(Secret·Service 가 있는) 네임스페이스**에 만든다"
+      },
+      {
+        "t": "다른 네임스페이스의 인증서를 쓰려면 `tls.mode` 를 `Passthrough` 로 바꿔야 하고, ReferenceGrant 는 Gateway 가 있는 `infra` 네임스페이스에 만들어야 한다. `ResolvedRefs=False` 는 hostname 교집합이 실패했다는 뜻이라 route 의 hostname 을 `api.shop.example.com` 에서 `*.shop.example.com` 으로 바꿔야 한다"
+      }
+    ],
+    "answer": 2,
+    "why": "Gateway API 의 상태는 Listener·Route 각각의 conditions 로 갈립니다. Route 의 `Accepted=True(Reason Accepted)` 는 ① Listener 와 Route 의 hostname 이 **교집합**을 가졌고(`api.shop.example.com` 은 `*.shop.example.com` 에 들어감), ② Listener 의 `allowedRoutes` 가 이 Route 의 종류(`Kinds: HTTPRoute`)와 네임스페이스(`namespaces.from: Selector`, `team-a` 에 `shared-gw: \\\"true\\\"` 라벨 있음)를 허용했다는 뜻입니다. 참고로 `allowedRoutes.namespaces.from` 의 기본값은 `Same`(Gateway 와 같은 ns 만)이고 `Selector` 는 `namespaces.selector` 와 함께만 쓸 수 있으며, `All` 은 모든 ns 입니다.\\n막힌 것은 `ResolvedRefs=False` / reason `RefNotPermitted` — **다른 네임스페이스의 리소스를 참조했는데 대상 네임스페이스에 ReferenceGrant 가 없는** 경우입니다. Gateway API 는 네임스페이스 경계를 넘는 참조를 ReferenceGrant(`gateway.networking.k8s.io/v1beta1`, **대상 리소스 쪽 namespace** 에 생성)로만 허용합니다: `spec.from[]` 은 참조하는 쪽(`group`·`kind`·`namespace`), `spec.to[]` 는 대상(`group`·`kind`·`name`, core 는 `group: \\\"\\\"`, `name` 생략 시 그 kind 전체). 여기서는 ① Listener 의 `tls.certificateRefs` 가 `certs/edge-tls` Secret → `certs` 에 `from: {group: gateway.networking.k8s.io, kind: Gateway, namespace: infra}`, `to: {group: \\\"\\\", kind: Secret, name: edge-tls}`, ② HTTPRoute 의 `backendRefs` 가 `team-b/web` Service → `team-b` 에 `from: {group: gateway.networking.k8s.io, kind: HTTPRoute, namespace: team-a}`, `to: {group: \\\"\\\", kind: Service, name: web}` 인 ReferenceGrant 가 필요합니다. 하나라도 없으면 Listener·Route 의 `ResolvedRefs=False(RefNotPermitted)` 이고, 데이터 플레인은 500 을 냅니다.\\nTLS 모드 — `Terminate` 는 Gateway 가 TLS 를 끊고 `certificateRefs`(Secret, `tls.crt`/`tls.key`)가 **필수**이며 `HTTPS` 리스너에 `HTTPRoute`·`GRPCRoute` 가 붙습니다. `Passthrough` 는 TLS 핸드셰이크를 백엔드로 넘겨서 **`certificateRefs` 가 있으면 검증 오류**이고 `TLS` 리스너에 `TLSRoute` 만 붙습니다 — 여기의 HTTPS+HTTPRoute 구성과 정반대라 답이 될 수 없습니다.\\nconditions 정리 — Listener: `Accepted`(False reasons: `PortUnavailable`·`UnsupportedProtocol`·`Invalid`), `Programmed`(True = 데이터 플레인 반영; False `Pending`·`AddressNotAssigned`·`Invalid`), `ResolvedRefs`(False `InvalidCertificateRef`(Secret 없음·키 오류)·`InvalidRouteKinds`·`RefNotPermitted`), `Conflicted`(True `HostnameConflict`·`ProtocolConflict` — 같은 포트에서 리스너가 구별 불가; Gateway 전체 `ListenersNotValid`). Route: `Accepted`(False `NotAllowedByListeners`·`NoMatchingListenerHostname`·`NoMatchingParent`), `ResolvedRefs`(False `BackendNotFound`·`InvalidKind`·`RefNotPermitted`). 와일드카드는 맨 앞 `*.` 만 유효하고(Gateway API 에서는 `*.example.com` 이 `sub.domain.example.com` 처럼 **여러 레이블**도 매칭) 우선순위는 정확 &gt; 점이 더 많은 와일드카드 &gt; `*`/빈 값입니다.\\nA 가 틀린 이유: `Accepted=True` 가 이미 selector 통과를 보여 주고 기본값은 `Same` 입니다. B 가 틀린 이유: `ResolvedRefs=False` 는 라우팅에 직접 영향(500)이고 grant 없이는 기다려도 해소되지 않습니다. D 가 틀린 이유: `Passthrough` 는 `certificateRefs` 금지·TLSRoute 전용이며, ReferenceGrant 는 대상 네임스페이스에 둡니다.",
+    "whyCode": "kubectl -n infra get gateway edge -o jsonpath='{range .status.listeners[*]}{.name} {range .conditions[*]}{.type}={.status}/{.reason} {end}{\"\\n\"}{end}'\nkubectl -n team-a get httproute web -o jsonpath='{range .status.parents[*]}{.parentRef.name} {range .conditions[*]}{.type}={.status}/{.reason} {end}{\"\\n\"}{end}'\nkubectl get ns team-a --show-labels; kubectl get referencegrant -A\nkubectl -n certs get secret edge-tls -o jsonpath='{.type}{\"\\n\"}'\nkubectl -n team-b get svc web -o jsonpath='{.spec.ports}{\"\\n\"}'"
+  },
+  {
+    "n": 3,
+    "tag": "Ingress 우선순위 · Prefix 요소 단위 · canary 우선순위 · backend-protocol · upstream-vhost · 병합",
+    "q": "같은 host `app.example.com` 을 쓰는 세 Ingress 가 `web` 네임스페이스에 있다. 아래 설정과 동작으로 가장 정확한 것은?",
+    "code": "$ kubectl -n web get ingress -o custom-columns=NAME:.metadata.name,PATH:.spec.rules[*].http.paths[*].path,TYPE:.spec.rules[*].http.paths[*].pathType,CREATED:.metadata.creationTimestamp\nNAME       PATH   TYPE     CREATED\napp        /      Prefix   2026-12-20T01:00:00Z\napp-new    /      Prefix   2026-12-24T02:00:00Z\napi        /api   Prefix   2026-12-26T03:00:00Z\n\n$ kubectl -n web get ingress app-new -o jsonpath='{.metadata.annotations}{\"\\n\"}'\n{\"nginx.ingress.kubernetes.io/canary\":\"true\",\"nginx.ingress.kubernetes.io/canary-by-header\":\"X-Canary\",\"nginx.ingress.kubernetes.io/canary-weight\":\"20\"}\n\n$ kubectl -n web get ingress api -o jsonpath='{.metadata.annotations}{\"\\n\"}'\n{\"nginx.ingress.kubernetes.io/backend-protocol\":\"HTTPS\",\"nginx.ingress.kubernetes.io/upstream-vhost\":\"api.internal\"}\n\n$ kubectl -n web get svc\nNAME      TYPE        CLUSTER-IP    PORT(S)\napp-v1    ClusterIP   10.96.1.10    80/TCP\napp-v2    ClusterIP   10.96.1.20    8080/TCP\napi       ClusterIP   10.96.1.30    8443/TCP",
+    "opts": [
+      {
+        "t": "`canary-weight: \\\"20\\\"` 때문에 모든 요청의 20%가 무조건 `app-v2` 로 가므로 `X-Canary: always`·`never` 헤더는 무시된다. 또 `backend-protocol: HTTPS` 는 클라이언트↔NGINX 구간의 TLS 를 켜는 주석이고 업스트림 연결과는 무관하다"
+      },
+      {
+        "t": "ingress-nginx 는 같은 host 의 규칙을 여러 Ingress 에서 병합한다 — `app-new` 는 `canary: \\\"true\\\"` 라 같은 host·path(`/`) 주 규칙 `app`(가장 먼저 생성)의 대체 백엔드로 붙는다. canary 우선순위는 `canary-by-header` → `canary-by-cookie` → `canary-weight` 순이라 `X-Canary: always` 면 `app-v2`, `never` 면 `app-v1`, 헤더가 없거나 `sometimes` 처럼 다른 값이면 그 단계를 무시하고 `canary-weight: 20` 이 적용된다. `/api` Prefix 는 `/api/v1`·`/api/` 는 매칭하지만 `/api-docs` 는 요소 경계가 달라 매칭되지 않고 `/` 로 간다. `backend-protocol: HTTPS` 는 NGINX→업스트림(8443) 연결을 TLS 로, `upstream-vhost: api.internal` 은 업스트림으로 보내는 `Host` 헤더 값을 바꾼다"
+      },
+      {
+        "t": "같은 host·path(`/`) 가 두 Ingress 에 있으면 API 서버 검증이 중복을 거부하므로 canary 를 쓰려면 host 를 분리해야 한다. `Prefix` 는 대소문자를 구분하지 않는 문자열 접두사 비교라 `/api` 가 `/api-docs` 도 매칭하고, 경로가 여럿이면 **가장 짧은** 경로가 우선한다"
+      },
+      {
+        "t": "`Exact` 는 접두사까지 매칭하고 `Prefix` 는 정확히 같은 경로만 매칭한다. `/api` 요청은 `app` 의 `/` 보다 구체적이라 항상 `api` 로 가지만, `upstream-vhost` 는 들어오는 요청의 Host 가 `api.internal` 인지 검증하는 값이라 클라이언트가 그 Host 를 보내지 않으면 404 가 난다"
+      }
+    ],
+    "answer": 1,
+    "why": "Ingress 는 `networking.k8s.io/v1` 로 동결된 API 이고 실제 동작은 컨트롤러(ingress-nginx)가 합니다. `pathType` 은 **필수** 입니다. `Exact` 는 URL 경로가 정확히 같고 대소문자를 구분(`/foo` 는 `/foo/`·`/foo/bar` 와 불일치). `Prefix` 는 `/` 로 쪼갠 **경로 요소 단위** 접두사, 대소문자 구분 — `/api` 는 `/api`·`/api/`·`/api/v1` 은 매칭, `/api-docs` 는 요소(`api` vs `api-docs`)가 달라 불일치입니다(마지막 요소가 부분 문자열이어도 안 됨). `ImplementationSpecific` 은 컨트롤러에 위임(ingress-nginx 는 정규식). 요청에 매칭되는 규칙이 여럿이면 **가장 긴 경로**가 이기고, 길이가 같으면 `Exact` &gt; `Prefix` 입니다. 그래서 `/api/v1/users` 는 `/api`, `/api/v1` 은 Exact, `/api-docs` 와 `/x` 는 `/` 로 갑니다.\\n**병합과 충돌** — ingress-nginx 는 같은 host 를 가진 여러 Ingress 의 규칙을 하나의 NGINX `server` 블록으로 합칩니다. 같은 host+path 가 둘 이상의 Ingress 에 있으면 **가장 먼저 생성된(creationTimestamp 가 오래된) Ingress 의 규칙이 이기고** 새 규칙은 무시됩니다. 예외가 `canary: \\\"true\\\"` 인 Ingress — 주 규칙의 대체(alternative) 백엔드로 병합됩니다. (최근 validating admission webhook 은 canary 가 아닌 동일 host+path 중복을 `host \\\"...\\\" and path \\\"/\\\" is already defined in ingress ns/name` 으로 거절하기도 합니다 — canary 는 이 검증의 예외입니다.) 부분 겹침(`/` 와 `/api`)은 정상입니다.\\n**Canary 주석** — `canary: \\\"true\\\"` 와 함께 쓰며 우선순위는 `canary-by-header` → `canary-by-cookie` → `canary-weight`. `canary-by-header` 는 헤더 값이 `always` 면 카나리, `never` 면 원본, **그 밖의 값은 이 규칙을 무시하고 다음 우선순위로**. `canary-by-header-value`(지정 값일 때만, `by-header` 와 함께), `canary-by-header-pattern`(값을 PCRE 정규식으로), `canary-by-cookie`(`always`/`never`), `canary-weight`(0~`canary-weight-total`, total 기본 100) 입니다. 카나리 Ingress 는 주 Ingress 와 같은 host·path 를 가지며 다른 주석 대부분은 무시(상속)되고, 한 규칙에 카나리는 최대 1개입니다.\\n**주석 두 개** — `backend-protocol` 은 NGINX ↔ 업스트림 연결 프로토콜: `HTTP`(기본)·`HTTPS`·`AUTO_HTTP`·`GRPC`·`GRPCS`·`FCGI`. 백엔드가 8443 TLS 면 `HTTPS` 가 맞고(자체 서명이면 `proxy-ssl-verify: \\\"off\\\"`), 안 바꾸면 400·502 가 납니다. `upstream-vhost` 는 NGINX 가 업스트림으로 보낼 때의 `Host` 헤더 값(`proxy_set_header Host <값>`)을 바꾸며, 요청 Host 를 검증하거나 백엔드 TLS 인증서 이름(`proxy_ssl_name`)을 정하는 필드가 아닙니다.\\nA 가 틀린 이유: canary 규칙은 헤더가 우선이고 weight 는 마지막이며 `backend-protocol` 은 업스트림 쪽 TLS 입니다. C 가 틀린 이유: 같은 host·path 는 canary 예외로 허용·병합되고, `Prefix` 는 요소 단위·대소문자 구분, 최장 경로 우선입니다. D 가 틀린 이유: Exact/Prefix 설명이 뒤바뀌었고, Exact 와 Prefix 는 대소문자를 구분하며, `upstream-vhost` 는 검증 필드가 아닙니다.",
+    "whyCode": "kubectl -n web get ingress -o custom-columns=NAME:.metadata.name,HOST:.spec.rules[*].host,PATH:.spec.rules[*].http.paths[*].path,TYPE:.spec.rules[*].http.paths[*].pathType,CREATED:.metadata.creationTimestamp\nkubectl -n web describe ingress app | sed -n '/Annotations:/p;/Rules:/,/Events:/p'\nkubectl -n web get ingress app-new -o jsonpath='{.metadata.annotations}{\"\\n\"}'\nkubectl -n ingress-nginx logs deploy/ingress-nginx-controller --tail=80 | grep -i -E 'canary|duplicate|already defined'\ncurl -sk -H 'Host: app.example.com' -H 'X-Canary: always' https://<ingress-ip>/\ncurl -sk -H 'Host: app.example.com' https://<ingress-ip>/api/v1\ncurl -sk -H 'Host: app.example.com' https://<ingress-ip>/api-docs"
+  },
+  {
+    "n": 4,
+    "tag": "kube-proxy · nodePortAddresses · ClientIP affinity 10800/86400 · externalTrafficPolicy SNAT · conntrack",
+    "q": "노드 `w-1`(4 vCPU)에서 세 증상이 보고됐다. ① `10.0.1.21:30080` 은 되는데 `127.0.0.1:30080` 은 안 된다. ② NodePort Service `checkout` 의 외부 클라이언트들이 한 Pod 로 몰린다. ③ `dmesg` 에 conntrack 경고가 보인다. 아래 증거로 가장 정확한 해석은?",
+    "code": "$ kubectl -n kube-system get configmap kube-proxy -o yaml | sed -n '/mode:/p;/nodePortAddresses/,+1p;/conntrack:/,/tcpEstablishedTimeout/p'\n    mode: iptables\n    nodePortAddresses:\n    - 10.0.0.0/8\n    conntrack:\n      maxPerCore: 32768\n      min: 131072\n      tcpCloseWaitTimeout: 1h0m0s\n      tcpEstablishedTimeout: 24h0m0s\n\n$ curl -m 3 -o /dev/null -w '%{http_code}\\n' http://10.0.1.21:30080/     # 200\n$ curl -m 3 http://127.0.0.1:30080/\ncurl: (7) Failed to connect to 127.0.0.1 port 30080\n\n$ kubectl get svc checkout -o jsonpath='{.spec.type}{\" \"}{.spec.sessionAffinity}{\" \"}{.spec.sessionAffinityConfig}{\" \"}{.spec.externalTrafficPolicy}{\"\\n\"}'\nNodePort ClientIP map[clientIP:map[timeoutSeconds:10800]] Cluster\n\n$ sudo sysctl net.netfilter.nf_conntrack_count net.netfilter.nf_conntrack_max\nnet.netfilter.nf_conntrack_count = 130980\nnet.netfilter.nf_conntrack_max = 131072\n$ sudo dmesg | grep -i conntrack | tail -1\n[ 4120.88] nf_conntrack: table full, dropping packet",
+    "opts": [
+      {
+        "t": "① `127.0.0.1` NodePort 실패는 `sessionAffinity: ClientIP` 때문이고 `timeoutSeconds` 를 최대 86400 까지 올리면 해결된다. ② `externalTrafficPolicy: Cluster` 는 원본 클라이언트 IP 를 유지하므로 클라이언트별로 고르게 분산되는 것이 정상이며, `Local` 로 바꾸면 SNAT 되어 오히려 한 Pod 로 몰린다. ③ `nf_conntrack_max` 는 `min` 값과 무관하게 항상 `maxPerCore × core` 이므로 이 값은 131072 가 아니라 32768 이어야 한다"
+      },
+      {
+        "t": "① `nodePortAddresses` 는 Service 의 `externalIPs` 를 제한하는 필드라 NodePort 와 무관하다 — 실패는 30080 이 NodePort 기본 범위(30000–32767) 밖이기 때문이다. ② `sessionAffinity` 는 `ipvs` 모드에서만 동작하므로 `mode: ipvs` 로 바꾸면 분산된다. ③ `tcpEstablishedTimeout: 24h` 는 커널 기본(5일)보다 길어서 엔트리가 쌓인 것이니 0 으로 설정하면 된다"
+      },
+      {
+        "t": "① NodePort 룰은 모든 노드 IP 에 항상 바인딩되므로 `127.0.0.1` 실패는 방화벽 문제이고, ② `externalTrafficPolicy: Cluster` 는 SNAT 하지 않고 원본 IP 를 보존한다. ③ `nf_conntrack_buckets` 가 `nf_conntrack_max/4 = 32768` 이라 table full 은 버킷 수를 sysctl 로 직접 올려야만 풀린다"
+      },
+      {
+        "t": "① `nodePortAddresses: [10.0.0.0/8]` 이 NodePort 바인딩을 그 범위로 제한해 `127.0.0.1:30080` 이 열리지 않은 것이다 — 루프백도 쓰려면 `127.0.0.0/8` 을 추가(또는 빈 목록=모든 인터페이스)해야 한다. ② `externalTrafficPolicy: Cluster` 는 다른 노드의 Pod 로 보내기 위해 출발지 IP 를 **노드 IP 로 SNAT** 하므로 kube-proxy 가 보는 소스 IP 가 노드 IP 하나로 합쳐져 `ClientIP` 어핀티가 한 Pod 로 쏠린다 — `Local` 로 바꾸면 원본 IP 가 보존된다(`timeoutSeconds` 기본 10800초·최대 86400초는 이 쏠림과 별개). ③ `nf_conntrack_max 131072` 는 `maxPerCore 32768 × 4 vCPU` 로 계산된 값이고 count 가 거의 다 차 `table full` 이 난다 — `maxPerCore`·`min` 을 올리거나 `tcpEstablishedTimeout`(기본 24h)·`tcpCloseWaitTimeout`(기본 1h)을 줄여 회전을 빠르게 한다. conntrack 은 iptables·nftables 모드에 적용되고 ipvs 는 자체 커넥션 테이블을 쓴다"
+      }
+    ],
+    "answer": 3,
+    "why": "① **NodePort 바인딩 주소** — `KubeProxyConfiguration.nodePortAddresses`(플래그 `--nodeport-addresses`)는 CIDR 목록으로 NodePort 를 어느 노드 IP 에 바인딩할지 제한합니다. 빈 목록(iptables 모드 기본)이면 모든 로컬 인터페이스, `127.0.0.0/8` 이면 루프백만, `10.0.0.0/8` 이면 그 범위의 노드 IP(여기 `10.0.1.21`)에만 열립니다 — 그래서 `10.0.1.21:30080` 은 200, `127.0.0.1:30080` 은 연결 거부입니다. `primary` 라는 특수값은 노드 주 IP만 바인딩합니다(nftables 모드의 기본값). 해결: 목록에 `127.0.0.0/8` 을 추가하거나 비우기. NodePort 범위 기본 30000–32767(`kube-apiserver --service-node-port-range`)이라 30080 은 정상 범위입니다.\\n② **세션 어핀티와 SNAT** — `sessionAffinity: ClientIP` 는 kube-proxy 가 **본 소스 IP** 기준으로 고정합니다. `sessionAffinityConfig.clientIP.timeoutSeconds` 기본 **10800초(3시간)**, 최대 **86400초(24시간)**(범위 1–86400). `externalTrafficPolicy: Cluster`(기본)는 NodePort·LoadBalancer 로 들어온 트래픽을 다른 노드의 Pod 로도 보내기 위해 출발지 IP 를 **노드 IP 로 SNAT** 하므로, kube-proxy 가 보는 소스 IP 가 모든 외부 클라이언트에 대해 노드 IP 하나로 합쳐져 ClientIP 어핀티가 **한 Pod 로 쏠립니다**(같은 함정이 NAT·프록시 뒤에서도). `Local` 은 그 노드의 Pod 로만 보내 원본 IP 를 보존합니다(로컬 엔드포인트가 없으면 드롭, `healthCheckNodePort` 로 200/503). `internalTrafficPolicy: Local` 은 ClusterIP 트래픽을 노드 로컬 엔드포인트로만 보냅니다.\\n③ **conntrack** — kube-proxy 는 `nf_conntrack_max` 를 `maxPerCore × CPU 코어 수` 로 잡고, 그 값이 `min` 보다 작으면 `min` 을 씁니다(여기 32768×4 = 131072 = min). `maxPerCore: 0` 이면 한도를 건드리지 않고 `min` 도 무시합니다. 여기서 count 130980 이 max 131072 에 붙어 `nf_conntrack: table full, dropping packet` 으로 새 연결이 드롭됩니다. `KubeProxyConfiguration.conntrack`: `maxPerCore` 기본 32768, `min` 기본 131072, `tcpEstablishedTimeout` 기본 **24h(86400s)**(커널 기본 5일/432000s 보다 짧게), `tcpCloseWaitTimeout` 기본 **1h(3600s)**(커널 기본 60s 보다 길게), `tcpBeLiberal`, `udpTimeout`(30s)·`udpStreamTimeout`(300s). `nf_conntrack_buckets` 는 보통 읽기 전용이고 일반적으로 `nf_conntrack_max / 4` 수준으로 잡힙니다. 조치: `maxPerCore`·`min` 상향(코어당 메모리 고려), `tcpEstablishedTimeout` 축소로 유휴 엔트리 회전, 필요하면 `conntrack -L` 로 누수 확인. conntrack 은 iptables·nftables 모드의 NAT 에 쓰이고, `ipvs` 모드는 자체 커넥션 테이블을 씁니다. 참고로 헤드리스 Service(`clusterIP: None`)는 `service.kubernetes.io/headless` 라벨로 kube-proxy 인포머에서 제외되어 룰이 아예 없습니다.\\nA 가 틀린 이유: localhost 실패는 `nodePortAddresses` 이고 Cluster 는 SNAT 로 쏠리게 합니다. B 가 틀린 이유: `nodePortAddresses` 는 NodePort 바인딩이며 30080 은 범위 안, ipvs 로 바꿔도 이 쏠림의 원인은 SNAT 입니다. C 가 틀린 이유: NodePort 는 `nodePortAddresses` 로 제한되며, `nf_conntrack_buckets` 를 직접 올리는 것이 정석 해법이 아닙니다.",
+    "whyCode": "kubectl -n kube-system get configmap kube-proxy -o yaml | sed -n '/mode:/p;/nodePortAddresses/,+2p;/conntrack:/,/udpStreamTimeout/p'\nkubectl -n kube-system logs ds/kube-proxy --tail=80 | grep -i -E 'conntrack|nodeport|error'\niptables-save -t nat | grep -E 'KUBE-NODEPORTS|KUBE-SVC' | head\nsudo sysctl net.netfilter.nf_conntrack_count net.netfilter.nf_conntrack_max net.netfilter.nf_conntrack_buckets\nsudo dmesg | grep -i conntrack | tail -5\nkubectl get svc checkout -o jsonpath='{.spec.type}{\" \"}{.spec.sessionAffinity}{\" \"}{.spec.sessionAffinityConfig}{\" \"}{.spec.externalTrafficPolicy}{\"\\n\"}'\nkubectl patch svc checkout -p '{\"spec\":{\"externalTrafficPolicy\":\"Local\"}}'"
+  },
+  {
+    "n": 5,
+    "tag": "hostPort vs hostNetwork · appProtocol · dnsPolicy None vs ClusterFirst · dnsConfig 병합",
+    "q": "네임스페이스 `edge` 와 `shop` 의 증거다. 해석과 조치로 가장 정확한 것은?",
+    "code": "$ kubectl -n edge get pod -o wide\nNAME        READY   STATUS    RESTARTS   AGE   NODE\nagent-1     0/1     Pending   0          3m    <none>\nhostagent   1/1     Running   0          40m   w-1     (hostNetwork: true, containerPort 8080)\nresolver    1/1     Running   0          8m    w-2\n\n$ kubectl -n edge describe pod agent-1 | sed -n '/Ports:/p;/Events:/,$p'\n    Ports: 8080/TCP\nEvents:\n  Warning  FailedScheduling  20s (x5 over 3m)  default-scheduler  0/2 nodes are available: 2 node(s) didn't have free ports for the requested pod ports.\n\n$ kubectl -n edge exec resolver -- cat /etc/resolv.conf\nnameserver 192.0.2.53\nsearch lab.internal\noptions ndots:2\n$ kubectl -n edge get pod resolver -o jsonpath='{.spec.dnsPolicy}{\"\\n\"}'\nNone\n\n$ kubectl -n shop get svc store -o jsonpath='{.spec.ports}{\"\\n\"}'\n[map[appProtocol:kubernetes.io/h2c name:http port:8080 protocol:TCP targetPort:8080]]",
+    "opts": [
+      {
+        "t": "① `didn't have free ports for the requested pod ports` 는 스케줄러 **NodePorts 필터**가 노드에서 그 hostPort 를 이미 쓰는 Pod 이 있다고 판정한 것이다 — 여기서는 `hostNetwork: true` 인 `hostagent` 의 containerPort 8080 이 호스트 포트로 예약되어 있다(`hostNetwork` Pod 는 containerPort 가 호스트 포트로 계산되고, hostPort 는 containerPort 와 같아야 하며 생략 시 그 값으로 기본 채워짐). 포트를 바꾸거나 충돌 Pod 을 다른 노드로 보낸다. ② `dnsPolicy: None` 은 노드·클러스터 DNS 를 전혀 쓰지 않고 `dnsConfig` 만 쓰므로 resolv.conf 에 CoreDNS ClusterIP 가 없어 `store.shop.svc.cluster.local` 이 안 풀린다 — 클러스터 DNS 와 커스텀을 함께 쓰려면 `ClusterFirst`(기본) + `dnsConfig` 로 두면 CoreDNS 이름서버 뒤에 붙고(중복 제거, 합쳐 3개로 잘림) `options` 의 `ndots: \\\"2\\\"` 가 기본 `ndots:5` 를 덮어쓴다. ③ `appProtocol: kubernetes.io/h2c` 는 HTTP/2 prior-knowledge **평문** 힌트다(IANA 이름 `http`·`https`·`grpc`, `kubernetes.io/ws`·`wss` 도 표준) — kube-proxy 같은 L4 라우팅 자체를 바꾸지는 않는다"
+      },
+      {
+        "t": "① hostPort 충돌은 Pod 을 `hostNetwork: true` 로 바꾸면 hostPort 가 무시되어 해결되고, hostNetwork Pod 도 `dnsPolicy` 를 바꾸지 않고 기본 `ClusterFirst` 로 클러스터 DNS 를 쓴다. ② `dnsPolicy: None` 이어도 kubelet 이 클러스터 search 도메인과 CoreDNS 이름서버를 자동으로 추가한다. ③ `kubernetes.io/h2c` 는 TLS 위 HTTP/2 를 뜻한다"
+      },
+      {
+        "t": "① `FailedScheduling` 은 ephemeral-storage 부족 때문이고 hostPort 는 스케줄러가 아니라 kubelet 이 컨테이너 시작 시점에 비어 있는 인터페이스에 알아서 바인딩하므로 스케줄링과 무관하다. ② `dnsPolicy: None` 에서는 nameserver 를 최대 3개까지 쓸 수 있고 `dnsConfig.options` 의 `ndots` 값은 정수여야 한다. ③ `appProtocol` 은 kube-proxy iptables 모드에서 L7 라우팅 규칙에 쓰인다"
+      },
+      {
+        "t": "① `hostNetwork` Pod 의 containerPort 는 스케줄러가 예약으로 세지 않으므로 이 메시지는 노드 아키텍처 불일치를 뜻한다. ② `dnsPolicy: None` 은 `dnsConfig` 를 덮어쓰는 게 아니라 `dnsPolicy` 가 반드시 `ClusterFirst` 여야만 `dnsConfig` 가 유효하다. ③ `appProtocol` 은 IANA 이름만 허용하고 접두사 이름은 무시된다"
+      }
+    ],
+    "answer": 0,
+    "why": "① **hostPort 스케줄링** — `hostPort` 는 Pod 가 자기 네트워크 네임스페이스(Pod IP)를 쓰면서 kubelet(CNI portmap)이 `<노드IP>:hostPort` → `<PodIP>:containerPort` 로 포워딩하는 구조입니다. 스케줄러의 **NodePorts 필터**가 노드에서 그 포트가 이미 점유됐는지 보고, 겹치면 `node(s) didn't have free ports for the requested pod ports` 로 탈락시킵니다. 점유로 세는 대상은 다른 Pod 의 `hostPort` 와 **`hostNetwork: true` Pod 의 `containerPort`**(노드 네트워크 네임스페이스를 그대로 쓰므로) 입니다. `hostNetwork: true` 는 Pod 가 노드 netns 를 공유해 Pod IP 가 노드 IP 가 되고, 이때 `hostPort` 는 `containerPort` 와 같아야 하며 생략하면 containerPort 값으로 채워집니다. hostNetwork Pod 의 DNS 는 `ClusterFirst` 를 그대로 두면 **`Default` 로 폴백**하므로 클러스터 이름을 쓰려면 `ClusterFirstWithHostNet` 을 명시합니다. 스케줄러는 Pod 만 계산하므로 노드에서 직접 도는 데몬이 쓰는 포트는 모릅니다(런타임 bind 충돌).\\n② **dnsPolicy 와 dnsConfig** — `dnsPolicy` 를 생략하면 **`ClusterFirst`** 입니다(‘Default’라는 이름의 값은 기본값이 아님). `ClusterFirst` 는 CoreDNS ClusterIP + `<ns>.svc.cluster.local`·`svc.cluster.local`·`cluster.local` + `ndots:5`. `Default` 는 노드 `/etc/resolv.conf` 상속, `ClusterFirstWithHostNet` 은 hostNetwork 용 ClusterFirst, `None` 은 노드·클러스터 설정을 전혀 쓰지 않고 `dnsConfig` 만 사용합니다(이때 `dnsConfig.nameservers` 에 최소 1개가 필수, 없으면 API 검증 거절 — 여기 resolv.conf 에는 `192.0.2.53` 하나뿐이라 CoreDNS 가 없고 `*.svc.cluster.local` 은 풀리지 않음). `None` 이 아닌 정책에서는 `dnsConfig` 가 정책 결과 위에 **병합**됩니다 — `nameservers` 는 뒤에 붙이고 중복 제거 후 앞의 **3개**만 남기고 잘림(그래서 ClusterFirst + 커스텀은 실효 2개), `searches` 는 병합·중복 제거(한도 32개·2048자), `options` 는 같은 이름이면 정책 값을 **대체**(`ndots` 기본 5를 문자열 `\\\"2\\\"` 로 덮어쓰기; 값은 문자열). 잘리면 `DNSConfigForming` 경고 이벤트가 남습니다.\\n③ **appProtocol** — Service `ports[].appProtocol`(v1.20 Stable)은 애플리케이션 프로토콜 **힌트**로 EndpointSlice·Endpoints 포트로 미러됩니다. IANA 표준 서비스 이름(접두사 없음: `http`·`https`·`grpc` 등), Kubernetes 정의 접두사 `kubernetes.io/h2c`(HTTP/2 prior-knowledge **평문** — TLS 위 HTTP/2 는 `https`), `kubernetes.io/ws`(WebSocket 평문), `kubernetes.io/wss`(WebSocket TLS), 구현 정의 접두사(`mycompany.com/my-proto`)가 유효합니다. Gateway API·메시·L7 로드밸런서가 이 힌트로 백엔드 L7 프로토콜을 고르며, kube-proxy 같은 L4 는 읽지 않습니다.\\nB 가 틀린 이유: hostNetwork 로 바꾸면 hostPort 가 containerPort 와 같아야 하고 DNS 는 ClusterFirstWithHostNet 이 필요합니다. C 가 틀린 이유: 이벤트 문구가 포트 충돌이며 hostPort 는 스케줄러가 판정합니다. D 가 틀린 이유: hostNetwork Pod 의 containerPort 는 예약으로 계산되고, `dnsConfig` 는 모든 `dnsPolicy` 와 함께 쓸 수 있습니다.",
+    "whyCode": "kubectl -n edge describe pod agent-1 | sed -n '/Node:/p;/Ports:/p;/Events:/,$p'\nkubectl -n edge get pod hostagent -o jsonpath='{.spec.hostNetwork}{\" \"}{.spec.dnsPolicy}{\" \"}{.spec.containers[*].ports}{\"\\n\"}'\nkubectl get pods -A -o jsonpath='{range .items[*]}{.metadata.namespace}{\"/\"}{.metadata.name}{\" hostNetwork=\"}{.spec.hostNetwork}{\" \"}{range .spec.containers[*].ports[*]}{.hostPort}{\"→\"}{.containerPort}{\" \"}{end}{\"\\n\"}{end}'\nkubectl -n edge exec resolver -- cat /etc/resolv.conf; kubectl -n edge get pod resolver -o jsonpath='{.spec.dnsConfig}{\"\\n\"}'\nkubectl get events -A --field-selector reason=DNSConfigForming --sort-by=.lastTimestamp | tail -5\nkubectl -n shop get svc store -o jsonpath='{.spec.ports[*].appProtocol}{\"\\n\"}'"
+  }
+];
+
+  var LETTER = ["A", "B", "C", "D", "E"];
+  var queue = [];
+  var idx = 0;
+  var picks = {};
+
+  var el = {
+    quizCard: document.getElementById("quizCard"),
+    qCount: document.getElementById("qCount"),
+    qTag: document.getElementById("qTag"),
+    bar: document.getElementById("bar"),
+    qText: document.getElementById("qText"),
+    qCodeWrap: document.getElementById("qCodeWrap"),
+    opts: document.getElementById("opts"),
+    explainWrap: document.getElementById("explainWrap"),
+    footWrap: document.getElementById("footWrap"),
+    nextBtn: document.getElementById("nextBtn"),
+    result: document.getElementById("result"),
+    ring: document.getElementById("ring"),
+    scoreNum: document.getElementById("scoreNum"),
+    scoreOf: document.getElementById("scoreOf"),
+    resTitle: document.getElementById("resTitle"),
+    resSub: document.getElementById("resSub"),
+    tRight: document.getElementById("tRight"),
+    tWrong: document.getElementById("tWrong"),
+    tScore: document.getElementById("tScore"),
+    revList: document.getElementById("revList"),
+    retryWrong: document.getElementById("retryWrong"),
+    retryAll: document.getElementById("retryAll"),
+    toggleAll: document.getElementById("toggleAll")
+  };
+
+  var allShown = false;
+
+  function esc(s) {
+    return String(s).replace(/[&<>"']/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+    });
+  }
+
+  function md(s) {
+    var out = esc(s);
+    out = out.replace(/&lt;b&gt;/g, "<b>").replace(/&lt;\/b&gt;/g, "</b>");
+    out = out.replace(/&lt;code&gt;/g, "<code>").replace(/&lt;\/code&gt;/g, "</code>");
+    out = out.replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>");
+    return out.replace(/`([^`]+)`/g, function (m, code) {
+      return "<code>" + code + "</code>";
+    });
+  }
+
+  function byId(n) {
+    for (var i = 0; i < QS.length; i++) { if (QS[i].n === n) { return QS[i]; } }
+    return null;
+  }
+
+  function start(ids) {
+    queue = ids.slice();
+    idx = 0;
+    picks = {};
+    allShown = false;
+    if (el.toggleAll) { el.toggleAll.textContent = "전체 해설 보기"; }
+    el.result.hidden = true;
+    el.quizCard.hidden = false;
+    render();
+    el.quizCard.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
+  function render() {
+    var q = byId(queue[idx]);
+    var picked = picks[q.n];
+    var answered = typeof picked === "number";
+
+    el.qCount.textContent = (idx + 1) + " / " + queue.length;
+    el.qTag.textContent = q.tag + " · Q" + q.n;
+    el.bar.style.width = (((idx + 1) / queue.length) * 100) + "%";
+    el.qText.innerHTML = md(q.q);
+    el.qCodeWrap.innerHTML = q.code ? "<pre><code>" + esc(q.code) + "</code></pre>" : "";
+
+    var html = "";
+    for (var i = 0; i < q.opts.length; i++) {
+      html += "<button class=\"opt\" type=\"button\" data-i=\"" + i + "\">" +
+        "<span class=\"k\">" + LETTER[i] + "</span>" +
+        "<span class=\"txt\">" + md(q.opts[i].t) + "</span>" +
+        "<span class=\"mk\"></span></button>";
+    }
+    el.opts.innerHTML = html;
+    el.opts.className = "opts";
+
+    if (answered) {
+      paint(q, picked);
+    } else {
+      el.explainWrap.innerHTML = "";
+      el.footWrap.hidden = true;
+    }
+  }
+
+  function paint(q, picked) {
+    var nodes = el.opts.querySelectorAll(".opt");
+    for (var i = 0; i < nodes.length; i++) {
+      var b = nodes[i];
+      b.classList.remove("correct", "wrong", "dim");
+      var mk = b.querySelector(".mk");
+      if (i === q.answer) {
+        b.classList.add("correct");
+        if (mk) { mk.textContent = "✓"; }
+      } else if (i === picked) {
+        b.classList.add("wrong");
+        if (mk) { mk.textContent = "✕"; }
+      } else {
+        b.classList.add("dim");
+      }
+    }
+    el.opts.classList.add("locked");
+
+    var ok = picked === q.answer;
+    var ex = "<div class=\"explain\">" +
+      "<div class=\"verdict " + (ok ? "ok" : "no") + "\">" +
+      (ok ? "✓ 정답입니다" : "✕ 오답 — 정답은 " + LETTER[q.answer]) +
+      "</div>" +
+      "<p>" + md(q.why) + "</p>";
+    if (q.whyCode) {
+      ex += "<div class=\"lbl\">명령 흐름</div><pre><code>" + esc(q.whyCode) + "</code></pre>";
+    }
+    ex += "</div>";
+    el.explainWrap.innerHTML = ex;
+
+    el.footWrap.hidden = false;
+    el.nextBtn.textContent = (idx + 1 < queue.length) ? "다음 문제 →" : "결과 보기 →";
+  }
+
+  el.opts.addEventListener("click", function (ev) {
+    var btn = ev.target.closest(".opt");
+    if (!btn) { return; }
+    var q = byId(queue[idx]);
+    if (typeof picks[q.n] === "number") { return; }
+    var i = parseInt(btn.getAttribute("data-i"), 10);
+    picks[q.n] = i;
+    paint(q, i);
+    setTimeout(function () {
+      if (el.footWrap.hidden) { return; }
+      el.footWrap.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    }, 90);
+  });
+
+  el.nextBtn.addEventListener("click", function () {
+    if (idx + 1 < queue.length) {
+      idx += 1;
+      render();
+      el.quizCard.scrollIntoView({ behavior: "smooth", block: "start" });
+    } else {
+      showResult();
+    }
+  });
+
+  function showResult() {
+    var total = queue.length;
+    var right = 0;
+    for (var i = 0; i < queue.length; i++) {
+      var q = byId(queue[i]);
+      if (picks[q.n] === q.answer) { right += 1; }
+    }
+    var wrong = total - right;
+    var score = Math.round((right / total) * 100);
+
+    el.quizCard.hidden = true;
+    el.result.hidden = false;
+
+    el.scoreNum.textContent = score;
+    el.scoreOf.textContent = right + " / " + total;
+    var deg = (score / 100) * 360;
+    var color = score >= 80 ? "#39d3a2" : (score >= 60 ? "#ffc457" : "#ff6b6b");
+    el.scoreNum.style.color = color;
+    el.ring.style.background = "conic-gradient(" + color + " 0deg, " + color + " " + deg + "deg, #1c2735 " + deg + "deg)";
+
+    el.tRight.textContent = String(right);
+    el.tWrong.textContent = String(wrong);
+    el.tScore.textContent = score + "점";
+
+    if (score === 100) {
+      el.resTitle.textContent = "만점입니다 🎯";
+      el.resSub.textContent = "만점 — EndpointSlice conditions(ready=serving && !terminating·serving·terminating, publishNotReadyAddresses 면 ready=true, 모두 terminating 일 때만 라우팅)·service-name/managed-by 라벨·addressType 불변·hints.forZones 폴백. Gateway API allowedRoutes Same 기본/All/Selector·hostname 와일드카드 정확>구체>*·Terminate(certificateRefs)/Passthrough(금지)·대상 ns ReferenceGrant·Accepted/Programmed/ResolvedRefs/Conflicted. Ingress Exact/Prefix 요소 단위·최장 경로·같은 host+path 는 오래된 Ingress 승(canary 예외)·canary header→cookie→weight·backend-protocol/upstream-vhost. kube-proxy nodePortAddresses·ClientIP 10800/86400·Cluster SNAT 쏠림·conntrack maxPerCore 32768/min 131072/24h/1h·headless 라벨 제외. 경계 hostPort NodePorts 필터 vs hostNetwork·ClusterFirstWithHostNet·appProtocol 표준 이름·dnsPolicy None vs dnsConfig 병합 3개 제한. 이 다섯 축이면 충분합니다.";
+    } else if (score >= 80) {
+      el.resTitle.textContent = "합격선 통과 (" + score + "점)";
+      el.resSub.textContent = "CKA 합격선 66%를 넘었습니다. 틀린 " + wrong + "문항의 판단 기준 한 줄(EndpointSlice — ready=serving && !terminating·terminating 은 모두 terminating 일 때만·addressType 불변 / Gateway — allowedRoutes 기본 Same·와일드카드 *. 는 여러 레이블·교차 ns 는 대상 ns 의 ReferenceGrant·Terminate/Passthrough / Ingress — Prefix 는 요소 단위·최장 경로·오래된 Ingress 승·canary header→cookie→weight / kube-proxy — nodePortAddresses·Cluster 는 SNAT 로 쏠림·maxPerCore×core / 경계 — hostPort 는 스케줄러 NodePorts 필터·dnsPolicy None 은 클러스터 DNS 배제)만 다시 확인하면 충분합니다.";
+    } else if (score >= 60) {
+      el.resTitle.textContent = "조금만 더 (" + score + "점)";
+      el.resSub.textContent = "합격선 근처입니다. 오답 " + wrong + "문항이 'EndpointSlice conditions·라벨·addressType(1)' · 'Gateway API Listener·ReferenceGrant·conditions(2)' · 'Ingress 우선순위·canary·주석(3)' · 'kube-proxy nodePortAddresses·affinity·conntrack(4)' · 'hostPort·hostNetwork·dnsPolicy·appProtocol(5)' 중 어디서 갈렸는지 찾고 오답만 다시 풀어 보세요.";
+    } else {
+      el.resTitle.textContent = "다시 한 번 (" + score + "점)";
+      el.resSub.textContent = "이론 1(EndpointSlice 표)과 4(kube-proxy 표)를 먼저 펼쳐 보세요. 'ready 는 무엇의 단축인가 · terminating 엔드포인트는 언제 라우팅되나 · addressType 을 바꿀 수 있나 · allowedRoutes.namespaces.from 기본값은 · 와일드카드 * 는 몇 레이블을 매칭하나 · ReferenceGrant 는 어느 ns 에 두나 · Prefix /foo 는 /foo/barbaz 와 매칭되나 · 같은 host+path 는 어느 Ingress 가 이기나 · ClientIP timeoutSeconds 기본·최대 · externalTrafficPolicy Cluster 는 왜 쏠리나 · maxPerCore×core 는 무엇인가 · hostPort 는 누가 판정하나 · dnsPolicy None 은 무엇을 쓰나 · appProtocol h2c 는 TLS 인가'로 나누면 답이 좁혀집니다.";
+    }
+
+    var html = "";
+    for (var j = 0; j < queue.length; j++) {
+      var qq = byId(queue[j]);
+      var p = picks[qq.n];
+      var good = p === qq.answer;
+      html += "<div class=\"rev " + (good ? "ok" : "no") + "\">" +
+        "<div class=\"rev-top\">" +
+        "<span class=\"rev-no\">Q" + qq.n + "</span>" +
+        "<span class=\"" + (good ? "mark-ok" : "mark-no") + "\">" + (good ? "정답" : "오답") + "</span>" +
+        "</div>" +
+        "<p class=\"rev-q\">" + md(qq.q) + "</p>" +
+        "<p class=\"rev-ans\">내 답 <b>" + (typeof p === "number" ? LETTER[p] : "-") + "</b> · 정답 <b>" + LETTER[qq.answer] + "</b></p>" +
+        "<div class=\"rev-why\"" + (good ? " hidden" : "") + "><span class=\"lbl\">" + (good ? "해설" : "오답 풀이") + "</span>" + md(qq.why) + "</div>" +
+        "</div>";
+    }
+    el.revList.innerHTML = html;
+
+    el.retryWrong.style.display = wrong > 0 ? "" : "none";
+    el.retryWrong.textContent = "오답만 다시 풀기 (" + wrong + "문항)";
+    el.toggleAll.textContent = "전체 해설 보기";
+    el.toggleAll.style.display = "";
+    allShown = false;
+
+    el.result.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
+  el.toggleAll.addEventListener("click", function () {
+    allShown = !allShown;
+    var boxes = el.revList.querySelectorAll(".rev-why");
+    for (var i = 0; i < boxes.length; i++) {
+      boxes[i].hidden = !allShown;
+    }
+    el.toggleAll.textContent = allShown ? "전체 해설 접기" : "전체 해설 보기";
+  });
+
+  el.retryWrong.addEventListener("click", function () {
+    var ids = [];
+    for (var i = 0; i < queue.length; i++) {
+      var q = byId(queue[i]);
+      if (picks[q.n] !== q.answer) { ids.push(q.n); }
+    }
+    if (!ids.length) { return; }
+    start(ids);
+  });
+
+  el.retryAll.addEventListener("click", function () {
+    var ids = [];
+    for (var i = 0; i < QS.length; i++) { ids.push(QS[i].n); }
+    start(ids);
+  });
+
+  // 시작
+  var all = [];
+  for (var i = 0; i < QS.length; i++) { all.push(QS[i].n); }
+  start(all);
+})();
+</script>
+</body>
+</html>

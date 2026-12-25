@@ -153,37 +153,46 @@
         <p>매일 아침 10분 · 5문항</p>
       </div>
     </div>
-    <div class="streak">Day 37</div>
+    <div class="streak">Day 38</div>
   </header>
 
   <!-- 오늘의 퀴즈 -->
   <section class="today">
-    <div class="kicker"><span class="dot"></span>오늘의 퀴즈 · 2026-12-25 (금)</div>
-    <h2>Troubleshooting 심화<br>ImagePullBackOff/ErrImagePull(imagePullSecrets·네임스페이스·401/403·Docker Hub 429·멀티아키텍처 manifest·imagePullPolicy) · Pod Pending FailedScheduling(requests·untolerated taint·nodeSelector/nodeAffinity·pod anti-affinity·PVC WFFC·Too many pods) · CreateContainerConfigError vs CrashLoopBackOff·exit code(126·127·137·143·255)·runAsNonRoot 비숫자 USER · Admission Webhook(failurePolicy Fail·namespaceSelector 데드락)·APIService(MissingEndpoints/FailedDiscoveryCheck·metrics-server) · 노드 자원(inode 고갈 df -i·DiskPressure·PIDPressure·crictl·journald·/var/log/pods)</h2>
-    <p class="sub">CKA 출제 비중 30% — <b>실패 지점을 가르는 다섯 갈래</b>를 다룹니다. <code>ErrImagePull</code> 은 첫 실패, <code>ImagePullBackOff</code> 는 재시도 상태이고 <code>imagePullSecrets</code> 는 <b>Pod 와 같은 네임스페이스</b>의 <code>dockerconfigjson</code> Secret 이어야 합니다. <code>FailedScheduling</code> 문장은 스케줄러가 <b>requests 합</b>·taint·라벨·PVC·maxPods 로 노드를 거른 결과입니다. <code>CreateContainerConfigError</code> 는 컨테이너 생성 전(로그 없음), <code>CrashLoopBackOff</code> 는 <code>logs -p</code> 와 exit code(<code>127</code> 명령 없음·<code>137</code> SIGKILL/OOM·<code>143</code> SIGTERM)로 가릅니다. <code>failurePolicy</code> 기본 <code>Fail</code> 인 웹훅이 죽으면 모든 CREATE·UPDATE 가 막히고, <code>APIService False</code> 는 집계 API(metrics-server)만의 장애입니다. 노드는 <code>df -i</code> inode 고갈과 <code>PIDPressure</code>·<code>crictl</code> 까지 — 5문항입니다.</p>
+    <div class="kicker"><span class="dot"></span>오늘의 퀴즈 · 2026-12-26 (토)</div>
+    <h2>Services &amp; Networking 심화<br>EndpointSlice(conditions ready·serving·terminating · publishNotReadyAddresses · kubernetes.io/service-name·managed-by · 수동 슬라이스 · hints.forZones 폴백 · addressType 불변) · Gateway API(allowedRoutes Same/All/Selector · hostname 와일드카드 우선순위 · tls.mode Terminate vs Passthrough · ReferenceGrant · Accepted·Programmed·ResolvedRefs·Conflicted) · Ingress(Exact/Prefix/ImplementationSpecific · defaultBackend · is-default-class · ingress-nginx canary·upstream-vhost·backend-protocol · 동일 host/path 병합) · kube-proxy(nodePortAddresses · sessionAffinity timeoutSeconds 10800/86400 · conntrack maxPerCore·tcpEstablishedTimeout·tcpCloseWaitTimeout · service.kubernetes.io/headless) · 네트워크 경계(hostPort vs hostNetwork · appProtocol · dnsPolicy None vs ClusterFirst · dnsConfig 병합 · Multus)</h2>
+    <p class="sub">CKA 출제 비중 20% — <b>트래픽이 실제로 지나는 길</b>을 다룹니다. <code>EndpointSlice</code> 는 <code>ready</code>=<code>serving &amp;&amp; !terminating</code>(<code>publishNotReadyAddresses: true</code> 면 항상 true), terminating 엔드포인트는 모두 terminating 일 때만 라우팅하고 <code>addressType</code> 은 불변입니다. Gateway API 는 <code>allowedRoutes.namespaces.from</code> 기본 <code>Same</code>, 와일드카드 <code>*.</code> 우선순위, <code>Terminate</code>/<code>Passthrough</code>, 교차 네임스페이스는 <b>대상 네임스페이스의 ReferenceGrant</b> 로 풉니다. Ingress 는 <code>Prefix</code> 요소 단위·최장 경로, 같은 host+path 는 오래된 Ingress 승(canary 예외), ingress-nginx canary 우선순위 header→cookie→weight. kube-proxy 는 <code>nodePortAddresses</code>·<code>ClientIP</code> 10800/86400·<code>Cluster</code> SNAT 쏠림·conntrack <code>maxPerCore</code> 32768·24h/1h. 경계는 hostPort NodePorts 필터 vs hostNetwork, <code>dnsPolicy: None</code> vs <code>ClusterFirst</code>+<code>dnsConfig</code> 병합, <code>appProtocol</code> 표준 이름 — 5문항입니다.</p>
     <div class="chips">
       <span class="chip">5문항</span>
       <span class="chip">약 15분</span>
       <span class="chip">이론 7카드</span>
       <span class="chip">오답만 다시 풀기 · 전체 해설</span>
     </div>
-    <a class="go" href="./2026-12-25.html">Day 37 퀴즈 시작 <span class="arrow">→</span></a>
+    <a class="go" href="./2026-12-26.html">Day 38 퀴즈 시작 <span class="arrow">→</span></a>
   </section>
 
   <!-- 회차 목록 -->
   <section class="sec">
     <div class="sec-head">
       <h3>회차별 학습</h3>
-      <span>37 / 38 회차 공개</span>
+      <span>38 / 39 회차 공개</span>
     </div>
     <div class="list">
-      <a class="row active" href="./2026-12-25.html">
+      <a class="row active" href="./2026-12-26.html">
+        <div class="day">38</div>
+        <div class="body">
+          <p class="title">Services &amp; Networking 심화 — EndpointSlice(conditions ready·serving·terminating · ready=serving &amp;&amp; !terminating · publishNotReadyAddresses · kubernetes.io/service-name · endpointslice.kubernetes.io/managed-by · 수동 슬라이스 · hints.forZones 폴백 · addressType 불변) · Gateway API(allowedRoutes.namespaces.from Same/All/Selector · hostname 와일드카드 정확&gt;구체&gt;* · tls.mode Terminate(certificateRefs)/Passthrough(금지) · ReferenceGrant 대상 ns · Accepted·Programmed·ResolvedRefs·Conflicted) · Ingress(Exact/Prefix/ImplementationSpecific · 최장 경로 · defaultBackend · is-default-class · ingress-nginx canary by-header→by-cookie→weight · upstream-vhost · backend-protocol · 같은 host+path 오래된 Ingress 승) · kube-proxy(nodePortAddresses · sessionAffinity ClientIP 10800/86400 · externalTrafficPolicy Cluster SNAT 쏠림 · conntrack maxPerCore 32768·min 131072·tcpEstablishedTimeout 24h·tcpCloseWaitTimeout 1h · service.kubernetes.io/headless 제외) · 경계·DNS(hostPort NodePorts 필터 vs hostNetwork·ClusterFirstWithHostNet · appProtocol http/https/grpc·h2c/ws/wss · dnsPolicy None vs ClusterFirst · dnsConfig 병합 3개 제한 · Multus NetworkAttachmentDefinition)</p>
+          <div class="date">2026-12-26 · 5문항 · 20% 영역</div>
+        </div>
+        <span class="tag">오늘</span>
+      </a>
+
+      <a class="row done" href="./2026-12-25.html">
         <div class="day">37</div>
         <div class="body">
           <p class="title">Troubleshooting 심화 — ImagePullBackOff/ErrImagePull(첫 실패 ErrImagePull·재시도 ImagePullBackOff · imagePullSecrets 는 Pod 와 같은 ns 의 dockerconfigjson · SA 와 합쳐짐 · 401/403·pull access denied·x509·Docker Hub 429 rate limit·no match for platform in manifest·:latest/태그 생략=Always, 그 외=IfNotPresent·Never) · Pod Pending FailedScheduling(0/N nodes are available · Insufficient cpu=requests 합 · untolerated taint · node affinity/selector · pod anti-affinity · unbound immediate PVC · volume node affinity conflict · cordon · Too many pods · preemption 줄) · CreateContainerConfigError vs CrashLoopBackOff(env 의 ConfigMap/Secret·키 없음·runAsNonRoot + 비숫자 USER · 볼륨은 FailedMount · logs -p · exit 0·1·2·126·127·137 OOMKilled/SIGKILL·139·143 SIGTERM·255 · liveness 137) · Admission Webhook(failurePolicy 기본 Fail·호출 오류에만·timeoutSeconds 10초·namespaceSelector 로 kube-system·자기 ns 제외·Ignore/삭제 후 백엔드 복구) · APIService False (MissingEndpoints/FailedDiscoveryCheck)=metrics-server 집계 API 만·kubectl top·HPA &lt;unknown&gt; · 노드 자원(df -i inode 고갈·nodefs.inodesFree 5%·DiskPressure·low on resource: inodes·journald --vacuum-size·/var/log/pods·containerLogMaxSize·crictl stats/imagefsinfo/rm/rmi --prune·PIDPressure·kernel.pid_max·podPidsLimit)</p>
           <div class="date">2026-12-25 · 5문항 · 30% 영역</div>
         </div>
-        <span class="tag">오늘</span>
+        <span class="tag">지난 회차</span>
       </a>
 
       <a class="row done" href="./2026-12-24.html">
@@ -511,10 +520,10 @@
       </a>
 
       <div class="row locked">
-        <div class="day">38</div>
+        <div class="day">39</div>
         <div class="body">
-          <p class="title">다음 회차 — Services &amp; Networking 심화 (20%)</p>
-          <div class="date">2026-12-26 · 준비 중</div>
+          <p class="title">다음 회차 — Workloads &amp; Scheduling 심화 (15%)</p>
+          <div class="date">2026-12-27 · 준비 중</div>
         </div>
         <span class="tag">예정</span>
       </div>
